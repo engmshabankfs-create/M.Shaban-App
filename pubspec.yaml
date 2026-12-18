@@ -1,0 +1,47 @@
+name: m_shaban_app
+description: M.Shaban engineering tools - native Android app
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_launcher_icons: ^0.14.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/units.json
+    - assets/logo.png
+    - assets/icon_esp.png
+    - assets/icon_sprinkler.png
+    - assets/icon_unit.png
+    - assets/icon_ai.png
+    - assets/icon_hap.png
+    - assets/icon_cooling.png
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/Cairo-Regular.ttf
+          weight: 400
+        - asset: assets/Cairo-SemiBold.ttf
+          weight: 600
+        - asset: assets/Cairo-Bold.ttf
+          weight: 700
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/logo.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/logo.png"
+  min_sdk_android: 21
