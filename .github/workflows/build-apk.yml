@@ -35,6 +35,9 @@ jobs:
           sed -i 's/android:label="[^"]*"/android:label="M.Shaban"/' android/app/src/main/AndroidManifest.xml
           rm -f test/widget_test.dart
 
+      - name: Release signing
+        run: bash ci_signing.sh
+
       - name: Dependencies
         run: flutter pub get
 
