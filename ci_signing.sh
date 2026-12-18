@@ -30,7 +30,7 @@ for line in open('key.properties'):
 
 block = '''    signingConfigs {
         create("mshabanRelease") {
-            storeFile = file("../android_build_key.jks")
+            storeFile = file("../../android_build_key.jks")
             storePassword = "%s"
             keyAlias = "%s"
             keyPassword = "%s"
