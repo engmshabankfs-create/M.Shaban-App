@@ -1,0 +1,61 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate the Android project files
+        run: flutter create --platforms=android --org com.mshaban --project-name m_shaban_app .
+
+      - name: App name and template cleanup
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="M.Shaban"/' android/app/src/main/AndroidManifest.xml
+          rm -f test/widget_test.dart
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Launcher icon
+        run: dart run flutter_launcher_icons
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Collect the APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk M.Shaban.apk
+
+      - name: Publish the APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: M.Shaban App - latest build
+          make_latest: true
+          files: M.Shaban.apk
+          body: |
+            Latest APK of the M.Shaban engineering tools app.
+
+            Download **M.Shaban.apk** from the assets below and open it on the phone
+            (allow "install unknown apps" when Android asks).
