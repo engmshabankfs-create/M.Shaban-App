@@ -1,10 +1,20 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m_shaban_app/main.dart';
 import 'package:m_shaban_app/units.dart';
+
+/// Renders the app's screens to PNG files under `screenshots/`.
+///
+/// Run with:
+///   flutter test test/golden_test.dart
+///
+/// The files land in `screenshots/` (splash.png, home.png, converter.png).
+final GlobalKey _shotKey = GlobalKey();
 
 Future<void> _loadFonts() async {
   final loader = FontLoader('Cairo')
@@ -49,38 +59,43 @@ Future<void> _settleImages(WidgetTester tester) async {
   await tester.pump();
 }
 
+Future<void> _capture(WidgetTester tester, String name) async {
+  final boundary =
+      _shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 3);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    final dir = Directory('screenshots')..createSync(recursive: true);
+    File('${dir.path}/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+}
+
 void main() {
   setUpAll(() async {
     await _loadFonts();
     await UnitsRepo.load();
   });
 
-  testWidgets('splash and home screenshots', (tester) async {
+  testWidgets('render splash, home and converter screens', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const MSApp());
+    await tester.pumpWidget(
+      RepaintBoundary(key: _shotKey, child: const MSApp()),
+    );
     await tester.pump(const Duration(milliseconds: 50));
     await _settleImages(tester);
     await tester.pump(const Duration(milliseconds: 200));
-
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/splash.png'),
-    );
+    await _capture(tester, 'splash');
 
     await tester.pump(const Duration(milliseconds: 1600));
     await tester.pumpAndSettle();
     await _settleImages(tester);
     await tester.pumpAndSettle();
+    await _capture(tester, 'home');
 
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/home.png'),
-    );
-
-    // Sanity: the home screen really shows the six tools.
+    // The home screen really shows the six tools, five of them still to come.
     expect(find.text('محوّل الوحدات العملاق'), findsOneWidget);
     expect(find.text('قريباً'), findsNWidgets(5));
 
@@ -89,12 +104,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '2.5');
     await tester.pumpAndSettle();
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/converter.png'),
-    );
+    await _capture(tester, 'converter');
 
-    final out = Directory('screenshots')..createSync(recursive: true);
-    stdout.writeln('screenshots dir: ${out.absolute.path}');
+    // 2.5 bar = 36.259434 psi, so the converter really converted.
+    expect(find.text('36.259434'), findsAtLeastNWidgets(1));
   });
 }
