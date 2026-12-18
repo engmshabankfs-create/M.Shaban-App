@@ -56,5 +56,6 @@ lib/strings.dart        Arabic / English strings
 assets/units.json       50 categories / 576 units
 assets/logo.png         M.Shaban logo (splash + launcher icon)
 assets/icon_*.png       per-tool icons from the website
-test/golden_test.dart   renders the splash and home screens to PNG
+test/golden_test.dart   renders the splash, home and converter screens to screenshots/
+test/conversions_test.dart  checks 1300+ conversions against the web tool
 ```
