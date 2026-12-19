@@ -1,0 +1,433 @@
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+
+import 'strings.dart';
+import 'theme.dart';
+import 'theme_bridge.dart';
+import 'tool_transfer.dart';
+
+/// Shows one of his web tools inside the app, offline.
+///
+/// The files live in `assets/tools/<id>/` (downloaded from his site at build
+/// time) and are served through a request interceptor under
+/// `https://<id>.appassets.androidplatform.net/...` - the same idea as
+/// Android's own WebViewAssetLoader. The page therefore gets a real https
+/// origin: its localStorage keeps his saved settings between visits, no
+/// cleartext exception is needed, and nothing ever leaves the phone.
+///
+/// Each tool gets its own sub-domain, so one tool's saved settings can never
+/// overwrite another tool's.
+class ToolWebViewPage extends StatefulWidget {
+  const ToolWebViewPage({
+    super.key,
+    required this.title,
+    required this.toolId,
+  });
+
+  final String title;
+
+  /// Folder name under assets/tools/.
+  final String toolId;
+
+  /// Where the page is loaded from.
+  static Uri startUri(String toolId) =>
+      Uri.parse('https://$toolId.appassets.androidplatform.net/index.html');
+
+  /// Maps a request to the bundled file that answers it, or null when the
+  /// request is not for this tool's own origin (so it goes to the network as
+  /// usual, e.g. a link he taps).
+  static String? assetPathFor(String toolId, Uri uri) {
+    final own = '$toolId.appassets.androidplatform.net';
+    if (uri.host != own && uri.host != 'appassets.androidplatform.net') {
+      return null;
+    }
+    var path = uri.path;
+    if (path.isEmpty || path == '/') path = '/index.html';
+    return 'assets/tools/$toolId$path';
+  }
+
+  @override
+  State<ToolWebViewPage> createState() => _ToolWebViewPageState();
+}
+
+class _ToolWebViewPageState extends State<ToolWebViewPage> {
+  InAppWebViewController? _controller;
+  bool _loading = true;
+  String? _error;
+
+  /// Tells him what the app did with a file or a print job.
+  void _say(String message) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(message, style: const TextStyle(fontSize: 13)),
+        duration: const Duration(seconds: 3),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  /// What the app hides inside every tool page, and why:
+  ///  - the install and update banners: the app installs and updates itself;
+  ///  - the force-refresh button: it reloads the page the app already carries;
+  ///  - the page's own back arrow and home button: the app has its own back
+  ///    control, and there is no site home to reach from inside the app;
+  ///  - the brand block at the top: the logo belongs to the site, and the
+  ///    app's own header already names the tool that is open.
+  /// The brand block is removed with display:none, so no empty band is left
+  /// where it used to sit. Print output keeps its own logo rules untouched.
+  static const String _hideCss =
+      '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
+      '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull,'
+
+      '#refreshBtn,#btnRefresh,'
+      '.ios-back,#backBtn,#btnBack,a.back-btn,#homeBtn,#btnHome'
+      '{display:none !important;}'
+      '@media screen{'
+      '.esp-logo,.brand,.profile-pic,'
+      'header.page-head,#pageTitle,#title,h1[data-i18n="title"]'
+      '{display:none !important;}}'
+      // The install banner reserves its own height through --swh and the
+      // swb-on class on <html>, so it is zeroed: no banner and no gap where
+      // it used to be. The tool's own top bar stays as it is.
+      'html{--swh:0px !important;}'
+      'html.swb-on body{padding-bottom:0 !important;}';
+
+
+  /// The same rules as a script, so they can run before the page paints.
+  static final String _hideChrome = '''
+    (function () {
+      var id = 'mshaban-app-hide';
+      function add() {
+        if (document.getElementById(id)) return;
+        var style = document.createElement('style');
+        style.id = id;
+        style.textContent = ${jsonEncode(_hideCss)};
+        (document.head || document.documentElement).appendChild(style);
+      }
+      add();
+      document.addEventListener('DOMContentLoaded', add);
+      window.addEventListener('load', add);
+    })();
+  ''';
+
+  /// Runs at document start, so a tool never flashes its banner or logo.
+  static final UserScript hideChromeScript = UserScript(
+    source: _hideChrome,
+    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+    forMainFrameOnly: true,
+  );
+
+  /// Ties the page's own light/dark switch to the app's theme, both ways.
+  ///
+  /// Every tool marks its theme on <html data-theme="dark"> (some also on
+  /// <body>), so one observer covers them all: when the page changes it, the
+  /// page tells Flutter; when Flutter changes it, __msApplyTheme presses the
+  /// tool's own toggle button, so the page keeps its own state and its saved
+  /// choice.
+  static const String _themeJs = '''
+    (function () {
+      if (window.__msTheme) return;
+      window.__msTheme = true;
+      var BTN = '#themeBtn,#btnTheme,#themeToggle,.esp-themebtn';
+      function isDark() {
+        var d = document.documentElement;
+        var b = document.body;
+        var v = (d.getAttribute('data-theme') || (b && b.getAttribute('data-theme')) || '');
+        if (v) return v.toLowerCase() === 'dark';
+var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase();
+        if (/dark/.test(cls)) return true;
+        if (/light/.test(cls)) return false;
+        var bg = getComputedStyle(b || d).backgroundColor || '';
+        var m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
+        if (m) return (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) < 128;
+        return false;
+      }
+      function report() {
+        var br = window.flutter_inappwebview;
+        if (br && br.callHandler) {
+          try { br.callHandler('msTheme', isDark()); } catch (e) {}
+        }
+      }
+      window.__msApplyTheme = function (dark) {
+        if (isDark() === !!dark) return;
+        var btn = document.querySelector(BTN);
+        if (btn) {
+          btn.click();
+        } else {
+          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        }
+      };
+      var mo = new MutationObserver(report);
+      mo.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme', 'class']});
+      document.addEventListener('DOMContentLoaded', function () {
+        if (document.body) {
+          mo.observe(document.body, {attributes: true, attributeFilter: ['data-theme', 'class']});
+        }
+        report();
+      });
+window.addEventListener('load', report);
+      // Tools flip their theme in more than one way, so the app is told on a
+      // short beat as well as on every mutation.
+      setInterval(report, 700);
+    })();
+  ''';
+
+  static final UserScript themeScript = UserScript(
+    source: _themeJs,
+    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+    forMainFrameOnly: true,
+  );
+
+  /// Sends the app's theme down to the page.
+  void _pushTheme() {
+    final controller = _controller;
+    if (controller == null) return;
+    controller.evaluateJavascript(
+      source: 'window.__msApplyTheme && window.__msApplyTheme(${appDark.value})',
+    );
+  }
+
+  @override
+  void dispose() {
+    appDark.removeListener(_pushTheme);
+    super.dispose();
+  }
+
+  Future<WebResourceResponse?> _serve(WebResourceRequest request) async {
+    final assetPath = ToolWebViewPage.assetPathFor(widget.toolId, request.url);
+    if (assetPath == null) return null;
+    try {
+      final data = await rootBundle.load(assetPath);
+      return WebResourceResponse(
+        contentType: _contentType(assetPath),
+        data: data.buffer.asUint8List(),
+        headers: {'Access-Control-Allow-Origin': '*'},
+      );
+    } catch (_) {
+      // A file that is not bundled: answer 404 instead of hitting the network.
+      return WebResourceResponse(
+        statusCode: 404,
+        contentType: 'text/plain',
+        data: Uint8List(0),
+      );
+    }
+  }
+
+  String _contentType(String path) {
+    if (path.endsWith('.html')) return 'text/html';
+    if (path.endsWith('.js')) return 'application/javascript';
+    if (path.endsWith('.css')) return 'text/css';
+    if (path.endsWith('.png')) return 'image/png';
+    if (path.endsWith('.jpg') || path.endsWith('.jpeg')) return 'image/jpeg';
+    if (path.endsWith('.svg')) return 'image/svg+xml';
+    if (path.endsWith('.webmanifest')) return 'application/manifest+json';
+    if (path.endsWith('.mp4')) return 'video/mp4';
+    return 'application/octet-stream';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = const S(true);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final c = AppColors(dark);
+    return Scaffold(
+      backgroundColor: c.page,
+      appBar: AppBar(
+        backgroundColor: c.card,
+        elevation: 0.5,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back_rounded, color: c.text),
+          tooltip: s.back,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Text(
+          widget.title,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: c.text,
+          ),
+        ),
+        centerTitle: true,
+      ),
+      body: Stack(
+        children: [
+          InAppWebView(
+            initialUrlRequest: URLRequest(
+              url: WebUri(ToolWebViewPage.startUri(widget.toolId).toString()),
+            ),
+            initialSettings: InAppWebViewSettings(
+              javaScriptEnabled: true,
+              domStorageEnabled: true,
+              databaseEnabled: true,
+              useShouldInterceptRequest: true,
+              transparentBackground: false,
+              supportZoom: false,
+        useWideViewPort: false,
+        loadWithOverviewMode: false,
+              allowFileAccess: false,
+              allowFileAccessFromFileURLs: false,
+              allowUniversalAccessFromFileURLs: false,
+              mediaPlaybackRequiresUserGesture: true,
+              useOnDownloadStart: true,
+            ),
+            initialUserScripts: UnmodifiableListView<UserScript>(
+              [ToolTransfer.userScript, hideChromeScript, themeScript],
+            ),
+            shouldInterceptRequest: (controller, request) async {
+              return _serve(request);
+            },
+            onWebViewCreated: (controller) {
+              _controller = controller;
+              ToolTransfer.attach(
+                controller,
+                s: const S(true),
+                onMessage: _say,
+              );
+              controller.addJavaScriptHandler(
+                handlerName: 'msTheme',
+                callback: (args) {
+                  final dark = args.isNotEmpty && args.first == true;
+                  toolDark.value = dark;
+                  return null;
+                },
+              );
+              appDark.addListener(_pushTheme);
+              _pushTheme();
+            },
+            onDownloadStartRequest: (controller, request) async {
+              final url = request.url.toString();
+              // A file the page built itself is handed over by the script.
+              if (url.startsWith('blob:') || url.startsWith('data:')) return;
+              await ToolTransfer.downloadUrl(
+                url,
+                suggested: request.suggestedFilename,
+                mime: request.mimeType,
+                s: const S(true),
+                onMessage: _say,
+              );
+            },
+            onLoadStop: (controller, url) async {
+              await controller.evaluateJavascript(source: _hideChrome);
+              _pushTheme();
+              if (mounted) setState(() => _loading = false);
+            },
+            onReceivedError: (controller, request, error) {
+              if (request.isForMainFrame == true && mounted) {
+                setState(() {
+                  _loading = false;
+                  _error = error.description;
+                });
+              }
+            },
+          ),
+          if (_loading)
+            _LoadingCard(title: widget.title, toolId: widget.toolId)
+          else if (_error != null)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline_rounded,
+                        size: 34, color: kSecondary),
+                    const SizedBox(height: 10),
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12, color: kSecondary),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _error = null;
+                          _loading = true;
+                        });
+                        _controller?.reload();
+                      },
+                      child: Text(s.confirm),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown while a tool page is coming up: the tool's own name and icon,
+/// never a bare spinner on a black screen.
+class _LoadingCard extends StatelessWidget {
+  const _LoadingCard({required this.title, required this.toolId});
+
+  final String title;
+  final String toolId;
+
+  String get _icon {
+    switch (toolId) {
+      case 'esp-pwa':
+        return 'assets/icon_esp.png';
+      case 'hap-loads':
+        return 'assets/icon_hap.png';
+      case 'cooling-loads':
+        return 'assets/icon_cooling.png';
+      case 'sprinkler':
+        return 'assets/icon_sprinkler.png';
+      case 'ai':
+        return 'assets/icon_ai.png';
+      case 'unit-converter':
+        return 'assets/icon_unit.png';
+      default:
+        return '';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+    final icon = _icon;
+    return Container(
+      color: c.page,
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.asset(icon, width: 56, height: 56, fit: BoxFit.cover),
+            )
+          else
+            Icon(Icons.handyman_rounded, size: 40, color: c.secondary),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: c.text,
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
+          ),
+        ],
+      ),
+    );
+  }
+}
