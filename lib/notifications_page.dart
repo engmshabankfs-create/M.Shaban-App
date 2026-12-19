@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'main.dart' show AppScope, AppState;
 import 'notices.dart';
+import 'tool_actions.dart';
+import 'tools_data.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'tool_webview.dart';
@@ -101,6 +103,7 @@ class NotificationsPage extends StatelessWidget {
     final (icon, colour) = switch (notice.kind) {
       NoticeKind.update => (Icons.system_update_alt_rounded, kGreen),
       NoticeKind.tool => (Icons.grid_view_rounded, kBlue),
+      NoticeKind.section => (Icons.new_releases_rounded, kGreen),
       NoticeKind.general => (Icons.notifications_none_rounded, kAmber),
     };
 
@@ -184,6 +187,16 @@ class NotificationsPage extends StatelessWidget {
             builder: (_) => ToolWebViewPage(title: notice.title, toolId: id),
           ),
         );
+      case NoticeKind.section:
+        final id = notice.toolId;
+        if (id == null) return;
+        for (final card in kCards) {
+          if (card.id == id) {
+            if (!context.mounted) return;
+            await openTool(context, card);
+            return;
+          }
+        }
       case NoticeKind.update:
         if (!context.mounted) return;
         await maybeShowAppUpdate(context, ar: state.ar);
