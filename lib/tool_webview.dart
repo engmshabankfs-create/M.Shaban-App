@@ -85,7 +85,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   static const String _hideCss =
       '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
 '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull,'
-      '#appbar,#appbar-js,'
+
       '#refreshBtn,#btnRefresh,'
       '.ios-back,#backBtn,#btnBack,a.back-btn,#homeBtn,#btnHome'
       '{display:none !important;}'
@@ -94,11 +94,11 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       'header.page-head,#pageTitle,#title,h1[data-i18n="title"]'
 '{display:none !important;}}'
       // The install banner reserves its own height through --swh and the
-      // swb-on class on <html>, and the tool's top bar keeps --abh, so all
-      // of them are zeroed: no banner, no bar and no empty band.
-      'html{--swh:0px !important;--abh:0px !important;--appbar-h:0px !important;}'
-      'html.swb-on body{padding-bottom:0 !important;}'
-      'body{padding-top:0 !important;}';
+      // swb-on class on <html>, so it is zeroed: no banner and no gap where
+      // it used to be. The tool's own top bar stays as it is.
+      'html{--swh:0px !important;}'
+      'html.swb-on body{padding-bottom:0 !important;}';
+
 
   /// The same rules as a script, so they can run before the page paints.
   static final String _hideChrome = '''
