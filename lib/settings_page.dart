@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'brand_icon.dart';
 
 import 'account_page.dart';
+import 'diagnostics.dart';
 import 'auth_service.dart';
 import 'lock_screen.dart';
 import 'main.dart' show AppScope, AppState;
@@ -165,6 +166,14 @@ class SettingsPage extends StatelessWidget {
                           : 'Check for updates',
                       value: '',
                       onTap: () => _checkUpdate(context, state),
+                    ),
+                    _Row(
+                      c: c,
+                      icon: Icons.bug_report_rounded,
+                      color: kAmber,
+                      title: state.ar ? 'ملف التشخيص' : 'Diagnostics file',
+                      value: '',
+                      onTap: () => _writeDiag(context, state),
                     ),
                   ],
                 ),
@@ -493,6 +502,21 @@ class SettingsPage extends StatelessWidget {
     }
   }
 
+  /// Writes the diagnostics file on demand, so he can send it without
+  /// restarting the app.
+  Future<void> _writeDiag(BuildContext context, AppState state) async {
+    final path = await Diagnostics.write(reason: 'manual');
+    if (!context.mounted) return;
+    _toast(
+      context,
+      path == null
+          ? (state.ar
+              ? 'ملف التشخيص بيتكتب على ويندوز بس'
+              : 'The diagnostics file is written on Windows only')
+          : (state.ar ? 'اتكتب في: $path' : 'Written to: $path'),
+    );
+  }
+
   void _toast(BuildContext context, String text) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
@@ -502,7 +526,6 @@ class SettingsPage extends StatelessWidget {
   /// About shows the app's own icon for the theme it was opened in, the name,
   /// and the version this build was made from.
   void _about(BuildContext context, S s, AppColors c) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final version = kAppVersion == '0.0.0' ? '' : kAppVersion;
     showDialog<void>(
       context: context,
@@ -512,7 +535,24 @@ class SettingsPage extends StatelessWidget {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Image.asset(BrandIcon.pngOf(dark), width: 96, height: 96),
+            // The icon's plate is nearly white, so on a white card it needs
+            // its own edge: a soft shadow keeps it visible in both themes.
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: Image.asset(BrandIcon.png, width: 96, height: 96),
+              ),
+            ),
             const SizedBox(height: 16),
             Text(
               'M. Shaban',
@@ -541,6 +581,25 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
             ],
+            const SizedBox(height: 8),
+            Text(
+              '${s.ar ? 'كرت الشاشة' : 'Graphics'}: ${Diagnostics.renderer}',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 10.5, height: 1.5, color: c.secondary),
+            ),
+            if (Diagnostics.window.isNotEmpty)
+              Text(
+                s.ar
+                    ? (Diagnostics.cameUpMaximised
+                        ? 'النافذة فتحت مكبّرة'
+                        : 'النافذة فتحت صغيرة')
+                    : (Diagnostics.cameUpMaximised
+                        ? 'Window opened maximised'
+                        : 'Window opened small'),
+                textAlign: TextAlign.center,
+                style:
+                    TextStyle(fontSize: 10.5, height: 1.5, color: c.secondary),
+              ),
           ],
         ),
         actions: [
