@@ -12,6 +12,18 @@ class S {
   String get heroSub => ar ? 'احسب  •  صمّم  •  حلّل' : 'Calculate  •  Design  •  Analyze';
   String get explore => ar ? 'استكشف الأدوات' : 'Explore Tools';
 
+  // Home
+  String get searchHint => ar ? 'ابحث عن أداة' : 'Search for a tool';
+  String get sections => ar ? 'الأقسام' : 'Sections';
+  String get noResults => ar ? 'مفيش نتائج بالاسم ده' : 'Nothing matches that name';
+
+  // Notifications
+  String get notifications => ar ? 'الإشعارات' : 'Notifications';
+  String get noNotifications => ar ? 'مفيش إشعارات لسه' : 'No notifications yet';
+  String get noNotificationsBody => ar
+      ? 'أي جديد يوصل من الأدوات هيظهر هنا.'
+      : 'Anything new from your tools shows up here.';
+
   // Sections
   String get engineeringTools => ar ? 'الأدوات الهندسية' : 'Engineering Tools';
   String get viewAll => ar ? 'عرض الكل' : 'View All';
@@ -24,6 +36,9 @@ class S {
       ? 'الشكل جاهز، والبرمجة هتتم في تحديث جاي.'
       : 'The shape is ready; the tool itself arrives in a later update.';
   String get open => ar ? 'فتح' : 'Open';
+  String get sectionSoonBody => ar
+      ? 'أدوات القسم ده هتتضاف في تحديث جاي.'
+      : 'The tools in this section arrive in a later update.';
 
   // Bottom bar
   String get navHome => ar ? 'الرئيسية' : 'Home';
@@ -45,7 +60,7 @@ class S {
   String get language => ar ? 'اللغة' : 'Language';
   String get darkMode => ar ? 'الوضع الليلي' : 'Dark mode';
   String get aboutApp => ar ? 'عن التطبيق' : 'About';
-  String get version => ar ? 'الإصدار 1.0.0' : 'Version 1.0.0';
+  String get version => ar ? 'الإصدار 1.1.0' : 'Version 1.1.0';
   String get soonToast => ar ? 'هيتفعّل في تحديث جاي' : 'Arrives in a later update';
   String get languageArabic => ar ? 'العربية' : 'Arabic';
   String get languageEnglish => ar ? 'English' : 'English';

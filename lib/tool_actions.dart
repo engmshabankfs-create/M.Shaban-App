@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'converter_page.dart';
+import 'section_page.dart';
 import 'tool_webview.dart';
 import 'main.dart' show AppScope;
 import 'strings.dart';
@@ -21,8 +22,13 @@ Future<void> openTool(BuildContext context, ToolInfo tool) async {
     return;
   }
 
+  // A section with nothing inside yet still opens its own screen, which says
+  // "قريباً" inside (Medical Gas today).
   if (tool.sub.isEmpty) {
-    await _comingSoon(context, tool, s);
+    state.markUsed(tool.id);
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SectionPage(tool: tool)),
+    );
     return;
   }
 
