@@ -97,6 +97,21 @@ jobs:
           sed -i 's|xmlns:android="http://schemas.android.com/apk/res/android"|xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"|' "$m"
           sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />\n\n    <application|' "$m"
           grep -n 'REQUEST_INSTALL_PACKAGES\|xmlns:tools' "$m"
+          # The launch window is the first thing Android draws, before Flutter's
+          # first frame. Left at the template's theme background it flashed
+          # white for a moment on every cold start, so it takes the opening
+          # screen's own colour: near-white in light, black in dark.
+          mkdir -p android/app/src/main/res/values android/app/src/main/res/values-night
+          printf '%s\n' '<resources><color name="ms_splash">#FAFAFB</color></resources>' \
+            > android/app/src/main/res/values/colors.xml
+          printf '%s\n' '<resources><color name="ms_splash">#000000</color></resources>' \
+            > android/app/src/main/res/values-night/colors.xml
+          for f in android/app/src/main/res/drawable/launch_background.xml \
+                   android/app/src/main/res/drawable-v21/launch_background.xml; do
+            [ -f "$f" ] || continue
+            sed -i 's|android:drawable="?android:colorBackground"|android:drawable="@color/ms_splash"|' "$f"
+            grep -q 'ms_splash' "$f" || { echo "::error::launch background not patched in $f"; exit 1; }
+          done
           rm -f test/widget_test.dart
 
       - name: Release signing
