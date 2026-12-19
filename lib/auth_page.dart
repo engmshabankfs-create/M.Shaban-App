@@ -174,14 +174,16 @@ class _AuthPageState extends State<AuthPage> {
                     color: c.text,
                   ),
                 ),
-                if (!_signUp) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    ar ? 'أهلاً بيك تاني' : 'Welcome back',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: c.secondary),
-                  ),
-                ],
+                const SizedBox(height: 6),
+                Text(
+                  _signUp
+                      ? (ar
+                          ? 'سجّل حسابك وكل أدواتك هتفضل معاك على أي جهاز'
+                          : 'Create your account and your tools stay with you on any device')
+                      : (ar ? 'أهلاً بيك تاني' : 'Welcome back'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: c.secondary),
+                ),
                 const SizedBox(height: 22),
                 if (_signUp) ...[
                   _field(

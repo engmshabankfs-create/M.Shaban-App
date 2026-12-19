@@ -727,8 +727,21 @@ String authMessageFor(String code) {
   switch (code.split(' : ').first) {
     case 'EMAIL_EXISTS':
       return 'الإيميل ده متسجّل قبل كده — سجّل دخول بدل ما تعمل حساب جديد';
-    case 'EMAIL_EXISTS':
-      return 'الإيميل ده مستخدم بالفعل في حساب تاني';
+    case 'API_KEY_INVALID':
+    case 'API_KEY_ANDROID_APP_BLOCKED':
+    case 'API_KEY_HTTP_REFERRER_BLOCKED':
+    case 'API_KEY_SERVICE_BLOCKED':
+    case 'API_KEY_IP_ADDRESS_BLOCKED':
+      return 'مفتاح Firebase مرفوض من الجهاز ده — التطبيق محتاج إذن للمفتاح ($code)';
+    case 'OPERATION_NOT_ALLOWED':
+      return 'تسجيل الدخول بالإيميل مش مفعّل على المشروع';
+    case 'CONFIGURATION_NOT_FOUND':
+      return 'إعدادات Firebase مش مظبوطة للمشروع ده';
+    case 'INVALID_IDP_RESPONSE':
+    case 'INVALID_PROVIDER_ID':
+      return 'جوجل رجّع رد مش مفهوم، جرّب تاني';
+    case 'QUOTA_EXCEEDED':
+      return 'طلبات كتير على السيرفر، استنى شوية وجرّب تاني';
     case 'GOOGLE_ACCOUNT':
       return 'الإيميل مربوط بحساب جوجل — بيتغيّر من حساب جوجل نفسه';
     case 'REQUIRES_RECENT_LOGIN':
@@ -757,6 +770,7 @@ String authMessageFor(String code) {
     case 'NETWORK':
       return 'مفيش نت — جرّب تاني لما النت يرجع';
     default:
-      return 'حصلت مشكلة، جرّب تاني';
+      // The raw code is what makes a failure fixable; a vague message is not.
+      return 'حصلت مشكلة ($code) — جرّب تاني';
   }
 }
