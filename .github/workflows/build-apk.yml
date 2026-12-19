@@ -15,6 +15,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Refuse to ship a version that is already published
+        # The app only offers an update when the release notes name a higher
+        # version than the one it was built with, so a build that repeats the
+        # published version would reach nobody. Stop here instead of shipping it.
+        run: |
+          set -euo pipefail
+          current=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')
+          published=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/${{ github.repository }}/releases/tags/apk-latest" \
+            | python3 -c 'import json,re,sys; body=(json.load(sys.stdin).get("body") or ""); m=re.search(r"version:\s*v?([0-9]+(?:\.[0-9]+)*)", body, re.I); print(m.group(1) if m else "")' || true)
+          echo "pubspec version:   $current"
+          echo "published version: ${published:-<none>}"
+          python3 - "$current" "${published:-}" <<'PYEOF'
+          import sys
+          def parts(v):
+              return [int(p) for p in v.split('.') if p != '']
+          cur = parts(sys.argv[1])
+          pub = parts(sys.argv[2]) if sys.argv[2] else []
+          cur += [0] * (3 - len(cur))
+          pub += [0] * (3 - len(pub))
+          if pub and cur[:3] <= pub[:3]:
+              print(f"::error::pubspec version {sys.argv[1]} is not newer than the published {sys.argv[2]}. Bump 'version:' in pubspec.yaml or the in-app updater will not see this build.")
+              sys.exit(1)
+          print("version is newer than the published one")
+          PYEOF
+
       - name: Bundle the web tools
         # The five web tools are his own pages on his site. They are fetched
         # here, at build time, so the repo stays light and the app always
@@ -90,6 +116,41 @@ jobs:
 
       - name: Check the bundled tools
         run: flutter test test/tool_assets_test.dart
+
+      - name: Prepare the launcher icon
+        # Android masks an adaptive icon's foreground to a shape, so the plate
+        # behind his lockup has to go and the mark has to sit inside the 66dp
+        # safe zone of the 108dp canvas. Generated here so no image is committed.
+        run: |
+          set -euo pipefail
+          src=assets/logo.png
+          test -s "$src" || { echo "::error::missing $src"; exit 1; }
+          command -v convert >/dev/null || { echo "::error::ImageMagick is not available"; exit 1; }
+          mkdir -p assets/generated
+          # 1. knock out the white plate, keep the mark's own colours
+          convert "$src" -alpha set -fuzz 6% -transparent white -trim +repage /tmp/mark.png
+          test -s /tmp/mark.png || { echo "::error::could not cut the mark out of $src"; exit 1; }
+          # 2. adaptive foreground: mark inside the safe zone of a 1024 canvas
+          convert /tmp/mark.png -resize 620x620 -background none -gravity center -extent 1024x1024 PNG32:assets/generated/icon_fg.png
+          # 3. legacy square fallback at 512, white behind the mark
+          convert /tmp/mark.png -resize 440x440 -background white -gravity center -extent 512x512 PNG24:assets/generated/icon_square.png
+          for f in assets/generated/icon_fg.png assets/generated/icon_square.png; do
+            test -s "$f" || { echo "::error::$f was not generated"; exit 1; }
+          done
+          echo "foreground: $(identify -format '%wx%h %[channels] opaque=%[opaque]' assets/generated/icon_fg.png)"
+          echo "square:     $(identify -format '%wx%h %[channels] opaque=%[opaque]' assets/generated/icon_square.png)"
+          test "$(identify -format '%[opaque]' assets/generated/icon_fg.png)" = "False" \
+            || { echo "::error::the adaptive foreground came out with no transparency"; exit 1; }
+          python3 - <<'PYEOF'
+          import pathlib, re
+          p = pathlib.Path('pubspec.yaml')
+          s = p.read_text()
+          s = re.sub(r"^\s*image_path:.*$", "  image_path: 'assets/generated/icon_square.png'", s, count=1, flags=re.M)
+          s = re.sub(r"^\s*adaptive_icon_foreground:.*$", "  adaptive_icon_foreground: 'assets/generated/icon_fg.png'", s, count=1, flags=re.M)
+          s = re.sub(r"^\s*adaptive_icon_background:.*$", "  adaptive_icon_background: '#FFFFFF'", s, count=1, flags=re.M)
+          p.write_text(s)
+          PYEOF
+          sed -n '/^flutter_launcher_icons:/,$p' pubspec.yaml
 
       - name: Launcher icon
         run: dart run flutter_launcher_icons
