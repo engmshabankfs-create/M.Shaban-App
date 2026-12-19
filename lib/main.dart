@@ -9,6 +9,7 @@ import 'lock_screen.dart';
 import 'lock_service.dart';
 import 'notifications_page.dart';
 import 'settings_page.dart';
+import 'splash_screen.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'theme_bridge.dart';
@@ -196,7 +197,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _timer = Timer(const Duration(milliseconds: 1500), () {
+    _timer = Timer(const Duration(milliseconds: 2300), () {
       if (!mounted) return;
       setState(() => _splash = false);
       _promptBiometric();
@@ -262,39 +263,6 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
       );
     }
     return const RootShell();
-  }
-}
-
-class SplashScreen extends StatelessWidget {
-  const SplashScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset(
-              'assets/logo.png',
-              width: 190,
-              height: 190,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(height: 30),
-            const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.4,
-                valueColor: AlwaysStoppedAnimation<Color>(kBlue),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 
@@ -464,3 +432,4 @@ class _BottomBar extends StatelessWidget {
     );
   }
 }
+
