@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'auth_service.dart';
-import 'main.dart' show AppScope;
+import 'main.dart' show AppScope, AppState;
 import 'theme.dart';
 
 /// The account screen. Its picture is the one the account provider has, and
