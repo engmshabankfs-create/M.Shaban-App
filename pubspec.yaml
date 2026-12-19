@@ -7,10 +7,14 @@ environment:
   sdk: '>=3.5.0 <4.0.0'
 
 dependencies:
+  crypto: ^3.0.8
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  local_auth: ^3.0.4
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:
@@ -29,6 +33,7 @@ flutter:
     - assets/icon_hap.png
     - assets/icon_cooling.png
     - assets/photos/
+    - assets/sprinkler/
   fonts:
     - family: Cairo
       fonts:
