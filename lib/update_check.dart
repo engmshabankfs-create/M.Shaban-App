@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
@@ -26,11 +27,16 @@ class AppUpdate {
     required this.version,
     required this.url,
     required this.size,
+    this.digest,
   });
 
   final String version;
   final String url;
   final int size;
+
+  /// GitHub's own sha256 of the asset ("sha256:abc..."), when it publishes
+  /// one. Used to check the file before anything is launched.
+  final String? digest;
 }
 
 bool get _onAndroid => Platform.isAndroid;
@@ -50,7 +56,7 @@ Future<AppUpdate?> findAppUpdate() async {
     if (response.statusCode != 200) return null;
     final body = await response.transform(utf8.decoder).join();
     final json = jsonDecode(body) as Map<String, dynamic>;
-    final version = _versionOf(json);
+    final version = _versionOf(json, windows: _onWindows);
     if (version == null || _compare(version, kAppVersion) <= 0) return null;
     final assets = <Map<String, dynamic>>[];
     for (final asset in (json['assets'] as List? ?? const [])) {
@@ -64,6 +70,7 @@ Future<AppUpdate?> findAppUpdate() async {
       version: version,
       url: url,
       size: (chosen['size'] as num?)?.toInt() ?? 0,
+      digest: chosen['digest'] as String?,
     );
   } catch (_) {
     return null;
@@ -78,7 +85,8 @@ Future<AppUpdate?> findAppUpdate() async {
 Map<String, dynamic>? _pickAsset(List<Map<String, dynamic>> assets) {
   final wanted = <String>[];
   if (_onWindows) {
-    wanted.add('m.shaban-windows-x64.zip');
+    // The installer, so the update can open by itself and replace the files.
+    wanted.add('m.shaban-setup.exe');
   } else {
     wanted.add('m.shaban.apk');
     try {
@@ -101,13 +109,17 @@ Map<String, dynamic>? _pickAsset(List<Map<String, dynamic>> assets) {
   return null;
 }
 
-String? _versionOf(Map<String, dynamic> release) {
+String? _versionOf(Map<String, dynamic> release, {required bool windows}) {
   final notes = release['body'] as String? ?? '';
-  final fromNotes = RegExp(
-    r'version:\s*v?([0-9]+(?:\.[0-9]+)*)',
-    caseSensitive: false,
-  ).firstMatch(notes);
+  // Each platform reads its own line, so a Windows-only build can never show
+  // up as an Android update, or the other way round. The plain "version:"
+  // line belongs to the phone.
+  final pattern = windows
+      ? r'windows-version:\s*v?([0-9]+(?:\.[0-9]+)*)'
+      : r'version:\s*v?([0-9]+(?:\.[0-9]+)*)';
+  final fromNotes = RegExp(pattern, caseSensitive: false).firstMatch(notes);
   if (fromNotes != null) return fromNotes.group(1);
+  if (windows) return null;
   final tag = release['tag_name'] as String? ?? '';
   final fromTag = RegExp(r'v?([0-9]+\.[0-9]+\.[0-9]+)').firstMatch(tag);
   return fromTag?.group(1);
@@ -154,7 +166,7 @@ Future<File> downloadAppUpdate(
     final dir = _targetDir();
     if (!await dir.exists()) await dir.create(recursive: true);
     final name = _onWindows
-        ? 'M.Shaban-Windows-${update.version}.zip'
+        ? 'M.Shaban-Setup-${update.version}.exe'
         : 'M.Shaban-${update.version}.apk';
     final file = File('${dir.path}/$name');
     final sink = file.openWrite();
@@ -193,10 +205,10 @@ class _Words {
   String body(String v) {
     if (windows) {
       return ar
-          ? 'فيه نسخة أحدث من البرنامج ($v). هنزّلها في التنزيلات، وبعدها تقفل '
-              'البرنامج وتستبدل الفولدر بالنسخة الجديدة.'
-          : 'A newer version ($v) is available. It downloads to your Downloads '
-              'folder; then close the app and swap the folder for the new one.';
+          ? 'فيه نسخة أحدث من البرنامج ($v). هنزّلها وأفتح المثبت على طول — '
+              'كمّل خطوات التثبيت والبرنامج هيرجع يفتح لوحده.'
+          : 'A newer version ($v) is available. It downloads and the installer '
+              'opens by itself; finish the steps and the app reopens.';
     }
     return ar
         ? 'فيه نسخة أحدث من الأبليكيشن ($v). تحب تحدّث دلوقتي؟'
@@ -209,13 +221,13 @@ class _Words {
   String get downloadFailed =>
       ar ? 'مش قادر أنزّل التحديث، جرّب تاني' : 'Could not download the update';
   String get installFailed => ar
-      ? 'التحديث نزل بس مش قادر أفتح شاشة التثبيت'
+      ? 'التحديث نزل بس مش قادر أفتح المثبت'
       : 'Downloaded, but the installer did not open';
-  String readyWindows(String path) => ar
-      ? 'التحديث نزل في:\n$path\nاقفل البرنامج واستبدل الفولدر بالنسخة الجديدة.'
-      : 'Downloaded to:\n$path\nClose the app and swap the folder for the new '
-          'build.';
-}
+  String get badFile => ar
+      ? 'ملف التحديث مش مطابق للمنشور، اتحذف ومش هيتثبت'
+      : 'The downloaded file did not match the release; it was deleted';
+  String get opening => ar ? 'بيفتح المثبت…' : 'Opening the installer…';
+
 
 /// True when the machine has a network interface up at all. Deliberately
 /// cheap and local: no radio, no request, and false on any error.
@@ -332,11 +344,24 @@ Future<void> _downloadAndInstall(
     await closeProgress();
     if (!context.mounted) return;
     if (_onWindows) {
-      // Windows cannot replace a running exe, so the new build is handed
-      // over: he closes the app and swaps the folder himself.
-      await _reveal(file);
-      if (context.mounted) _tell(context, w.readyWindows(file.path));
-      return;
+      // He already tapped update, so that tap is the consent: check the file
+      // against the release, start the installer, and close the app so the
+      // installer can replace its files. UAC and SmartScreen stay exactly as
+      // Windows shows them; nothing is suppressed or elevated here.
+      if (!await _looksLikeTheRelease(file, update)) {
+        try {
+          await file.delete();
+        } catch (_) {}
+        if (context.mounted) _tell(context, w.badFile);
+        return;
+      }
+      if (!await _launchInstaller(file)) {
+        if (context.mounted) _tell(context, w.installFailed);
+        return;
+      }
+      if (context.mounted) _tell(context, w.opening);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      exit(0);
     }
     final result = await OpenFilex.open(
       file.path,
@@ -353,11 +378,47 @@ Future<void> _downloadAndInstall(
   }
 }
 
-/// Puts the downloaded build in front of him in Explorer.
-Future<void> _reveal(File file) async {
+/// True when the file on disk is the one the release published: same size,
+/// same sha256 when GitHub gives one, and a real Windows executable.
+Future<bool> _looksLikeTheRelease(File file, AppUpdate update) async {
   try {
-    await Process.start('explorer.exe', ['/select,${file.path}']);
-  } catch (_) {}
+    final length = await file.length();
+    if (update.size > 0 && length != update.size) return false;
+    final raf = await file.open();
+    try {
+      final head = await raf.read(2);
+      if (head.length < 2 || head[0] != 0x4D || head[1] != 0x5A) return false;
+    } finally {
+      await raf.close();
+    }
+    final digest = update.digest;
+    if (digest != null && digest.startsWith('sha256:')) {
+      final bytes = await file.readAsBytes();
+      final actual = sha256.convert(bytes).toString();
+      if (actual.toLowerCase() != digest.substring(7).toLowerCase()) {
+        return false;
+      }
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Starts the installer for him. An installed copy updates in place; a
+/// portable folder is updated in place too, by pointing the installer at the
+/// folder the app is running from. The installer brings the app back after it
+/// finishes (its own post-install step).
+Future<bool> _launchInstaller(File file) async {
+  try {
+    final dir = File(Platform.resolvedExecutable).parent.path;
+    final installed = File('$dir\\unins000.exe').existsSync();
+    final args = installed ? <String>[] : <String>['/DIR=$dir'];
+    await Process.start(file.path, args, mode: ProcessStartMode.detached);
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 void _tell(BuildContext context, String message) {
