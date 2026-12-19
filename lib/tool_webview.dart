@@ -138,7 +138,8 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   /// The brand block is removed with display:none, so no empty band is left
   /// where it used to sit. Print output keeps its own logo rules untouched.
   static const String _hideCss =
-      '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
+      '#btnInstall,#install-icon,#install-icon-css,#instWrap,#instTip,'
+      '#installBtn,#instBar,#installBar,[id*="install" i],[class*="install" i],'
       '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull,'
 
       '#refreshBtn,#btnRefresh,#homeBtn,#btnHome'
@@ -172,6 +173,25 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       add();
       document.addEventListener('DOMContentLoaded', add);
       window.addEventListener('load', add);
+      // Some tools label their install control with text instead of an id the
+      // app knows, so any control that only says "install" is hidden too. The
+      // tools are already inside the app; there is nothing to install.
+      var msInstallWords = ['تثبيت', 'تثبيت التطبيق', 'تثبيت الأداة', 'install',
+        'install app', 'install the app', 'add to home screen'];
+      function msHideInstall() {
+        var els = document.querySelectorAll('button,a,[role="button"],.ab-item');
+        for (var i = 0; i < els.length; i++) {
+          var el = els[i];
+          var t = (el.textContent || '').trim().toLowerCase();
+          if (!t || t.length > 24) continue;
+          if (msInstallWords.indexOf(t) >= 0) {
+            el.style.display = 'none';
+          }
+        }
+      }
+      msHideInstall();
+      document.addEventListener('DOMContentLoaded', msHideInstall);
+      window.addEventListener('load', msHideInstall);
       function msFavButton() {
         var bar = document.querySelector('#appbar .ab-end');
         if (!bar || document.getElementById('msFavBtn')) return;
