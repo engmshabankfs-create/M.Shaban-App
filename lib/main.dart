@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_page.dart';
 import 'account_page.dart';
 import 'auth_service.dart';
+import 'brand_icon.dart';
 import 'converter_page.dart';
 import 'home_page.dart';
 import 'lock_screen.dart';
@@ -28,6 +29,7 @@ import 'welcome_page.dart';
 import 'tools_data.dart';
 import 'tools_page.dart';
 import 'update_check.dart';
+import 'window_icon.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -245,6 +247,9 @@ class AppState extends ChangeNotifier {
         }
       } catch (_) {}
     }
+    // The title bar shows the icon that matches the theme. Explorer, Start
+    // and the taskbar take theirs from the exe and stay Polished Metal.
+    setWindowIcon(BrandIcon.icoOf(dark));
   }
 
   /// A tool page flipped its own light/dark switch: the app follows, so the
@@ -255,6 +260,7 @@ class AppState extends ChangeNotifier {
     dark = value;
     appDark.value = dark;
     notifyListeners();
+    _rememberTheme();
   }
 
   void lockNow() {

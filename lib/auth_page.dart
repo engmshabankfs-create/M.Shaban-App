@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'brand_icon.dart';
+
 import 'auth_service.dart';
 import 'main.dart' show AppScope;
 import 'theme.dart';
@@ -161,7 +163,9 @@ class _AuthPageState extends State<AuthPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ClipOval(
-                  child: Image.asset('assets/logo.png', width: 84, height: 84),
+                  child: Image.asset(BrandIcon.pngFor(context),
+                      width: 84,
+                      height: 84),
                 ),
                 const SizedBox(height: 16),
                 Text(

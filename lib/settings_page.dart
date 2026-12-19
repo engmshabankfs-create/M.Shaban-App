@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'brand_icon.dart';
+
 import 'account_page.dart';
 import 'auth_service.dart';
 import 'lock_screen.dart';
@@ -152,7 +154,7 @@ class SettingsPage extends StatelessWidget {
                       color: kBlue,
                       title: s.aboutApp,
                       value: kAppVersion,
-                      onTap: () => _info(context, s, c, s.aboutApp),
+                      onTap: () => _about(context, s, c),
                     ),
                     _Row(
                       c: c,
@@ -494,6 +496,60 @@ class SettingsPage extends StatelessWidget {
   void _toast(BuildContext context, String text) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  /// About shows the app's own icon for the theme it was opened in, the name,
+  /// and the version this build was made from.
+  void _about(BuildContext context, S s, AppColors c) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final version = kAppVersion == '0.0.0' ? '' : kAppVersion;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: c.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(BrandIcon.pngOf(dark), width: 96, height: 96),
+            const SizedBox(height: 16),
+            Text(
+              'M. Shaban',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: c.text,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              s.ar
+                  ? 'أدوات هندسية — HVAC، حريق، سباكة، تحويل وحدات'
+                  : 'Engineering tools — HVAC, fire, plumbing, unit conversion',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, height: 1.6, color: c.secondary),
+            ),
+            if (version.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                '${s.ar ? 'الإصدار' : 'Version'} $version',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.secondary,
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(s.soon),
+          ),
+        ],
+      ),
     );
   }
 
