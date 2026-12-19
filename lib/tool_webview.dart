@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'strings.dart';
 import 'theme.dart';
+import 'theme_bridge.dart';
 import 'tool_transfer.dart';
 
 /// Shows one of his web tools inside the app, offline.
@@ -71,19 +73,115 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
     );
   }
 
-  /// Inside the app the install banner, the force-refresh button and the
-  /// update notice mean nothing, so they are hidden. Nothing else is touched.
-  static const String _hideChrome = '''
+  /// What the app hides inside every tool page, and why:
+  ///  - the install and update banners: the app installs and updates itself;
+  ///  - the force-refresh button: it reloads the page the app already carries;
+  ///  - the page's own back arrow and home button: the app has its own back
+  ///    control, and there is no site home to reach from inside the app;
+  ///  - the brand block at the top: the logo belongs to the site, and the
+  ///    app's own header already names the tool that is open.
+  /// The brand block is removed with display:none, so no empty band is left
+  /// where it used to sit. Print output keeps its own logo rules untouched.
+  static const String _hideCss =
+      '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
+      '#msUpd,#msupd-js,#refreshBtn,#btnRefresh,'
+      '.ios-back,#backBtn,#btnBack,a.back-btn,#homeBtn,#btnHome'
+      '{display:none !important;}'
+      '@media screen{'
+      '.esp-logo,.brand,.profile-pic,'
+      'header.page-head,#pageTitle,#title,h1[data-i18n="title"]'
+      '{display:none !important;}}';
+
+  /// The same rules as a script, so they can run before the page paints.
+  static final String _hideChrome = '''
     (function () {
       var id = 'mshaban-app-hide';
-      if (document.getElementById(id)) return;
-      var style = document.createElement('style');
-      style.id = id;
-      style.textContent = '#btnInstall,#install-icon,#instWrap,#instTip,'
-        + '#refreshBtn,#msUpd,#msupd-js{display:none !important;}';
-      document.head.appendChild(style);
+      function add() {
+        if (document.getElementById(id)) return;
+        var style = document.createElement('style');
+        style.id = id;
+        style.textContent = ${jsonEncode(_hideCss)};
+        (document.head || document.documentElement).appendChild(style);
+      }
+      add();
+      document.addEventListener('DOMContentLoaded', add);
+      window.addEventListener('load', add);
     })();
   ''';
+
+  /// Runs at document start, so a tool never flashes its banner or logo.
+  static final UserScript hideChromeScript = UserScript(
+    source: _hideChrome,
+    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+    forMainFrameOnly: true,
+  );
+
+  /// Ties the page's own light/dark switch to the app's theme, both ways.
+  ///
+  /// Every tool marks its theme on <html data-theme="dark"> (some also on
+  /// <body>), so one observer covers them all: when the page changes it, the
+  /// page tells Flutter; when Flutter changes it, __msApplyTheme presses the
+  /// tool's own toggle button, so the page keeps its own state and its saved
+  /// choice.
+  static const String _themeJs = '''
+    (function () {
+      if (window.__msTheme) return;
+      window.__msTheme = true;
+      var BTN = '#themeBtn,#btnTheme,#themeToggle,.esp-themebtn';
+      function isDark() {
+        var d = document.documentElement;
+        var b = document.body;
+        var v = (d.getAttribute('data-theme') || (b && b.getAttribute('data-theme')) || '');
+        if (v) return v.toLowerCase() === 'dark';
+        return !!(b && b.classList.contains('dark'));
+      }
+      function report() {
+        var br = window.flutter_inappwebview;
+        if (br && br.callHandler) {
+          try { br.callHandler('msTheme', isDark()); } catch (e) {}
+        }
+      }
+      window.__msApplyTheme = function (dark) {
+        if (isDark() === !!dark) return;
+        var btn = document.querySelector(BTN);
+        if (btn) {
+          btn.click();
+        } else {
+          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        }
+      };
+      var mo = new MutationObserver(report);
+      mo.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme', 'class']});
+      document.addEventListener('DOMContentLoaded', function () {
+        if (document.body) {
+          mo.observe(document.body, {attributes: true, attributeFilter: ['data-theme', 'class']});
+        }
+        report();
+      });
+      window.addEventListener('load', report);
+    })();
+  ''';
+
+  static final UserScript themeScript = UserScript(
+    source: _themeJs,
+    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+    forMainFrameOnly: true,
+  );
+
+  /// Sends the app's theme down to the page.
+  void _pushTheme() {
+    final controller = _controller;
+    if (controller == null) return;
+    controller.evaluateJavascript(
+      source: 'window.__msApplyTheme && window.__msApplyTheme(${appDark.value})',
+    );
+  }
+
+  @override
+  void dispose() {
+    appDark.removeListener(_pushTheme);
+    super.dispose();
+  }
 
   Future<WebResourceResponse?> _serve(WebResourceRequest request) async {
     final assetPath = ToolWebViewPage.assetPathFor(widget.toolId, request.url);
@@ -160,7 +258,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
               useOnDownloadStart: true,
             ),
             initialUserScripts: UnmodifiableListView<UserScript>(
-              [ToolTransfer.userScript],
+              [ToolTransfer.userScript, hideChromeScript, themeScript],
             ),
             shouldInterceptRequest: (controller, request) async {
               return _serve(request);
@@ -172,6 +270,16 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
                 s: const S(true),
                 onMessage: _say,
               );
+              controller.addJavaScriptHandler(
+                handlerName: 'msTheme',
+                callback: (args) {
+                  final dark = args.isNotEmpty && args.first == true;
+                  toolDark.value = dark;
+                  return null;
+                },
+              );
+              appDark.addListener(_pushTheme);
+              _pushTheme();
             },
             onDownloadStartRequest: (controller, request) async {
               final url = request.url.toString();
@@ -187,6 +295,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
             },
             onLoadStop: (controller, url) async {
               await controller.evaluateJavascript(source: _hideChrome);
+              _pushTheme();
               if (mounted) setState(() => _loading = false);
             },
             onReceivedError: (controller, request, error) {
