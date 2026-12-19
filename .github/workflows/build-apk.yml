@@ -122,6 +122,19 @@ jobs:
       - name: Release signing
         run: bash ci_signing.sh
 
+      - name: Signing certificate fingerprints
+        # Google sign-in needs the SHA-1 (and SHA-256) of the key the release is
+        # signed with, registered in Firebase. They are public values; the
+        # passwords they come with never leave key.properties.
+        run: |
+          set -euo pipefail
+          alias=$(grep '^keyAlias=' key.properties | cut -d= -f2)
+          store=$(grep '^storePassword=' key.properties | cut -d= -f2)
+          out=$(keytool -list -v -keystore android_build_key.jks -alias "$alias" -storepass "$store" 2>/dev/null)
+          echo "$out" | grep -E 'SHA1:|SHA256:' || true
+          echo "$out" | grep 'SHA1:' | sed 's/^ *//' | while IFS= read -r l; do echo "::warning title=sha1::$l"; done
+          echo "$out" | grep 'SHA256:' | sed 's/^ *//' | while IFS= read -r l; do echo "::warning title=sha256::$l"; done
+
       - name: Dependencies
         run: flutter pub get
 
