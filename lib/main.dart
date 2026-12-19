@@ -15,6 +15,7 @@ import 'tool_actions.dart';
 import 'tool_webview.dart';
 import 'tools_data.dart';
 import 'tools_page.dart';
+import 'update_check.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -262,6 +263,16 @@ class RootShell extends StatefulWidget {
 
 class _RootShellState extends State<RootShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // One check per app start against his GitHub release. It only speaks up
+    // when there is a newer build to install.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) maybeShowAppUpdate(context, ar: AppScope.of(context).ar);
+    });
+  }
 
   void _go(int i) => setState(() => _index = i);
 
