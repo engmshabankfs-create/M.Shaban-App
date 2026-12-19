@@ -124,6 +124,9 @@ jobs:
           BASE="https://engmshabankfs-create.github.io/M.Shaban/calculators"
           count=0
           while IFS= read -r f; do
+            # Windows checks the repo out with CRLF, which leaves a stray
+            # carriage return on every path and curl rejects the URL.
+            f="${f%$'\r'}"
             [ -n "$f" ] || continue
             mkdir -p "assets/tools/$(dirname "$f")"
             curl -fsSL --retry 3 --max-time 120 "$BASE/$f" -o "assets/tools/$f"
