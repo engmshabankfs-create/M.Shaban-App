@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'main.dart' show kNavy, kAmber, AppScope;
+import 'main.dart' show AppScope;
+import 'theme.dart';
 import 'strings.dart';
 import 'units.dart';
 
@@ -215,7 +216,7 @@ class _ConverterPageState extends State<ConverterPage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Material(
-                    color: kAmber.withValues(alpha: 0.18),
+                    color: kBlue.withValues(alpha: 0.14),
                     shape: const CircleBorder(),
                     child: InkWell(
                       customBorder: const CircleBorder(),
@@ -223,7 +224,7 @@ class _ConverterPageState extends State<ConverterPage> {
                       child: const Padding(
                         padding: EdgeInsets.all(8),
                         child: Icon(Icons.swap_vert_rounded,
-                            size: 20, color: kNavy),
+                            size: 20, color: kBlue),
                       ),
                     ),
                   ),
@@ -293,7 +294,7 @@ class _ConverterPageState extends State<ConverterPage> {
                     style: const TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w700,
-                      color: kNavy,
+                      color: kBlue,
                     ),
                   ),
                 ),
@@ -364,7 +365,7 @@ class _ConverterPageState extends State<ConverterPage> {
             return InkWell(
               onTap: () => setState(() => _to = u),
               child: Container(
-                color: isTarget ? kAmber.withValues(alpha: 0.10) : null,
+                color: isTarget ? kBlue.withValues(alpha: 0.08) : null,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
                 child: Row(
@@ -387,7 +388,7 @@ class _ConverterPageState extends State<ConverterPage> {
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: isTarget ? kNavy : theme.colorScheme.onSurface,
+                        color: isTarget ? kBlue : theme.colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -629,7 +630,7 @@ class _UnitSheetState extends State<_UnitSheet> {
                           ),
                     trailing: sel
                         ? const Icon(Icons.check_rounded,
-                            size: 18, color: kNavy)
+                            size: 18, color: kBlue)
                         : null,
                     onTap: () => Navigator.of(context).pop(u),
                   );
