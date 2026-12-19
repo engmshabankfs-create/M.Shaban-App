@@ -6,9 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
+import 'main.dart' show AppScope;
 import 'strings.dart';
 import 'theme.dart';
 import 'theme_bridge.dart';
+import 'tools_data.dart';
 import 'tool_transfer.dart';
 
 /// Shows one of his web tools inside the app, offline.
@@ -59,6 +61,17 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   InAppWebViewController? _controller;
   bool _loading = true;
   String? _error;
+
+  /// Tells the page whether this tool is starred, so the star it carries is
+  /// filled or hollow.
+  Future<void> _pushFav() async {
+    final app = AppScope.of(context);
+    final on = app.isFavorite(widget.toolId);
+    final isCard = kCards.any((c) => c.id == widget.toolId);
+    await _controller?.evaluateJavascript(
+      source: 'window.__msSetFav && window.__msSetFav($on, $isCard)',
+    );
+  }
 
   /// Tells him what the app did with a file or a print job.
   void _say(String message) {
@@ -117,6 +130,33 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       add();
       document.addEventListener('DOMContentLoaded', add);
       window.addEventListener('load', add);
+      function msFavButton() {
+        var bar = document.querySelector('#appbar .ab-end');
+        if (!bar || document.getElementById('msFavBtn')) return;
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.id = 'msFavBtn';
+        b.className = 'ab-item ab-round';
+        b.style.cssText = 'display:flex;align-items:center;justify-content:center;';
+        b.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.9.85-4.3 4.15 1.02 5.9L12 17l-5.22 2.8 1.02-5.9L3.5 9.75l5.9-.85z"/></svg>';
+        b.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          try { window.flutter_inappwebview.callHandler('msFav'); } catch (err) {}
+        });
+        bar.insertBefore(b, bar.firstChild);
+      }
+      msFavButton();
+      document.addEventListener('DOMContentLoaded', msFavButton);
+      window.addEventListener('load', msFavButton);
+      window.__msSetFav = function (on, isCard) {
+        var b = document.getElementById('msFavBtn');
+        if (!b) return;
+        if (!isCard) { b.style.display = 'none'; return; }
+        var svg = b.querySelector('svg');
+        if (svg) svg.setAttribute('fill', on ? 'currentColor' : 'none');
+        b.style.color = on ? '#FFB300' : '';
+      };
       if (!window.__msBackWired) {
         window.__msBackWired = true;
         document.addEventListener('click', function (e) {
@@ -294,6 +334,15 @@ window.addEventListener('load', report);
                 onMessage: _say,
               );
               controller.addJavaScriptHandler(
+                handlerName: 'msFav',
+                callback: (args) async {
+                  if (!mounted) return null;
+                  await AppScope.of(context).toggleFavorite(widget.toolId);
+                  await _pushFav();
+                  return null;
+                },
+              );
+              controller.addJavaScriptHandler(
                 handlerName: 'msBack',
                 callback: (args) {
                   if (mounted) Navigator.of(context).maybePop();
@@ -326,6 +375,7 @@ window.addEventListener('load', report);
             onLoadStop: (controller, url) async {
               await controller.evaluateJavascript(source: _hideChrome);
               _pushTheme();
+              _pushFav();
               if (mounted) setState(() => _loading = false);
             },
             onReceivedError: (controller, request, error) {
