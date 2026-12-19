@@ -52,14 +52,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _grid(List<ToolInfo> cards, AppState state, S s) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: GridView.builder(
+    return LayoutBuilder(builder: (context, box) {
+      // On a desktop window the same cards fill the row instead of being
+      // stretched across it: two on a phone, up to four when there is room.
+      final columns = (box.maxWidth / 300).floor().clamp(2, 4);
+      return GridView.builder(
         padding: EdgeInsets.zero,
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
           mainAxisExtent: 128,
@@ -73,8 +75,8 @@ class _HomePageState extends State<HomePage> {
           onStar: () => state.toggleFavorite(cards[i].id),
           onTap: () => widget.onOpenTool(cards[i]),
         ),
-      ),
-    );
+      );
+    });
   }
 
   @override

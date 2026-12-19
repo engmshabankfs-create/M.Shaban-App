@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import 'main.dart' show AppScope;
+import 'notices.dart';
 import 'theme.dart';
 
 /// The version this build was made from. CI passes the pubspec version with
@@ -243,22 +245,28 @@ Future<void> maybeShowAppUpdate(BuildContext context, {required bool ar}) async 
   final w = _Words(ar, _onWindows);
   final go = await showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(w.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-      content: Text(w.body(update.version)),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(w.later),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(w.update),
-        ),
-      ],
-    ),
+    barrierColor: Colors.black.withValues(alpha: 0.45),
+    builder: (context) => _UpdateCard(update: update, w: w),
   );
-  if (go != true || !context.mounted) return;
+  if (go != true) {
+    // He said later: the update waits in the bell as one unread notice, so it
+    // is not lost and the count stays at one until he opens it.
+    if (context.mounted) {
+      try {
+        AppScope.of(context).addNotice(
+          AppNotice(
+            id: 'update-${update.version}',
+            kind: NoticeKind.update,
+            title: w.title,
+            body: w.body(update.version),
+            updateAvailable: true,
+          ),
+        );
+      } catch (_) {}
+    }
+    return;
+  }
+  if (!context.mounted) return;
   await _downloadAndInstall(context, update, w);
 }
 
@@ -275,26 +283,35 @@ Future<void> _downloadAndInstall(
     barrierDismissible: false,
     builder: (context) => PopScope(
       canPop: false,
-      child: AlertDialog(
-        title: Text(w.downloading,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-        content: ValueListenableBuilder<int>(
-          valueListenable: progress,
-          builder: (context, percent, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              LinearProgressIndicator(
-                value: percent <= 0 ? null : percent / 100,
-                minHeight: 6,
-                backgroundColor:
-                    Theme.of(context).colorScheme.surfaceContainerHighest,
-                color: kBlue,
-              ),
-              const SizedBox(height: 10),
-              Text('$percent%', style: const TextStyle(fontSize: 13)),
-            ],
+      child: _Card(
+        children: [
+          const _CardIcon(icon: Icons.download_rounded),
+          const SizedBox(height: 14),
+          _CardTitle(text: w.downloading),
+          const SizedBox(height: 16),
+          ValueListenableBuilder<int>(
+            valueListenable: progress,
+            builder: (context, percent, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: percent <= 0 ? null : percent / 100,
+                    minHeight: 7,
+                    backgroundColor: AppColors(
+                            Theme.of(context).brightness == Brightness.dark)
+                        .separator,
+                    color: kBlue,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text('$percent%',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     ),
   ).whenComplete(() => closed = true);
@@ -347,4 +364,180 @@ void _tell(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
   );
+}
+
+/// The update prompt, in the app's own language: a rounded card with the
+/// icon, the version in a small pill, two lines about it, and one clear button
+/// beside a quiet way out.
+class _UpdateCard extends StatelessWidget {
+  const _UpdateCard({required this.update, required this.w});
+
+  final AppUpdate update;
+  final _Words w;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Card(
+      children: [
+        const _CardIcon(icon: Icons.system_update_alt_rounded),
+        const SizedBox(height: 14),
+        _CardTitle(text: w.title),
+        const SizedBox(height: 8),
+        Center(child: _VersionPill(version: update.version)),
+        const SizedBox(height: 12),
+        Text(
+          w.body(update.version),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12.5,
+            height: 1.6,
+            color: AppColors(Theme.of(context).brightness == Brightness.dark)
+                .secondary,
+          ),
+        ),
+        const SizedBox(height: 18),
+        SizedBox(
+          height: 46,
+          child: FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: kBlue,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            child: Text(
+              w.update,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(
+            w.later,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors(Theme.of(context).brightness == Brightness.dark)
+                  .secondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The card every one of these dialogs sits in.
+class _Card extends StatelessWidget {
+  const _Card({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final c = AppColors(dark);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 14),
+          decoration: BoxDecoration(
+            color: c.card,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: dark ? 0.45 : 0.12),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CardIcon extends StatelessWidget {
+  const _CardIcon({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: 54,
+        height: 54,
+        decoration: BoxDecoration(
+          color: kBlue.withValues(alpha: 0.12),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, color: kBlue, size: 27),
+      ),
+    );
+  }
+}
+
+class _CardTitle extends StatelessWidget {
+  const _CardTitle({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+    return Text(
+      text,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 16.5,
+        fontWeight: FontWeight.w700,
+        color: c.text,
+      ),
+    );
+  }
+}
+
+class _VersionPill extends StatelessWidget {
+  const _VersionPill({required this.version});
+
+  final String version;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: c.page,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.separator),
+      ),
+      child: Text(
+        version,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: c.accent,
+        ),
+      ),
+    );
+  }
 }
