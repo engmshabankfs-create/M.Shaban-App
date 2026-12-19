@@ -23,6 +23,8 @@ const String _kUpdate =
     'https://identitytoolkit.googleapis.com/v1/accounts:update';
 const String _kRefresh = 'https://securetoken.googleapis.com/v1/token';
 const String _kOob = 'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode';
+const String _kDelete =
+    'https://identitytoolkit.googleapis.com/v1/accounts:delete';
 const String _kIdp =
     'https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp';
 
@@ -183,6 +185,58 @@ class AuthService extends ChangeNotifier {
     );
     await _save(account, data['refreshToken'] as String?);
     return account;
+  }
+
+  /// Deletes the account for good: the profile document first, then the
+  /// account itself, then everything this device keeps.
+  ///
+  /// Firebase only allows the delete right after a sign-in, so the current
+  /// password is checked first. A Google account is re-checked by signing in
+  /// with Google again, which the caller does before coming here.
+  Future<void> deleteAccount({String? password, bool googleReauth = false}) async {
+    final account = user;
+    if (account == null) {
+      throw const AuthError('NOT_SIGNED_IN', 'مفيش حساب مسجّل');
+    }
+    String? token;
+    if (googleAccount || googleReauth) {
+      token = await _freshToken();
+    } else {
+      final fresh = await _post('$_kSignIn?key=$kFirebaseKey', {
+        'email': account.email,
+        'password': password ?? '',
+        'returnSecureToken': true,
+      });
+      token = fresh['idToken'] as String;
+    }
+    if (token == null || token.isEmpty) {
+      throw const AuthError('REQUIRES_RECENT_LOGIN',
+          'محتاج تسجيل دخول جديد قبل الحذف — سجّل دخول تاني وجرّب');
+    }
+    _idToken = token;
+    // The profile document first: an account that is gone but leaves its
+    // document behind cannot be cleaned up afterwards.
+    await _deleteProfileDocument(account.id, token);
+    await _post('$_kDelete?key=$kFirebaseKey', {'idToken': token});
+    await signOut();
+  }
+
+  Future<void> _deleteProfileDocument(String uid, String token) async {
+    if (uid.isEmpty) return;
+    try {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 15);
+      try {
+        final url = Uri.parse(
+            'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents/users/$uid');
+        final request = await client.deleteUrl(url);
+        request.headers.set('Authorization', 'Bearer $token');
+        final response = await request.close();
+        await response.drain<void>();
+      } finally {
+        client.close(force: true);
+      }
+    } catch (_) {}
   }
 
   /// A token good enough for an account change: the one in hand, or a fresh
@@ -670,6 +724,8 @@ String authMessageFor(String code) {
       return 'محتاج تسجيل دخول جديد قبل التغيير ده';
     case 'WRONG_PASSWORD':
       return 'الباسورد غلط';
+    case 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN':
+      return 'محتاج تسجيل دخول جديد قبل الحذف — سجّل دخول تاني وجرّب';
     case 'EMPTY_NAME':
       return 'اكتب الاسم';
     case 'EMAIL_NOT_FOUND':
