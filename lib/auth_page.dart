@@ -166,7 +166,7 @@ class _AuthPageState extends State<AuthPage> {
                 const SizedBox(height: 16),
                 Text(
                   _signUp
-                      ? (ar ? 'اعمل حسابك' : 'Create your account')
+                      ? (ar ? 'مرحبًا بك' : 'Welcome')
                       : (ar ? 'تسجيل الدخول' : 'Sign in'),
                   style: TextStyle(
                     fontSize: 19,
@@ -174,14 +174,14 @@ class _AuthPageState extends State<AuthPage> {
                     color: c.text,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  _signUp
-                      ? (ar ? 'أهلاً بيك — دقيقة وتكون جوه' : 'Welcome — a minute and you are in')
-                      : (ar ? 'أهلاً بيك تاني' : 'Welcome back'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: c.secondary),
-                ),
+                if (!_signUp) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    ar ? 'أهلاً بيك تاني' : 'Welcome back',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: c.secondary),
+                  ),
+                ],
                 const SizedBox(height: 22),
                 if (_signUp) ...[
                   _field(
