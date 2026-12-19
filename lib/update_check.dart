@@ -47,6 +47,9 @@ bool get _onWindows => Platform.isWindows;
 /// be made - the app never bothers him about a failed check.
 Future<AppUpdate?> findAppUpdate() async {
   if (!_onAndroid && !_onWindows) return null;
+  // Without a known version there is nothing to compare against, so the app
+  // stays quiet instead of offering the build it is already running.
+  if (!_knowsOwnVersion) return null;
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   try {
     final request = await client.getUrl(Uri.parse(_releaseApi));
@@ -125,10 +128,34 @@ String? _versionOf(Map<String, dynamic> release, {required bool windows}) {
   return fromTag?.group(1);
 }
 
-/// 1 when [a] is newer than [b], -1 when older, 0 when the same.
+/// The numbers in a version string: "1.2.3+45" reads as [1, 2, 3]. Empty
+/// when the string carries nothing readable.
+List<int> _parseVersion(String v) {
+  final core = v.split('+').first.split('-').first.trim();
+  if (core.isEmpty) return const [];
+  final out = <int>[];
+  for (final part in core.split('.')) {
+    final n = int.tryParse(part.trim());
+    if (n == null) return const [];
+    out.add(n);
+  }
+  return out;
+}
+
+/// True only when the build really knows its own version. A build made
+/// without the version define reads as 0.0.0, and such a build must never
+/// announce an update it cannot actually compare.
+bool get _knowsOwnVersion {
+  final parts = _parseVersion(kAppVersion);
+  return parts.isNotEmpty && parts.any((n) => n > 0);
+}
+
+/// 1 when [a] is newer than [b], -1 when older, 0 when the same or when
+/// either side cannot be read.
 int _compare(String a, String b) {
-  final left = a.split('.').map((p) => int.tryParse(p) ?? 0).toList();
-  final right = b.split('.').map((p) => int.tryParse(p) ?? 0).toList();
+  final left = _parseVersion(a);
+  final right = _parseVersion(b);
+  if (left.isEmpty || right.isEmpty) return 0;
   for (var i = 0; i < 3; i++) {
     final l = i < left.length ? left[i] : 0;
     final r = i < right.length ? right[i] : 0;

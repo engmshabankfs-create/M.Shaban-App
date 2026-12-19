@@ -420,10 +420,34 @@ jobs:
 
       - name: Read the app version
         id: version
-        run: echo "value=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')" >> "$GITHUB_OUTPUT"
+        # bash explicitly: this job's default shell is PowerShell, where grep
+        # is not on the path, so the value came out empty and the Windows build
+        # was made with no version at all (it then announced every release as
+        # an update, including the one it was already running).
+        shell: bash
+        run: |
+          set -euo pipefail
+          v=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')
+          [ -n "$v" ] || { echo "::error::no version in pubspec.yaml"; exit 1; }
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+          echo "app version: $v"
 
       - name: Build Windows release
         run: flutter build windows --release --dart-define=APP_VERSION=${{ steps.version.outputs.value }}
+
+      - name: Check the build knows its version
+        # A build with no version baked in offers every release as an update,
+        # so the define is looked for in the binary the installer ships.
+        shell: bash
+        run: |
+          v="${{ steps.version.outputs.value }}"
+          f=build/windows/x64/runner/Release/data/app.so
+          test -f "$f" || { echo "::error::app.so missing"; exit 1; }
+          if grep -a -q -F "$v" "$f"; then
+            echo "version $v is baked into the build"
+          else
+            echo "::warning title=version::$v was not found in app.so"
+          fi
 
       - name: Package the Windows build
         shell: pwsh
