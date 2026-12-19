@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import 'main.dart' show AppScope;
 import 'strings.dart';
 import 'theme.dart';
 import 'theme_bridge.dart';
+import 'tool_server.dart';
 import 'tools_data.dart';
 import 'tool_transfer.dart';
 
@@ -61,6 +64,51 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   InAppWebViewController? _controller;
   bool _loading = true;
   String? _error;
+
+  /// On desktop the page is served from a loopback port, which has to be up
+  /// before the webview asks for it.
+  bool _serverReady = false;
+  Timer? _stuck;
+
+  static bool get _onWindows => Platform.isWindows;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_onWindows) {
+      ToolServer.ensure().then((_) {
+        if (mounted) setState(() => _serverReady = true);
+      }).catchError((_) {
+        if (mounted) {
+          setState(() {
+            _serverReady = true;
+            _loading = false;
+            _error = 'مش قادر أجهّز الصفحة';
+          });
+        }
+      });
+    } else {
+      _serverReady = true;
+    }
+    // A page that never reports back must not leave him with a spinner for
+    // ever: after this it says what happened and offers another try.
+    _stuck = Timer(const Duration(seconds: 20), () {
+      if (mounted && _loading) {
+        setState(() {
+          _loading = false;
+          _error = _onWindows
+              ? 'الصفحة مش بتفتح — اتأكد إن WebView2 متسطّب على الجهاز'
+              : 'الصفحة مش بتفتح';
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _stuck?.cancel();
+    super.dispose();
+  }
 
   /// Tells the page whether this tool is starred, so the star it carries is
   /// filled or hollow.
@@ -301,9 +349,12 @@ window.addEventListener('load', report);
         bottom: false,
         child: Stack(
         children: [
+          if (_serverReady)
           InAppWebView(
             initialUrlRequest: URLRequest(
-              url: WebUri(ToolWebViewPage.startUri(widget.toolId).toString()),
+              url: WebUri(_onWindows
+                  ? ToolServer.startUri(widget.toolId).toString()
+                  : ToolWebViewPage.startUri(widget.toolId).toString()),
             ),
             initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,
@@ -323,9 +374,11 @@ window.addEventListener('load', report);
             initialUserScripts: UnmodifiableListView<UserScript>(
               [ToolTransfer.userScript, hideChromeScript, themeScript],
             ),
-            shouldInterceptRequest: (controller, request) async {
-              return _serve(request);
-            },
+            // Windows is served by ToolServer instead; the plugin there does
+            // not intercept, which is why the tools never opened.
+            shouldInterceptRequest: _onWindows
+                ? null
+                : (controller, request) async => _serve(request),
             onWebViewCreated: (controller) {
               _controller = controller;
               ToolTransfer.attach(
@@ -373,6 +426,7 @@ window.addEventListener('load', report);
               );
             },
             onLoadStop: (controller, url) async {
+              _stuck?.cancel();
               await controller.evaluateJavascript(source: _hideChrome);
               _pushTheme();
               _pushFav();
