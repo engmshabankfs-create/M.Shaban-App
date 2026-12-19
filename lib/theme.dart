@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 const Color kNavy = Color(0xFF0B2D5B);
 const Color kNavy2 = Color(0xFF1B5AA6);
 const Color kBlue = Color(0xFF007AFF);
+
+/// The accent his tools use in dark mode (--blue in their dark CSS).
+const Color kBlueDark = Color(0xFF0A84FF);
 const Color kPage = Color(0xFFF2F2F7);
 const Color kText = Color(0xFF1C1C1E);
 const Color kSecondary = Color(0xFF8A8A8E);
@@ -24,11 +27,15 @@ class AppColors {
   final bool dark;
   const AppColors(this.dark);
 
-  Color get page => dark ? const Color(0xFF0B1220) : kPage;
-  Color get card => dark ? const Color(0xFF151C2C) : Colors.white;
+  // Dark values are his tools' own dark CSS variables, so the app and the
+  // pages it opens look like one product: --bg #000, --card #1c1c1e,
+  // --text #f2f2f7, --secondary #98989d, --separator #38383a, --blue #0a84ff.
+  Color get page => dark ? const Color(0xFF000000) : kPage;
+  Color get card => dark ? const Color(0xFF1C1C1E) : Colors.white;
   Color get text => dark ? const Color(0xFFF2F2F7) : kText;
-  Color get secondary => dark ? const Color(0xFF9BA3B4) : kSecondary;
-  Color get separator => dark ? const Color(0xFF25304A) : kSeparator;
+  Color get secondary => dark ? const Color(0xFF98989D) : kSecondary;
+  Color get separator => dark ? const Color(0xFF38383A) : kSeparator;
+  Color get accent => dark ? kBlueDark : kBlue;
 }
 
 ThemeData buildTheme(bool dark) {
@@ -39,11 +46,11 @@ ThemeData buildTheme(bool dark) {
     fontFamily: 'Cairo',
     scaffoldBackgroundColor: c.page,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: kBlue,
+      seedColor: c.accent,
       brightness: dark ? Brightness.dark : Brightness.light,
     ).copyWith(
-      primary: kBlue,
-      secondary: kBlue,
+      primary: c.accent,
+      secondary: c.accent,
       surface: c.card,
       onSurface: c.text,
     ),
