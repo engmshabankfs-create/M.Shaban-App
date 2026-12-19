@@ -1,0 +1,350 @@
+import 'dart:convert';
+import 'dart:ffi' show Abi;
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
+
+import 'theme.dart';
+
+/// The version this build was made from. CI passes the pubspec version with
+/// --dart-define=APP_VERSION=..., so the app can tell whether the release on
+/// GitHub is newer than what is installed.
+const String kAppVersion =
+    String.fromEnvironment('APP_VERSION', defaultValue: '0.0.0');
+
+/// His releases live under one moving tag, so the version is read from the
+/// release notes ("version: 1.2.0") rather than from the tag name.
+const String _releaseApi =
+    'https://api.github.com/repos/engmshabankfs-create/M.Shaban-App/releases/tags/apk-latest';
+
+/// One newer build of the app, as GitHub describes it.
+class AppUpdate {
+  const AppUpdate({
+    required this.version,
+    required this.url,
+    required this.size,
+  });
+
+  final String version;
+  final String url;
+  final int size;
+}
+
+bool get _onAndroid => Platform.isAndroid;
+bool get _onWindows => Platform.isWindows;
+
+/// Asks GitHub whether a newer build exists for this platform. Null means
+/// nothing to do: no newer version, another platform, or the check could not
+/// be made - the app never bothers him about a failed check.
+Future<AppUpdate?> findAppUpdate() async {
+  if (!_onAndroid && !_onWindows) return null;
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  try {
+    final request = await client.getUrl(Uri.parse(_releaseApi));
+    request.headers.set('Accept', 'application/vnd.github+json');
+    request.headers.set('User-Agent', 'M.Shaban-App');
+    final response = await request.close();
+    if (response.statusCode != 200) return null;
+    final body = await response.transform(utf8.decoder).join();
+    final json = jsonDecode(body) as Map<String, dynamic>;
+    final version = _versionOf(json);
+    if (version == null || _compare(version, kAppVersion) <= 0) return null;
+    final assets = <Map<String, dynamic>>[];
+    for (final asset in (json['assets'] as List? ?? const [])) {
+      if (asset is Map<String, dynamic>) assets.add(asset);
+    }
+    final chosen = _pickAsset(assets);
+    if (chosen == null) return null;
+    final url = chosen['browser_download_url'] as String?;
+    if (url == null || url.isEmpty) return null;
+    return AppUpdate(
+      version: version,
+      url: url,
+      size: (chosen['size'] as num?)?.toInt() ?? 0,
+    );
+  } catch (_) {
+    return null;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// The file that fits this machine. Android phones get the APK for their own
+/// ABI (the plain name is the 64-bit ARM build and also the fallback); a
+/// Windows build is the zipped folder from the same release.
+Map<String, dynamic>? _pickAsset(List<Map<String, dynamic>> assets) {
+  final wanted = <String>[];
+  if (_onWindows) {
+    wanted.add('m.shaban-windows-x64.zip');
+  } else {
+    wanted.add('m.shaban.apk');
+    try {
+      if (Abi.current() == Abi.androidArm) {
+        wanted.insert(0, 'm.shaban-arm32.apk');
+      }
+    } catch (_) {}
+  }
+  for (final name in wanted) {
+    for (final asset in assets) {
+      if ((asset['name'] as String? ?? '').toLowerCase() == name) return asset;
+    }
+  }
+  if (_onWindows) return null;
+  for (final asset in assets) {
+    if ((asset['name'] as String? ?? '').toLowerCase().endsWith('.apk')) {
+      return asset;
+    }
+  }
+  return null;
+}
+
+String? _versionOf(Map<String, dynamic> release) {
+  final notes = release['body'] as String? ?? '';
+  final fromNotes = RegExp(
+    r'version:\s*v?([0-9]+(?:\.[0-9]+)*)',
+    caseSensitive: false,
+  ).firstMatch(notes);
+  if (fromNotes != null) return fromNotes.group(1);
+  final tag = release['tag_name'] as String? ?? '';
+  final fromTag = RegExp(r'v?([0-9]+\.[0-9]+\.[0-9]+)').firstMatch(tag);
+  return fromTag?.group(1);
+}
+
+/// 1 when [a] is newer than [b], -1 when older, 0 when the same.
+int _compare(String a, String b) {
+  final left = a.split('.').map((p) => int.tryParse(p) ?? 0).toList();
+  final right = b.split('.').map((p) => int.tryParse(p) ?? 0).toList();
+  for (var i = 0; i < 3; i++) {
+    final l = i < left.length ? left[i] : 0;
+    final r = i < right.length ? right[i] : 0;
+    if (l != r) return l > r ? 1 : -1;
+  }
+  return 0;
+}
+
+/// Where the new build is put: the phone's own cache on Android, his
+/// Downloads folder on Windows so he can find it after closing the app.
+Directory _targetDir() {
+  if (_onWindows) {
+    final home =
+        Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+    if (home != null && home.isNotEmpty) return Directory('$home/Downloads');
+  }
+  return Directory('${Directory.systemTemp.path}/updates');
+}
+
+/// Downloads the new build and reports 1..100 as it goes.
+Future<File> downloadAppUpdate(
+  AppUpdate update, {
+  required void Function(int percent) onProgress,
+}) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+  try {
+    final request = await client.getUrl(Uri.parse(update.url));
+    request.headers.set('User-Agent', 'M.Shaban-App');
+    final response = await request.close();
+    if (response.statusCode != 200) {
+      throw HttpException('HTTP ${response.statusCode}');
+    }
+    final total =
+        response.contentLength > 0 ? response.contentLength : update.size;
+    final dir = _targetDir();
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final name = _onWindows
+        ? 'M.Shaban-Windows-${update.version}.zip'
+        : 'M.Shaban-${update.version}.apk';
+    final file = File('${dir.path}/$name');
+    final sink = file.openWrite();
+    var received = 0;
+    var shown = 0;
+    try {
+      await for (final chunk in response) {
+        sink.add(chunk);
+        received += chunk.length;
+        if (total > 0) {
+          final percent = ((received * 100) ~/ total).clamp(1, 100).toInt();
+          if (percent != shown) {
+            shown = percent;
+            onProgress(percent);
+          }
+        }
+      }
+    } finally {
+      await sink.flush();
+      await sink.close();
+    }
+    if (received == 0) throw const HttpException('empty download');
+    onProgress(100);
+    return file;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+class _Words {
+  const _Words(this.ar, this.windows);
+  final bool ar;
+  final bool windows;
+
+  String get title => ar ? 'تحديث جديد' : 'Update available';
+  String body(String v) {
+    if (windows) {
+      return ar
+          ? 'فيه نسخة أحدث من البرنامج ($v). هنزّلها في التنزيلات، وبعدها تقفل '
+              'البرنامج وتستبدل الفولدر بالنسخة الجديدة.'
+          : 'A newer version ($v) is available. It downloads to your Downloads '
+              'folder; then close the app and swap the folder for the new one.';
+    }
+    return ar
+        ? 'فيه نسخة أحدث من الأبليكيشن ($v). تحب تحدّث دلوقتي؟'
+        : 'A newer version ($v) is available. Update now?';
+  }
+
+  String get update => ar ? 'تحديث' : 'Update';
+  String get later => ar ? 'بعدين' : 'Later';
+  String get downloading => ar ? 'بينزّل التحديث…' : 'Downloading the update…';
+  String get downloadFailed =>
+      ar ? 'مش قادر أنزّل التحديث، جرّب تاني' : 'Could not download the update';
+  String get installFailed => ar
+      ? 'التحديث نزل بس مش قادر أفتح شاشة التثبيت'
+      : 'Downloaded, but the installer did not open';
+  String readyWindows(String path) => ar
+      ? 'التحديث نزل في:\n$path\nاقفل البرنامج واستبدل الفولدر بالنسخة الجديدة.'
+      : 'Downloaded to:\n$path\nClose the app and swap the folder for the new '
+          'build.';
+}
+
+/// True when the machine has a network interface up at all. Deliberately
+/// cheap and local: no radio, no request, and false on any error.
+Future<bool> _hasConnection() async {
+  try {
+    final interfaces = await NetworkInterface.list(
+      includeLoopback: false,
+      type: InternetAddressType.any,
+    ).timeout(const Duration(seconds: 2));
+    for (final interface in interfaces) {
+      if (interface.addresses.isNotEmpty) return true;
+    }
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Called once when the app opens, after the first frame. Offline it does
+/// nothing at all - no check, no spinner, no message - and it only ever
+/// speaks up when a newer build is waiting.
+Future<void> maybeShowAppUpdate(BuildContext context, {required bool ar}) async {
+  if (!_onAndroid && !_onWindows) return;
+  if (!await _hasConnection()) return;
+  final update = await findAppUpdate();
+  if (update == null || !context.mounted) return;
+  final w = _Words(ar, _onWindows);
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(w.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      content: Text(w.body(update.version)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(w.later),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(w.update),
+        ),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return;
+  await _downloadAndInstall(context, update, w);
+}
+
+Future<void> _downloadAndInstall(
+  BuildContext context,
+  AppUpdate update,
+  _Words w,
+) async {
+  final progress = ValueNotifier<int>(0);
+  final navigator = Navigator.of(context, rootNavigator: true);
+  var closed = false;
+  final dialog = showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        title: Text(w.downloading,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        content: ValueListenableBuilder<int>(
+          valueListenable: progress,
+          builder: (context, percent, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LinearProgressIndicator(
+                value: percent <= 0 ? null : percent / 100,
+                minHeight: 6,
+                backgroundColor:
+                    Theme.of(context).colorScheme.surfaceContainerHighest,
+                color: kBlue,
+              ),
+              const SizedBox(height: 10),
+              Text('$percent%', style: const TextStyle(fontSize: 13)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ).whenComplete(() => closed = true);
+
+  Future<void> closeProgress() async {
+    if (!closed) {
+      closed = true;
+      navigator.pop();
+    }
+    await dialog;
+  }
+
+  try {
+    final file = await downloadAppUpdate(
+      update,
+      onProgress: (percent) => progress.value = percent,
+    );
+    await closeProgress();
+    if (!context.mounted) return;
+    if (_onWindows) {
+      // Windows cannot replace a running exe, so the new build is handed
+      // over: he closes the app and swaps the folder himself.
+      await _reveal(file);
+      if (context.mounted) _tell(context, w.readyWindows(file.path));
+      return;
+    }
+    final result = await OpenFilex.open(
+      file.path,
+      type: 'application/vnd.android.package-archive',
+    );
+    if (result.type != ResultType.done && context.mounted) {
+      _tell(context, w.installFailed);
+    }
+  } catch (_) {
+    await closeProgress();
+    if (context.mounted) _tell(context, w.downloadFailed);
+  } finally {
+    progress.dispose();
+  }
+}
+
+/// Puts the downloaded build in front of him in Explorer.
+Future<void> _reveal(File file) async {
+  try {
+    await Process.start('explorer.exe', ['/select,${file.path}']);
+  } catch (_) {}
+}
+
+void _tell(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+  );
+}
