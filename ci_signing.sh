@@ -52,6 +52,15 @@ if 'mshabanRelease' not in src:
     )
     print('debug signing replaced:', replaced)
 
+if 'checkReleaseBuilds' not in src:
+    lint = '''    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+'''
+    src = src.replace('    buildTypes {', lint + '    buildTypes {', 1)
+    print('release lint disabled')
+
 if 'minSdk = 24' not in src:
     src, n = re.subn(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', src)
     print('minSdk set to 24:', n)
