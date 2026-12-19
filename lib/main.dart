@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_page.dart';
 import 'account_page.dart';
@@ -27,9 +28,27 @@ import 'tools_data.dart';
 import 'tools_page.dart';
 import 'update_check.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MSApp());
+  // Everything the first frame depends on is read before the app starts
+  // drawing: the theme in particular, because a first frame painted in the
+  // default light theme is the flash he sees when the app is dark. The
+  // system's own launch window covers this wait, and it is already the right
+  // colour.
+  final state = AppState();
+  try {
+    await state.init().timeout(const Duration(seconds: 4));
+  } catch (_) {
+    // A slow or broken storage read must not keep the app shut: the theme
+    // falls back to the phone's own setting, and the rest arrives as it can.
+  }
+  if (!state.ready) {
+    state.dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+        Brightness.dark;
+    appDark.value = state.dark;
+    state.ready = true;
+  }
+  runApp(MSApp(state: state));
 }
 
 /// App-wide settings: language, theme, app lock, recently used tools.
@@ -134,8 +153,19 @@ class AppState extends ChangeNotifier {
     dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
         Brightness.dark;
     appDark.value = dark;
+    await _rememberTheme();
     toolDark.addListener(_followTool);
     notifyListeners();
+  }
+
+  /// Android draws its own splash before Flutter exists, and it can only take
+  /// the right colour if it knows which theme the app is in. The choice is
+  /// written where the activity can read it at launch (MainActivity does).
+  Future<void> _rememberTheme() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('ms_dark', dark);
+    } catch (_) {}
   }
 
   /// A tool page flipped its own light/dark switch: the app follows, so the
@@ -174,6 +204,7 @@ class AppState extends ChangeNotifier {
 
   void toggleTheme() {
     themePinned = true;
+    _rememberTheme();
     dark = !dark;
     appDark.value = dark;
     notifyListeners();
@@ -232,7 +263,7 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _state.init();
+    if (!_state.ready) _state.init();
   }
 
   @override
