@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 /// The app's icon, one art for everything.
 ///
 /// He picked a single icon and that is the end of it: the same picture on

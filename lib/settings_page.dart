@@ -612,29 +612,6 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
-  void _info(BuildContext context, S s, AppColors c, String title) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: c.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ),
-        content: Text(
-          s.comingSoonBody,
-          style: TextStyle(fontSize: 12.5, height: 1.6, color: c.secondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(s.soon),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _GroupLabel extends StatelessWidget {
