@@ -28,7 +28,7 @@ class HomePage extends StatelessWidget {
     return Container(
       color: c.page,
       child: ListView(
-        padding: EdgeInsets.zero,
+        padding: const EdgeInsets.only(bottom: 104),
         children: [
           _Header(s: s, onSettings: onOpenSettings),
           Transform.translate(
@@ -174,12 +174,14 @@ class _Hero extends StatelessWidget {
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin: AlignmentDirectional.centerEnd,
-                    end: AlignmentDirectional.centerStart,
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
                     colors: [
-                      kNavy.withValues(alpha: 0.92),
+                      kNavy.withValues(alpha: 0.05),
                       kNavy.withValues(alpha: 0.55),
+                      kNavy.withValues(alpha: 0.88),
                     ],
+                    stops: const [0.0, 0.55, 1.0],
                   ),
                 ),
               ),
@@ -187,7 +189,7 @@ class _Hero extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     Text(
                       s.heroTitle,
