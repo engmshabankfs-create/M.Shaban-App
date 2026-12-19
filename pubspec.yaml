@@ -38,6 +38,8 @@ flutter:
     - assets/header_lockup.png
     - assets/header_lockup_dark.png
     - assets/portrait.jpg
+    - assets/intro_name.png
+    - assets/intro_name_dark.png
     - assets/sections/
     - assets/photos/
     - assets/tools/esp-pwa/
