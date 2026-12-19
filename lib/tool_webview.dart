@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -76,14 +76,39 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   void initState() {
     super.initState();
     if (_onWindows) {
-      ToolServer.ensure().then((_) {
-        if (mounted) setState(() => _serverReady = true);
-      }).catchError((_) {
+      ToolServer.ensure().then((_) async {
+        // Ask the server for the page before the webview does, so a failure
+        // says what actually went wrong instead of a spinner.
+        String? problem;
+        try {
+          final client = HttpClient()
+            ..connectionTimeout = const Duration(seconds: 5);
+          final request =
+              await client.getUrl(ToolServer.startUri(widget.toolId));
+          final response = await request.close();
+          if (response.statusCode != 200) {
+            problem = 'HTTP ${response.statusCode}';
+          }
+          await response.drain<void>();
+          client.close(force: true);
+        } catch (e) {
+          problem = '$e';
+        }
+        if (!mounted) return;
+        setState(() {
+          _serverReady = true;
+          if (problem != null) {
+            _loading = false;
+            _error = 'الصفحة مش جاية من السيرفر المحلي ($problem)\n'
+                '${ToolServer.startUri(widget.toolId)}';
+          }
+        });
+      }).catchError((e) {
         if (mounted) {
           setState(() {
             _serverReady = true;
             _loading = false;
-            _error = 'مش قادر أجهّز الصفحة';
+            _error = 'مش قادر أشغّل السيرفر المحلي: $e';
           });
         }
       });
@@ -97,7 +122,9 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         setState(() {
           _loading = false;
           _error = _onWindows
-              ? 'الصفحة مش بتفتح — اتأكد إن WebView2 متسطّب على الجهاز'
+              ? 'الصفحة مش بتفتح خلال 20 ثانية\n'
+                  '${ToolServer.startUri(widget.toolId)}\n'
+                  'لو WebView2 مش متسطّب، التطبيق مش هيعرض الصفحة.'
               : 'الصفحة مش بتفتح';
         });
       }
@@ -138,8 +165,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   /// The brand block is removed with display:none, so no empty band is left
   /// where it used to sit. Print output keeps its own logo rules untouched.
   static const String _hideCss =
-      '#btnInstall,#install-icon,#install-icon-css,#instWrap,#instTip,'
-      '#installBtn,#instBar,#installBar,[id*="install" i],[class*="install" i],'
+      '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
       '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull,'
 
       '#refreshBtn,#btnRefresh,#homeBtn,#btnHome'
@@ -173,25 +199,6 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       add();
       document.addEventListener('DOMContentLoaded', add);
       window.addEventListener('load', add);
-      // Some tools label their install control with text instead of an id the
-      // app knows, so any control that only says "install" is hidden too. The
-      // tools are already inside the app; there is nothing to install.
-      var msInstallWords = ['تثبيت', 'تثبيت التطبيق', 'تثبيت الأداة', 'install',
-        'install app', 'install the app', 'add to home screen'];
-      function msHideInstall() {
-        var els = document.querySelectorAll('button,a,[role="button"],.ab-item');
-        for (var i = 0; i < els.length; i++) {
-          var el = els[i];
-          var t = (el.textContent || '').trim().toLowerCase();
-          if (!t || t.length > 24) continue;
-          if (msInstallWords.indexOf(t) >= 0) {
-            el.style.display = 'none';
-          }
-        }
-      }
-      msHideInstall();
-      document.addEventListener('DOMContentLoaded', msHideInstall);
-      window.addEventListener('load', msHideInstall);
       function msFavButton() {
         var bar = document.querySelector('#appbar .ab-end');
         if (!bar || document.getElementById('msFavBtn')) return;
@@ -375,7 +382,7 @@ window.addEventListener('load', report);
               javaScriptEnabled: true,
               domStorageEnabled: true,
               databaseEnabled: true,
-              useShouldInterceptRequest: true,
+              useShouldInterceptRequest: !_onWindows,
               transparentBackground: false,
               supportZoom: false,
         useWideViewPort: false,
