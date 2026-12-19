@@ -15,12 +15,17 @@ class HomePage extends StatefulWidget {
     required this.onOpenNotifications,
     required this.onOpenQuick,
     required this.onAccount,
+    this.showAccount = true,
   });
 
   final void Function(ToolInfo) onOpenTool;
   final VoidCallback onOpenNotifications;
   final void Function(QuickTool) onOpenQuick;
   final VoidCallback onAccount;
+
+  /// False when the desktop sidebar already carries the account, so the top
+  /// bar is the bell and the lockup alone.
+  final bool showAccount;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -103,6 +108,7 @@ class _HomePageState extends State<HomePage> {
                   unreadCount: state.unreadCount,
                   onBell: widget.onOpenNotifications,
                   onAccount: widget.onAccount,
+                  showAccount: widget.showAccount,
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -146,6 +152,7 @@ class _Header extends StatelessWidget {
     required this.unreadCount,
     required this.onBell,
     required this.onAccount,
+    required this.showAccount,
   });
 
   final bool dark;
@@ -153,6 +160,7 @@ class _Header extends StatelessWidget {
   final int unreadCount;
   final VoidCallback onBell;
   final VoidCallback onAccount;
+  final bool showAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -177,7 +185,7 @@ class _Header extends StatelessWidget {
             final plan = _HeaderPlan.forWidth(box.maxWidth);
             // Both corners take the same room, so the lockup stays in the
             // middle of the bar and not in the middle of what is left.
-            final side = plan.side;
+            final side = showAccount ? plan.side : 44.0;
             final logoMax = box.maxWidth - 2 * side - _HeaderPlan.gap;
             return SizedBox(
               height: 96,
@@ -205,7 +213,7 @@ class _Header extends StatelessWidget {
                     width: side,
                     child: Align(
                       alignment: Alignment.centerRight,
-                      child: user == null
+                      child: !showAccount || user == null
                           ? const SizedBox.shrink()
                           : _AccountChip(
                               c: c,
@@ -281,22 +289,14 @@ class _HeaderPlan {
   double get side => blockWidth > 44 ? blockWidth : 44;
 
   static _HeaderPlan forWidth(double w) {
-    // The approved block wherever the lockup still has room for a real logo,
-    // a tighter name when the bar is a phone's width, and the picture alone
-    // below 320dp.
-    if (w >= 384) return _full;
-    if (w >= 320) return _phone;
+    // The name stays beside the lockup at every width; below 320dp the corner
+    // is the picture alone.
+    if (w >= 320) return _named;
     return _picture;
   }
 
-  static const _HeaderPlan _full =
-      _HeaderPlan(nameWidth: 84, showEmail: true, compact: false);
-  static const _HeaderPlan _phone = _HeaderPlan(
-    nameWidth: 60,
-    showEmail: true,
-    compact: false,
-    tightEmail: true,
-  );
+  static const _HeaderPlan _named =
+      _HeaderPlan(nameWidth: 64, showEmail: false, compact: false);
   static const _HeaderPlan _picture =
       _HeaderPlan(nameWidth: 0, showEmail: false, compact: true);
 }

@@ -494,6 +494,10 @@ class _RootShellState extends State<RootShell> {
     final s = S(state.ar);
     final c = AppColors(state.dark);
 
+    // A desktop window has room for a real sidebar, which is the shape he
+    // picked for the Windows build. The phone keeps its bottom bar.
+    final desktop = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
     final pages = <Widget>[
       HomePage(
         onOpenTool: (tool) => openTool(context, tool),
@@ -502,6 +506,9 @@ class _RootShellState extends State<RootShell> {
         onAccount: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const AccountPage()),
         ),
+        // The sidebar already carries the account, so the top bar on a
+        // desktop window is the bell and the lockup alone.
+        showAccount: !desktop,
       ),
       ToolsPage(onOpenTool: (tool) => openTool(context, tool)),
       const FavoritesPage(),
@@ -509,10 +516,6 @@ class _RootShellState extends State<RootShell> {
       // is a tab, not a pushed page, so a plain pop did nothing.
       SettingsPage(onBack: () => _go(0)),
     ];
-
-    // A desktop window has room for a real sidebar, which is the shape he
-    // picked for the Windows build. The phone keeps its bottom bar.
-    final desktop = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 
     if (desktop) {
       return Scaffold(
