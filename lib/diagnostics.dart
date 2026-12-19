@@ -72,6 +72,13 @@ class Diagnostics {
   /// or when the runner could not write it.
   static Map<String, String> window = <String, String>{};
 
+  /// What the tool webview reported about its own setup: the folder WebView2
+  /// keeps its data in, and the error if it could not be created. The tools
+  /// are HTML, so this is the difference between a page that will not open and
+  /// a page that cannot be shown.
+  static String webViewFolder = '';
+  static String webViewError = '';
+
   static void hook() {
     if (_hooked) return;
     _hooked = true;
@@ -193,6 +200,8 @@ class Diagnostics {
         'screen: ${window['screen'] ?? 'unknown'}',
         'graphics adapter: $renderer',
         'webview2 runtime: ${window['webview2'] ?? 'unknown'}',
+        'webview data folder: ${webViewFolder.isEmpty ? 'not set' : webViewFolder}',
+        if (webViewError.isNotEmpty) 'webview error: $webViewError',
         'tools served by the app itself:',
         ..._tools!.entries.map((e) => '  ${e.key}: ${e.value}'),
         '',

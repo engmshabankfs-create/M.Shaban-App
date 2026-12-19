@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
+import 'diagnostics.dart';
 import 'main.dart' show AppScope;
 import 'strings.dart';
 import 'theme.dart';
@@ -70,6 +71,14 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   bool _serverReady = false;
   Timer? _stuck;
 
+  /// WebView2 keeps its data in a folder. Left to itself it picks one beside
+  /// the exe, and an installed app lives in Program Files, where it cannot
+  /// write: the environment then never finishes, no controller is ever
+  /// created, and the page sits there until the twenty-second timeout. This
+  /// folder is his own, under LOCALAPPDATA, so the same install works.
+  WebViewEnvironment? _environment;
+  String _dataFolder = '';
+
   static bool get _onWindows => Platform.isWindows;
 
   @override
@@ -96,6 +105,22 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           client.close(force: true);
         } catch (e) {
           problem = '$e';
+        }
+        if (_onWindows && problem == null) {
+          try {
+            final base = Platform.environment['LOCALAPPDATA'] ??
+                Directory.systemTemp.path;
+            final dir = Directory('$base\\M.Shaban\\webview');
+            if (!await dir.exists()) await dir.create(recursive: true);
+            _dataFolder = dir.path;
+            Diagnostics.webViewFolder = _dataFolder;
+            _environment = await WebViewEnvironment.create(
+              settings: WebViewEnvironmentSettings(userDataFolder: _dataFolder),
+            );
+          } catch (e) {
+            Diagnostics.webViewError = '$e';
+            problem = 'WebView2: $e';
+          }
         }
         if (!mounted) return;
         setState(() {
@@ -381,6 +406,7 @@ window.addEventListener('load', report);
         children: [
           if (_serverReady)
           InAppWebView(
+            webViewEnvironment: _environment,
             initialUrlRequest: URLRequest(
               url: WebUri(_onWindows
                   ? ToolServer.startUri(widget.toolId).toString()
