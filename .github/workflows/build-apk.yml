@@ -101,16 +101,20 @@ jobs:
           # first frame. Left at the template's theme background it flashed
           # white for a moment on every cold start, so it takes the opening
           # screen's own colour: near-white in light, black in dark.
-          mkdir -p android/app/src/main/res/values android/app/src/main/res/values-night
-          echo '<resources><color name="ms_splash">#FAFAFB</color></resources>' > android/app/src/main/res/values/colors.xml
-          echo '<resources><color name="ms_splash">#000000</color></resources>' > android/app/src/main/res/values-night/colors.xml
-          echo "colors.xml: $(cat android/app/src/main/res/values/colors.xml)"
-          echo "night: $(cat android/app/src/main/res/values-night/colors.xml)"
-          for d in android/app/src/main/res/drawable android/app/src/main/res/drawable-v21; do
-            mkdir -p "$d"
-            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item android:drawable="@color/ms_splash" />' '</layer-list>' > "$d/launch_background.xml"
-            grep -q 'ms_splash' "$d/launch_background.xml" || { echo "::error::launch background not written in $d"; exit 1; }
+          # No colours.xml here on purpose: flutter_launcher_icons writes its
+          # own into that file, and a second <resources> root broke the merge.
+          # The launch window takes the colour inline instead.
+          for d in drawable drawable-v21 drawable-night drawable-night-v21; do
+            mkdir -p "android/app/src/main/res/$d"
           done
+          for d in drawable drawable-v21; do
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item android:drawable="#FAFAFB" />' '</layer-list>' > "android/app/src/main/res/$d/launch_background.xml"
+          done
+          for d in drawable-night drawable-night-v21; do
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item android:drawable="#000000" />' '</layer-list>' > "android/app/src/main/res/$d/launch_background.xml"
+          done
+          grep -q 'FAFAFB' android/app/src/main/res/drawable/launch_background.xml || { echo "::error::light launch background not written"; exit 1; }
+          grep -q '000000' android/app/src/main/res/drawable-night/launch_background.xml || { echo "::error::dark launch background not written"; exit 1; }
           rm -f test/widget_test.dart
 
       - name: Release signing
