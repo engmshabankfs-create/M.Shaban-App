@@ -9,6 +9,7 @@ import 'converter_page.dart';
 import 'home_page.dart';
 import 'lock_screen.dart';
 import 'lock_service.dart';
+import 'notices.dart';
 import 'notifications_page.dart';
 import 'settings_page.dart';
 import 'splash_screen.dart';
@@ -44,8 +45,11 @@ class AppState extends ChangeNotifier {
   bool locked = false;
   bool ready = false;
 
-  /// The bell carries a dot until the notifications screen is opened.
-  bool unread = true;
+  /// Everything the bell counts. It shows a number, and nothing at all when
+  /// this is empty: no dot, no zero.
+  final List<AppNotice> notices = [];
+
+  int get unreadCount => notices.where((n) => !n.read).length;
   final List<String> recent = [];
 
   Future<void> init() async {
@@ -110,9 +114,24 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearUnread() {
-    if (!unread) return;
-    unread = false;
+  /// Adds a notice unless the same one is already waiting.
+  void addNotice(AppNotice notice) {
+    if (notices.any((n) => n.id == notice.id)) return;
+    notices.insert(0, notice);
+    notifyListeners();
+  }
+
+  void markNoticeRead(AppNotice notice) {
+    if (notice.read) return;
+    notice.read = true;
+    notifyListeners();
+  }
+
+  void markNoticesRead() {
+    if (notices.every((n) => n.read)) return;
+    for (final n in notices) {
+      n.read = true;
+    }
     notifyListeners();
   }
 }
@@ -309,7 +328,7 @@ class _RootShellState extends State<RootShell> {
   }
 
   void _openNotifications(BuildContext context) {
-    AppScope.of(context).clearUnread();
+    AppScope.of(context).markNoticesRead();
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const NotificationsPage()),
     );
