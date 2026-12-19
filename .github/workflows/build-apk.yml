@@ -381,6 +381,21 @@ jobs:
           grep -n 'window.Create\|SetQuitOnClose\|ShowWindow' "$f"
           grep -q 'M.Shaban' "$f" || { echo "window title not patched"; exit 1; }
           grep -q 'SW_SHOWMAXIMIZED' "$f" || { echo "maximise not patched"; exit 1; }
+          # His own icon instead of Flutter's: the exe icon comes from the
+          # resource file, and the window and taskbar take the same one.
+          cp assets/app_icon.ico windows/runner/resources/app_icon.ico
+          test -s windows/runner/resources/app_icon.ico || { echo "::error::icon not copied"; exit 1; }
+          w=windows/runner/win32_window.cpp
+          sed -i '0,/#include "win32_window.h"/s||#include "resource.h"\n#include "win32_window.h"|' "$w"
+          sed -i 's|window_class.hIcon = LoadIcon(window_class.hInstance, IDI_APPLICATION);|window_class.hIcon = LoadIcon(window_class.hInstance, IDI_APP_ICON);|' "$w"
+          grep -q 'IDI_APP_ICON' "$w" || { echo "::error::window icon not patched"; exit 1; }
+          # The window's own brush is what shows before Flutter paints its first
+          # frame. The template's COLOR_WINDOW is white, which is the flash he
+          # sees on opening; it takes the opening screen's colour instead.
+          sed -i 's|window_class.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);|window_class.hbrBackground = CreateSolidBrush(RGB(0xFA, 0xFA, 0xFB));|' "$w"
+          grep -q 'CreateSolidBrush' "$w" || { echo "::error::window background not patched"; exit 1; }
+          grep -n 'IDI_APP_ICON' "$w" || true
+          grep -n 'CreateSolidBrush' "$w" || true
 
       - name: Dependencies
         run: flutter pub get
