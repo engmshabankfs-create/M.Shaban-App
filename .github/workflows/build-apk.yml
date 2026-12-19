@@ -115,29 +115,43 @@ jobs:
           for d in drawable-night drawable-night-v21; do
             printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item>' '        <shape android:shape="rectangle">' '            <solid android:color="#000000" />' '        </shape>' '    </item>' '</layer-list>' > "android/app/src/main/res/$d/launch_background.xml"
           done
-          # The launch window is not the whole story. Flutter swaps LaunchTheme
-          # for NormalTheme the moment the activity starts, and the template's
-          # NormalTheme is ?android:colorBackground, which is white: that is the
-          # white frame between the launch window and the first Dart frame. Both
-          # themes are written here instead of patched, so the colour is fixed
-          # whatever the template ships.
-          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '</resources>' > android/app/src/main/res/values/styles.xml
-          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '</resources>' > android/app/src/main/res/values-night/styles.xml
-          # Android 12+ draws a system splash of its own from the theme, and its
-          # background is white unless it is told the colour.
-          for d in values-v31 values-night-v31; do mkdir -p "android/app/src/main/res/$d"; done
-          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowSplashScreenBackground">#FAFAFB</item>' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '</resources>' > android/app/src/main/res/values-v31/styles.xml
-          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowSplashScreenBackground">#000000</item>' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '</resources>' > android/app/src/main/res/values-night-v31/styles.xml
-          for f in values values-night values-v31 values-night-v31; do
-            grep -q 'launch_background' "android/app/src/main/res/$f/styles.xml" || { echo "::error::$f/styles.xml lost the launch background"; exit 1; }
-          done
-          grep -q 'windowSplashScreenBackground' android/app/src/main/res/values-v31/styles.xml || { echo "::error::no Android 12 splash colour"; exit 1; }
-          grep -q 'FAFAFB' android/app/src/main/res/drawable/launch_background.xml || { echo "::error::light launch background not written"; exit 1; }
-          grep -q '000000' android/app/src/main/res/drawable-night/launch_background.xml || { echo "::error::dark launch background not written"; exit 1; }
+          # A plain dark shape for the app's own dark launch, used when the
+          # theme he runs is dark while the phone is light.
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item>' '        <shape android:shape="rectangle">' '            <solid android:color="#000000" />' '        </shape>' '    </item>' '</layer-list>' > android/app/src/main/res/drawable/launch_background_dark.xml
+          # Both themes are written here rather than patched, so the colours are
+          # fixed whatever the template ships. LaunchThemeDark is what
+          # MainActivity picks when the app itself is in its dark theme, which
+          # is why a dark app no longer opens on a white screen while the phone
+          # is in light mode.
+          for f in values values-v31; do mkdir -p "android/app/src/main/res/$f"; done
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '        <item name="android:windowSplashScreenBackground">#FAFAFB</item>' '    </style>' '    <style name="LaunchThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '        <item name="android:windowSplashScreenBackground">#000000</item>' '    </style>' '    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '    <style name="NormalThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '    </style>' '</resources>' > android/app/src/main/res/values/styles.xml
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowSplashScreenBackground">#FAFAFB</item>' '        <item name="android:windowSplashScreenAnimationDuration">0</item>' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '    <style name="LaunchThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowSplashScreenBackground">#000000</item>' '        <item name="android:windowSplashScreenAnimationDuration">0</item>' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '    </style>' '    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '    <style name="NormalThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '    </style>' '</resources>' > android/app/src/main/res/values-v31/styles.xml
+          # The phone itself in dark mode takes the dark pair as well.
+          for f in values-night values-night-v31; do mkdir -p "android/app/src/main/res/$f"; done
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '        <item name="android:windowSplashScreenBackground">#000000</item>' '    </style>' '    <style name="LaunchThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '        <item name="android:windowSplashScreenBackground">#000000</item>' '    </style>' '    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '    </style>' '    <style name="NormalThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '    </style>' '</resources>' > android/app/src/main/res/values-night/styles.xml
+          cp android/app/src/main/res/values-night/styles.xml android/app/src/main/res/values-night-v31/styles.xml
+          sed -i 's|windowSplashScreenBackground">#000000|windowSplashScreenBackground">#000000</item><item name="android:windowSplashScreenAnimationDuration">0|' android/app/src/main/res/values-night-v31/styles.xml
           rm -f test/widget_test.dart
 
       - name: Release signing
         run: bash ci_signing.sh
+
+      - name: Launch theme from the app's own choice
+        # ci_signing.sh rewrites MainActivity to a plain FlutterFragmentActivity,
+        # so the theme choice is written after it: the activity reads the flag
+        # the app stores and picks the matching launch theme, which is what
+        # keeps Android 12's own splash from being white in a dark app.
+        run: |
+          set -euo pipefail
+          kt=$(find android/app/src/main/kotlin -name MainActivity.kt | head -1)
+          test -n "$kt" || { echo "::error::MainActivity.kt not found"; exit 1; }
+          printf '%s\n' 'package com.mshaban.m_shaban_app' '' 'import android.os.Bundle' 'import io.flutter.embedding.android.FlutterFragmentActivity' '' 'class MainActivity : FlutterFragmentActivity() {' '    override fun onCreate(savedInstanceState: Bundle?) {' '        // Which theme the app runs in is written by Flutter before it draws.' '        // Reading it here lets the launch window and Android 12 s own splash' '        // take the same colour, so nothing white appears before the intro.' '        val dark = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)' '            .getBoolean("flutter.ms_dark", false)' '        setTheme(if (dark) R.style.LaunchThemeDark else R.style.LaunchTheme)' '        super.onCreate(savedInstanceState)' '    }' '}' > "$kt"
+          grep -q 'LaunchThemeDark' "$kt" || { echo "::error::MainActivity not patched"; exit 1; }
+          for f in values values-night values-v31 values-night-v31; do
+            grep -q 'windowBackground' "android/app/src/main/res/$f/styles.xml" || { echo "::error::$f/styles.xml lost the window background"; exit 1; }
+          done
+          grep -q 'windowSplashScreenBackground' android/app/src/main/res/values-v31/styles.xml || { echo "::error::no Android 12 splash colour"; exit 1; }
+          grep -q 'LaunchThemeDark' android/app/src/main/res/values-v31/styles.xml || { echo "::error::no dark launch theme"; exit 1; }
 
       - name: Signing certificate fingerprints
         # Google sign-in needs the SHA-1 (and SHA-256) of the key the release is
