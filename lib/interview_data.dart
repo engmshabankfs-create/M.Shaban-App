@@ -47,24 +47,39 @@ class InterviewBank {
       final raw = await rootBundle.loadString('assets/interview.json');
       final map = jsonDecode(raw) as Map<String, dynamic>;
       final cats = <InterviewCategory>[];
+      final qs = <InterviewQuestion>[];
+
+      // The content file keeps each category's questions inside it; a flat
+      // "questions" list is also accepted so either shape loads.
       for (final item in (map['categories'] as List? ?? const [])) {
         final m = item as Map<String, dynamic>;
+        final id = '${m['id']}';
         cats.add(InterviewCategory(
-          id: '${m['id']}',
-          ar: '${m['ar'] ?? m['en'] ?? ''}',
-          en: '${m['en'] ?? m['ar'] ?? ''}',
+          id: id,
+          ar: '${m['title_ar'] ?? m['ar'] ?? m['title_en'] ?? m['en'] ?? ''}',
+          en: '${m['title_en'] ?? m['en'] ?? m['title_ar'] ?? m['ar'] ?? ''}',
         ));
+        for (final qItem in (m['questions'] as List? ?? const [])) {
+          final qm = qItem as Map<String, dynamic>;
+          qs.add(InterviewQuestion(
+            id: '${qm['id']}',
+            category: '${qm['category'] ?? id}',
+            q: '${qm['q'] ?? ''}',
+            a: '${qm['a'] ?? ''}',
+          ));
+        }
       }
-      final qs = <InterviewQuestion>[];
+
       for (final item in (map['questions'] as List? ?? const [])) {
         final m = item as Map<String, dynamic>;
         qs.add(InterviewQuestion(
           id: '${m['id']}',
-          category: '${m['category']}',
+          category: '${m['category'] ?? ''}',
           q: '${m['q'] ?? ''}',
           a: '${m['a'] ?? ''}',
         ));
       }
+
       return InterviewBank(categories: cats, questions: qs);
     } catch (_) {
       return empty;
