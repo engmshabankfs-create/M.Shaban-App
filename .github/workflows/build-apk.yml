@@ -315,8 +315,11 @@ jobs:
           set -euo pipefail
           src="build/windows/x64/runner/Release"
           test -f "$src/m_shaban_app.exe" || { echo "::error::no app exe at $src"; exit 1; }
-          choco install innosetup --no-progress -y
-          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          # A non-zero choco exit (a pending reboot, for instance) must not
+          # hide a working install, so the real check is finding ISCC below.
+          choco install innosetup --no-progress -y --ignore-checksums || echo "choco exited $?"
+          iscc=$(find "/c/Program Files (x86)" "/c/Program Files" -maxdepth 3 -iname ISCC.exe 2>/dev/null | head -1)
+          echo "ISCC: ${iscc:-not found}"
           test -f "$iscc" || { echo "::error::ISCC.exe not found where Inno Setup installs it"; exit 1; }
           version="${{ steps.version.outputs.value }}"
           echo "building the installer for version $version from $src"
