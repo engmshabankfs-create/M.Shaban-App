@@ -118,16 +118,21 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
     // A page that never reports back must not leave him with a spinner for
     // ever: after this it says what happened and offers another try.
     _stuck = Timer(const Duration(seconds: 20), () {
-      if (mounted && _loading) {
-        setState(() {
-          _loading = false;
-          _error = _onWindows
-              ? 'الصفحة مش بتفتح خلال 20 ثانية\n'
-                  '${ToolServer.startUri(widget.toolId)}\n'
-                  'لو WebView2 مش متسطّب، التطبيق مش هيعرض الصفحة.'
-              : 'الصفحة مش بتفتح';
-        });
+      if (!mounted || !_loading) return;
+      // A webview that exists is showing something: drop the spinner rather
+      // than covering a page that is actually there.
+      if (_controller != null) {
+        setState(() => _loading = false);
+        return;
       }
+      setState(() {
+        _loading = false;
+        _error = _onWindows
+            ? 'الصفحة مش بتفتح خلال 20 ثانية\n'
+                '${ToolServer.startUri(widget.toolId)}\n'
+                'لو WebView2 مش متسطّب، التطبيق مش هيعرض الصفحة.'
+            : 'الصفحة مش بتفتح';
+      });
     });
   }
 
@@ -449,10 +454,27 @@ window.addEventListener('load', report);
             },
             onLoadStop: (controller, url) async {
               _stuck?.cancel();
-              await controller.evaluateJavascript(source: _hideChrome);
-              _pushTheme();
-              _pushFav();
+              // The page is in; anything that fails while decorating it must
+              // not keep the app on the loading card over a page that did
+              // load (this is what hid every tool on Windows).
+              try {
+                await controller.evaluateJavascript(source: _hideChrome);
+              } catch (_) {}
+              try {
+                await _pushTheme();
+              } catch (_) {}
+              try {
+                await _pushFav();
+              } catch (_) {}
               if (mounted) setState(() => _loading = false);
+            },
+            onProgressChanged: (controller, progress) {
+              // A second way out of the spinner, for a webview whose load-stop
+              // callback never arrives.
+              if (progress >= 100 && mounted && _loading) {
+                _stuck?.cancel();
+                setState(() => _loading = false);
+              }
             },
             onReceivedError: (controller, request, error) {
               if (request.isForMainFrame == true && mounted) {
