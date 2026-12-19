@@ -227,7 +227,7 @@ class _Words {
       ? 'ملف التحديث مش مطابق للمنشور، اتحذف ومش هيتثبت'
       : 'The downloaded file did not match the release; it was deleted';
   String get opening => ar ? 'بيفتح المثبت…' : 'Opening the installer…';
-
+}
 
 /// True when the machine has a network interface up at all. Deliberately
 /// cheap and local: no radio, no request, and false on any error.
