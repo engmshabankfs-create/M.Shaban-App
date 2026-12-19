@@ -1,0 +1,64 @@
+import 'package:flutter/material.dart';
+
+/// Palette taken from his site's own CSS (root index.html :root block),
+/// plus the navy gradient used by the app header.
+const Color kNavy = Color(0xFF0B2D5B);
+const Color kNavy2 = Color(0xFF1B5AA6);
+const Color kBlue = Color(0xFF007AFF);
+const Color kPage = Color(0xFFF2F2F7);
+const Color kText = Color(0xFF1C1C1E);
+const Color kSecondary = Color(0xFF8A8A8E);
+const Color kSeparator = Color(0xFFE5E5EA);
+const Color kAmber = Color(0xFFFF9F0A);
+const Color kGreen = Color(0xFF34C759);
+const Color kRed = Color(0xFFFF3B30);
+
+const LinearGradient kHeaderGradient = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF0A2A57), Color(0xFF14498A), Color(0xFF1B6FC4)],
+  stops: [0.0, 0.55, 1.0],
+);
+
+class AppColors {
+  final bool dark;
+  const AppColors(this.dark);
+
+  Color get page => dark ? const Color(0xFF0B1220) : kPage;
+  Color get card => dark ? const Color(0xFF151C2C) : Colors.white;
+  Color get text => dark ? const Color(0xFFF2F2F7) : kText;
+  Color get secondary => dark ? const Color(0xFF9BA3B4) : kSecondary;
+  Color get separator => dark ? const Color(0xFF25304A) : kSeparator;
+}
+
+ThemeData buildTheme(bool dark) {
+  final c = AppColors(dark);
+  return ThemeData(
+    useMaterial3: true,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    fontFamily: 'Cairo',
+    scaffoldBackgroundColor: c.page,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: kBlue,
+      brightness: dark ? Brightness.dark : Brightness.light,
+    ).copyWith(
+      primary: kBlue,
+      secondary: kBlue,
+      surface: c.card,
+      onSurface: c.text,
+    ),
+    dividerColor: c.separator,
+    textTheme: Typography.material2021().black.apply(
+          fontFamily: 'Cairo',
+          bodyColor: c.text,
+          displayColor: c.text,
+        ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: c.page,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      centerTitle: false,
+      foregroundColor: c.text,
+    ),
+  );
+}
