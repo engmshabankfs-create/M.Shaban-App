@@ -131,8 +131,11 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The navy lockup disappears on a dark page, so dark mode uses the
+    // light-on-dark artwork from his own logo set and draws it straight on
+    // the page - no white plate behind it.
     final lockup = Image.asset(
-      'assets/header_lockup.png',
+      dark ? 'assets/header_lockup_dark.png' : 'assets/header_lockup.png',
       height: 104,
       fit: BoxFit.contain,
     );
@@ -146,21 +149,7 @@ class _Header extends StatelessWidget {
               SizedBox(
                 height: 106,
                 width: double.infinity,
-                child: Center(
-                  child: dark
-                      // The artwork is navy on transparent, so it needs a light
-                      // plate to stay readable in dark mode.
-                      ? Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: lockup,
-                        )
-                      : lockup,
-                ),
+                child: Center(child: lockup),
               ),
               PositionedDirectional(
                 end: 0,
