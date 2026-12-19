@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'home_page.dart' show ToolCard;
-import 'main.dart' show AppScope, AppState;
+import 'main.dart' show AppScope;
 import 'tool_actions.dart';
 import 'strings.dart';
 import 'theme.dart';
