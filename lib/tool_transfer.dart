@@ -238,9 +238,17 @@ class ToolTransfer {
     required void Function(String message) onMessage,
   }) async {
     final file = await _writeFile(name, bytes);
-    await Share.shareXFiles(
-      [XFile(file.path, mimeType: mime.isEmpty ? null : mime, name: _safeName(name))],
-      subject: _safeName(name),
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [
+          XFile(
+            file.path,
+            mimeType: mime.isEmpty ? null : mime,
+            name: _safeName(name),
+          ),
+        ],
+        subject: _safeName(name),
+      ),
     );
     onMessage(s.fileSaved);
   }
