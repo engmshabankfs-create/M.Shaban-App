@@ -11,6 +11,7 @@ import 'notifications_page.dart';
 import 'settings_page.dart';
 import 'strings.dart';
 import 'theme.dart';
+import 'theme_bridge.dart';
 import 'tool_actions.dart';
 import 'tool_webview.dart';
 import 'tools_data.dart';
@@ -42,6 +43,18 @@ class AppState extends ChangeNotifier {
     lock.addListener(notifyListeners);
     locked = lock.enabled;
     ready = true;
+    appDark.value = dark;
+    toolDark.addListener(_followTool);
+    notifyListeners();
+  }
+
+  /// A tool page flipped its own light/dark switch: the app follows, so the
+  /// app's chrome never sits light above a dark tool.
+  void _followTool() {
+    final value = toolDark.value;
+    if (value == null || value == dark) return;
+    dark = value;
+    appDark.value = dark;
     notifyListeners();
   }
 
@@ -63,6 +76,7 @@ class AppState extends ChangeNotifier {
 
   void toggleTheme() {
     dark = !dark;
+    appDark.value = dark;
     notifyListeners();
   }
 
