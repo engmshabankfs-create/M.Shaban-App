@@ -499,6 +499,9 @@ class _RootShellState extends State<RootShell> {
         onOpenTool: (tool) => openTool(context, tool),
         onOpenNotifications: () => _openNotifications(context),
         onOpenQuick: (q) => _openQuick(context, q),
+        onAccount: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const AccountPage()),
+        ),
       ),
       ToolsPage(onOpenTool: (tool) => openTool(context, tool)),
       const FavoritesPage(),
