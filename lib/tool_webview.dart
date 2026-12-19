@@ -96,7 +96,11 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       // swb-on class on <html>, so it is zeroed: no banner and no gap where
       // it used to be. The tool's own top bar stays as it is.
       'html{--swh:0px !important;}'
-      'html.swb-on body{padding-bottom:0 !important;}';
+      'html.swb-on body{padding-bottom:0 !important;}'
+      // The pages reserve 64px above the content for their own fixed top bar,
+      // which is 42px tall. In the app that difference was an empty band under
+      // the bar, so the content starts just below the bar instead.
+      '@media screen{body{padding-top:calc(var(--ab-h,42px) + 8px) !important;}}';
 
 
   /// The same rules as a script, so they can run before the page paints.
