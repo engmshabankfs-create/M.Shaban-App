@@ -231,12 +231,22 @@ jobs:
         run: |
           $src = "build\windows\x64\runner\Release"
           if (-not (Test-Path $src)) { Write-Error "no release output at $src"; exit 1 }
-          Compress-Archive -Path "$src\*" -DestinationPath "M.Shaban-Windows-x64.zip" -Force
-          Get-Item "M.Shaban-Windows-x64.zip" | Select-Object Name, Length
+          Compress-Archive -Path "$src\*" -DestinationPath "M.Shaban-Windows.zip" -Force
+          Get-Item "M.Shaban-Windows.zip" | Select-Object Name, Length
 
       - name: Upload the Windows build
         uses: actions/upload-artifact@v4
         with:
           name: M.Shaban-Windows-x64
-          path: M.Shaban-Windows-x64.zip
+          path: M.Shaban-Windows.zip
           if-no-files-found: error
+
+      - name: Publish the Windows build
+        # Adds the zip to the same release the APK lives in. Only the file is
+        # set here: the release name, body and version line belong to the
+        # Android job, which has already run (needs: build), so nothing of it
+        # is overwritten. The job's own steps are unchanged.
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          files: M.Shaban-Windows.zip
