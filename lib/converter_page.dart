@@ -75,13 +75,41 @@ class _ConverterPageState extends State<ConverterPage> {
       ),
       builder: (_) => _CategorySheet(cats: UnitsRepo.categories),
     );
-    if (picked != null && mounted) {
-      setState(() {
-        _cat = picked;
-        _from = _pick(picked, 0);
-        _to = _pick(picked, 1);
-      });
-    }
+    if (picked != null && mounted) _selectCategory(picked);
+  }
+
+  /// The chosen category decides the starting pair, so the strip and the sheet
+  /// land on the same state.
+  void _selectCategory(Category picked) {
+    setState(() {
+      _cat = picked;
+      _from = _pick(picked, 0);
+      _to = _pick(picked, 1);
+    });
+  }
+
+  /// The units of the current category that are not on the card right now.
+  List<Unit> _remainingUnits(Category cat) => cat.units
+      .where((u) => u.id != _from?.id && u.id != _to?.id)
+      .toList();
+
+  Future<void> _pickRemaining() async {
+    final cat = _cat;
+    if (cat == null) return;
+    final exclude = <String>{
+      if (_from != null) _from!.id,
+      if (_to != null) _to!.id,
+    };
+    final picked = await showModalBottomSheet<Unit>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => _UnitSheet(cat: cat, current: _to, exclude: exclude),
+    );
+    if (picked != null && mounted) setState(() => _to = picked);
   }
 
   Future<void> _pickUnit({required bool isFrom}) async {
@@ -145,8 +173,9 @@ class _ConverterPageState extends State<ConverterPage> {
         leading: IconButton(
           icon: Icon(
             Directionality.of(context) == TextDirection.rtl
-                ? Icons.arrow_forward_rounded
-                : Icons.arrow_back_rounded,
+                ? Icons.chevron_right_rounded
+                : Icons.chevron_left_rounded,
+            size: 30,
           ),
           onPressed: () => Navigator.of(context).pop(),
           tooltip: s.back,
@@ -161,7 +190,7 @@ class _ConverterPageState extends State<ConverterPage> {
             ),
             if (cat != null)
               Text(
-                cat.name(s.ar),
+                '${cat.name(s.ar)} · ${cat.units.length} ${s.unitsCount}',
                 style: TextStyle(
                   fontSize: 11.5,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -169,26 +198,19 @@ class _ConverterPageState extends State<ConverterPage> {
               ),
           ],
         ),
-        actions: [
-          IconButton(
-            onPressed: _pickCategory,
-            icon: const Icon(Icons.grid_view_rounded, size: 21),
-            tooltip: s.categories,
-          ),
-          const SizedBox(width: 4),
-        ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
+                _categoryStrip(s, theme),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                     children: [
                       _inputCard(s, theme),
                       const SizedBox(height: 14),
-                      _allUnitsCard(s, theme),
+                      _remainingRow(s, theme),
                     ],
                   ),
                 ),
@@ -340,78 +362,196 @@ class _ConverterPageState extends State<ConverterPage> {
     );
   }
 
-  Widget _allUnitsCard(S s, ThemeData theme) {
+  /// The chips on the strip: the current category first, then the ones he
+  /// reaches for most, then the rest as they come. The selected chip is
+  /// therefore always the first one under his thumb.
+  List<Category> _stripCategories() {
+    final all = UnitsRepo.categories;
+    final byId = {for (final c in all) c.id: c};
+    final out = <Category>[];
+    void add(String? id) {
+      final c = id == null ? null : byId[id];
+      if (c != null && !out.contains(c)) out.add(c);
+    }
+
+    add(_cat?.id);
+    for (final id in const [
+      'pressure',
+      'temperature',
+      'length',
+      'area',
+      'volume',
+      'flow_volume',
+    ]) {
+      add(id);
+    }
+    for (final c in all) {
+      if (!out.contains(c)) out.add(c);
+    }
+    return out;
+  }
+
+  /// The category strip, open with the screen: the current category is
+  /// selected, and "كل الفئات" opens the full list.
+  Widget _categoryStrip(S s, ThemeData theme) {
+    final cats = _stripCategories();
+    final onSurface = theme.colorScheme.onSurface;
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border(bottom: BorderSide(color: theme.dividerColor)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            child: Row(
+              children: [
+                Text(
+                  s.categoryLabel,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: onSurface,
+                  ),
+                ),
+                const Spacer(),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _pickCategory,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 2, vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.grid_view_rounded,
+                            size: 16, color: kBlue),
+                        const SizedBox(width: 5),
+                        Text(
+                          s.allCategories,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: kBlue,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 35,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: cats.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                final cat = cats[i];
+                final selected = cat.id == _cat?.id;
+                return Material(
+                  color: selected
+                      ? kBlue
+                      : onSurface.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(18),
+                  elevation: 0,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => _selectCategory(cat),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(
+                          cat.name(s.ar),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w600,
+                            color: selected
+                                ? Colors.white
+                                : onSurface.withValues(alpha: 0.8),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
+  /// One row instead of the long table: the rest of this category's units,
+  /// opened only when he wants them.
+  Widget _remainingRow(S s, ThemeData theme) {
     final cat = _cat;
-    final from = _from;
-    if (cat == null || from == null) return const SizedBox.shrink();
+    if (cat == null) return const SizedBox.shrink();
+    final remaining = _remainingUnits(cat).length;
+    if (remaining == 0) return const SizedBox.shrink();
+    final onSurface = theme.colorScheme.onSurface;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final align = rtl ? TextAlign.right : TextAlign.left;
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: theme.dividerColor),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-            child: Text(
-              s.allUnits,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-          ),
-          ...cat.units.map((u) {
-            final isTarget = u.id == _to?.id;
-            return InkWell(
-              onTap: () => setState(() => _to = u),
-              child: Container(
-                color: isTarget ? kBlue.withValues(alpha: 0.08) : null,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        u.name(s.ar),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: _pickRemaining,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+            child: Row(
+              children: [
+                Icon(
+                  rtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+                  size: 22,
+                  color: onSurface.withValues(alpha: 0.45),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        s.remainingUnitsTitle(cat.name(s.ar)),
+                        textAlign: align,
                         style: TextStyle(
-                          fontSize: 12.5,
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.7),
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: onSurface,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      _resultFor(u, s),
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: isTarget ? kBlue : theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      width: 58,
-                      child: Text(
-                        u.abbr.isNotEmpty ? u.abbr : '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: 3),
+                      Text(
+                        s.remainingUnitsHint(remaining),
+                        textAlign: align,
                         style: TextStyle(
                           fontSize: 11,
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.45),
+                          color: onSurface.withValues(alpha: 0.5),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          }),
-          const SizedBox(height: 6),
-        ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -531,10 +671,17 @@ class _CategorySheetState extends State<_CategorySheet> {
 }
 
 class _UnitSheet extends StatefulWidget {
-  const _UnitSheet({required this.cat, required this.current});
+  const _UnitSheet({
+    required this.cat,
+    required this.current,
+    this.exclude = const <String>{},
+  });
 
   final Category cat;
   final Unit? current;
+
+  /// Units left out of the list (the pair already on the card).
+  final Set<String> exclude;
 
   @override
   State<_UnitSheet> createState() => _UnitSheetState();
@@ -549,6 +696,7 @@ class _UnitSheetState extends State<_UnitSheet> {
     final s = S(state.ar);
     final theme = Theme.of(context);
     final list = widget.cat.units.where((u) {
+      if (widget.exclude.contains(u.id)) return false;
       if (_q.trim().isEmpty) return true;
       final q = _q.trim().toLowerCase();
       return u.en.toLowerCase().contains(q) ||
