@@ -65,6 +65,9 @@ class S {
   String get languageArabic => ar ? 'العربية' : 'Arabic';
   String get languageEnglish => ar ? 'English' : 'English';
 
+  // Section screen
+  String get chooseTool => ar ? 'اختر الأداة' : 'Choose the tool';
+
   // Converter
   String get converterTitle => ar ? 'محوّل الوحدات العملاق' : 'Giant Unit Converter';
   String get from => ar ? 'من' : 'From';
@@ -80,6 +83,13 @@ class S {
   String get back => ar ? 'رجوع' : 'Back';
   String get unit => ar ? 'الوحدة' : 'Unit';
   String get unitsCount => ar ? 'وحدة' : 'units';
+  String get categoryLabel => ar ? 'الفئة' : 'Category';
+  String get allCategories => ar ? 'كل الفئات' : 'All categories';
+  String remainingUnitsTitle(String name) =>
+      ar ? 'باقي وحدات $name' : 'Remaining $name units';
+  String remainingUnitsHint(int count) => ar
+      ? '$count وحدة تانية · تفتحها لما تحتاجها'
+      : '$count more units · open them when you need them';
   String get designedBy => 'Designed by M. Shaban';
 
   // Files and printing from inside a tool
