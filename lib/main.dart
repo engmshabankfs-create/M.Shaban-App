@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_page.dart';
+import 'account_page.dart';
 import 'auth_service.dart';
 import 'converter_page.dart';
 import 'home_page.dart';
@@ -521,6 +522,16 @@ class _RootShellState extends State<RootShell> {
               colors: c,
               onSelect: _go,
               onCentre: () => _openConverter(context),
+              accountName: state.auth.user == null
+                  ? null
+                  : (state.auth.user!.name.isNotEmpty
+                      ? state.auth.user!.name
+                      : state.auth.user!.email),
+              accountEmail: state.auth.user?.email,
+              accountPhoto: state.auth.user?.photo,
+              onAccount: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AccountPage()),
+              ),
             ),
             Expanded(
               child: IndexedStack(index: _index, children: pages),
@@ -553,9 +564,17 @@ class _SideBar extends StatelessWidget {
     required this.colors,
     required this.onSelect,
     required this.onCentre,
+    required this.accountName,
+    required this.accountEmail,
+    required this.accountPhoto,
+    required this.onAccount,
   });
 
   final int index;
+  final String? accountName;
+  final String? accountEmail;
+  final String? accountPhoto;
+  final VoidCallback onAccount;
   final S s;
   final AppColors colors;
   final void Function(int) onSelect;
@@ -571,17 +590,89 @@ class _SideBar extends StatelessWidget {
           end: BorderSide(color: colors.separator),
         ),
       ),
-      child: Column(
+      child: SafeArea(
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 10),
+          // Who is signed in, where the lockup used to be: the account, not
+          // the logo, is what belongs at the top of his own sidebar.
+          if (accountEmail != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 16, 10, 12),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: onAccount,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 17,
+                          backgroundColor: colors.page,
+                          backgroundImage: accountPhoto != null &&
+                                  accountPhoto!.isNotEmpty
+                              ? NetworkImage(accountPhoto!)
+                              : null,
+                          child: accountPhoto != null && accountPhoto!.isNotEmpty
+                              ? null
+                              : Icon(Icons.person, size: 19, color: colors.secondary),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                accountName ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.text,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                accountEmail!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: colors.secondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (accountEmail == null)
+            const SizedBox(height: 10),
           Divider(height: 1, color: colors.separator),
-          const SizedBox(height: 8),
-          _sideItem(0, Icons.home_rounded, s.navHome),
-          _sideItem(1, Icons.grid_view_rounded, s.navTools),
-          _sideItem(2, Icons.star_rounded, s.navFavorites),
-          _sideItem(3, Icons.settings_rounded, s.navSettings),
-          const Spacer(),
+          // The four destinations scroll instead of pushing the bottom block
+          // out of the window: a short window must never clip the button.
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 8),
+                  _sideItem(0, Icons.home_rounded, s.navHome),
+                  _sideItem(1, Icons.grid_view_rounded, s.navTools),
+                  _sideItem(2, Icons.star_rounded, s.navFavorites),
+                  _sideItem(3, Icons.settings_rounded, s.navSettings),
+                ],
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
             child: SizedBox(
@@ -610,6 +701,7 @@ class _SideBar extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }

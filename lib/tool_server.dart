@@ -23,8 +23,17 @@ class ToolServer {
     return _starting ??= _start();
   }
 
+  /// A fixed port keeps the tools on one origin, so their saved settings
+  /// survive a restart. A random port is the fallback when it is taken.
+  static const int preferredPort = 47821;
+
   static Future<void> _start() async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    HttpServer server;
+    try {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, preferredPort);
+    } catch (_) {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    }
     _server = server;
     _port = server.port;
     server.listen(_handle);
