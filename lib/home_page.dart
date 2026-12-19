@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'main.dart' show AppScope;
+import 'main.dart' show AppScope, AppState;
 import 'account_page.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -51,12 +51,42 @@ class _HomePageState extends State<HomePage> {
     }).toList();
   }
 
+  Widget _grid(List<ToolInfo> cards, AppState state, S s) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: GridView.builder(
+        padding: EdgeInsets.zero,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          mainAxisExtent: 128,
+        ),
+        itemCount: cards.length,
+        itemBuilder: (context, i) => _SectionCard(
+          tool: cards[i],
+          s: s,
+          dark: state.dark,
+          favorite: state.isFavorite(cards[i].id),
+          onStar: () => state.toggleFavorite(cards[i].id),
+          onTap: () => widget.onOpenTool(cards[i]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final s = S(state.ar);
     final c = AppColors(state.dark);
     final cards = _visible;
+    final favs = [
+      for (final t in cards)
+        if (state.isFavorite(t.id)) t,
+    ];
 
     return Container(
       color: c.page,
@@ -99,30 +129,20 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 10),
                 _Chips(s: s, onOpen: widget.onOpenQuick),
+                // Whatever he starred comes first, on its own row.
+                if (favs.isNotEmpty) ...[
+                  _SectionTitle(
+                    s: s,
+                    label: state.ar ? 'المفضلة' : 'Favourites',
+                  ),
+                  _grid(favs, state, s),
+                ],
                 _SectionTitle(s: s),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: cards.isEmpty
                       ? _NoResults(s: s, c: c)
-                      : GridView.builder(
-                          padding: EdgeInsets.zero,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 10,
-                            crossAxisSpacing: 10,
-                            mainAxisExtent: 128,
-                          ),
-                          itemCount: cards.length,
-                          itemBuilder: (context, i) => _SectionCard(
-                            tool: cards[i],
-                            s: s,
-                            dark: state.dark,
-                            onTap: () => widget.onOpenTool(cards[i]),
-                          ),
-                        ),
+                      : _grid(cards, state, s),
                 ),
                 const SizedBox(height: 18),
               ],
@@ -454,9 +474,10 @@ class _Chips extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.s});
+  const _SectionTitle({required this.s, this.label});
 
   final S s;
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -475,7 +496,7 @@ class _SectionTitle extends StatelessWidget {
           ),
           const SizedBox(width: 7),
           Text(
-            s.sections,
+            label ?? s.sections,
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
@@ -494,12 +515,16 @@ class _SectionCard extends StatelessWidget {
     required this.s,
     required this.dark,
     required this.onTap,
+    required this.favorite,
+    required this.onStar,
   });
 
   final ToolInfo tool;
   final S s;
   final bool dark;
   final VoidCallback onTap;
+  final bool favorite;
+  final VoidCallback onStar;
 
   @override
   Widget build(BuildContext context) {
@@ -537,6 +562,30 @@ class _SectionCard extends StatelessWidget {
                     children: [
                       // Edge to edge, no bars and no filler.
                       Image.asset(tool.photo, fit: BoxFit.cover),
+                      // One tap stars the tool, another takes it back.
+                      PositionedDirectional(
+                        end: 6,
+                        top: 6,
+                        child: GestureDetector(
+                          onTap: onStar,
+                          behavior: HitTestBehavior.opaque,
+                          child: Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.94),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              favorite
+                                  ? Icons.star_rounded
+                                  : Icons.star_outline_rounded,
+                              size: 17,
+                              color: favorite ? kAmber : const Color(0xFF9A9A9F),
+                            ),
+                          ),
+                        ),
+                      ),
                       PositionedDirectional(
                         start: 7,
                         top: 7,

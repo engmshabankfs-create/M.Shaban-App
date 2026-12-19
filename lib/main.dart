@@ -66,6 +66,40 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// A tool that was not in the app the last time he opened it becomes one
+  /// unread notice, with its name, and tapping it opens the tool.
+  Future<void> _checkNewTools() async {
+    const key = 'ms_known_tools';
+    try {
+      final raw = await _store.read(key: key);
+      final known = raw == null || raw.isEmpty
+          ? <String>{}
+          : (jsonDecode(raw) as List).map((e) => '$e').toSet();
+      if (known.isNotEmpty) {
+        for (final card in kCards) {
+          if (!known.contains(card.id)) {
+            notices.add(
+              AppNotice(
+                id: 'tool-${card.id}',
+                kind: NoticeKind.tool,
+                title: ar ? card.ar : card.en,
+                body: ar
+                    ? 'أداة جديدة بقت جوه التطبيق — دوس تفتحها'
+                    : 'A new tool is in the app — tap to open it',
+                toolId: card.id,
+              ),
+            );
+          }
+        }
+        notifyListeners();
+      }
+      await _store.write(
+        key: key,
+        value: jsonEncode([for (final c in kCards) c.id]),
+      );
+    } catch (_) {}
+  }
+
   Future<void> _loadFavorites() async {
     try {
       final raw = await _store.read(key: _favKey);
@@ -91,6 +125,7 @@ class AppState extends ChangeNotifier {
     await auth.init();
     auth.addListener(notifyListeners);
     await _loadFavorites();
+    await _checkNewTools();
     locked = lock.enabled;
     ready = true;
     dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
