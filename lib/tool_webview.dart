@@ -104,12 +104,6 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
     });
   }
 
-  @override
-  void dispose() {
-    _stuck?.cancel();
-    super.dispose();
-  }
-
   /// Tells the page whether this tool is starred, so the star it carries is
   /// filled or hollow.
   Future<void> _pushFav() async {
@@ -299,6 +293,7 @@ window.addEventListener('load', report);
 
   @override
   void dispose() {
+    _stuck?.cancel();
     appDark.removeListener(_pushTheme);
     super.dispose();
   }
