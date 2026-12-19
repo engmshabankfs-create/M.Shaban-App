@@ -24,6 +24,7 @@ import 'theme.dart';
 import 'theme_bridge.dart';
 import 'tool_actions.dart';
 import 'tool_webview.dart';
+import 'welcome_page.dart';
 import 'tools_data.dart';
 import 'tools_page.dart';
 import 'update_check.dart';
@@ -62,6 +63,14 @@ class AppState extends ChangeNotifier {
 
   bool ar = true;
   bool dark = false;
+
+  /// What he picked for the look: 'light', 'dark' or 'system'. Kept on the
+  /// device, so the app opens the way he left it.
+  String themeMode = 'system';
+
+  /// False only on a fresh install: the welcome screen asks for the language
+  /// and the look once, then never again.
+  bool onboarded = false;
 
   /// True once the user picks a theme by hand, so the phone's own setting
   /// stops overriding that choice.
@@ -191,9 +200,23 @@ class AppState extends ChangeNotifier {
     await _announceSections();
     await _checkNewTools();
     locked = lock.enabled;
+    // What he chose last time comes back before the first frame: language,
+    // look, and whether the welcome screen has already been answered.
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      ar = prefs.getBool('ms_lang_ar') ?? true;
+      themeMode = prefs.getString('ms_theme') ?? 'system';
+      themePinned = themeMode != 'system';
+      // Once the screen has been answered the flag is on the device and it
+      // never comes back by itself. This build is the first to ask, so an
+      // install that has never seen it gets it once.
+      onboarded = prefs.getBool('ms_onboarded') ?? false;
+    } catch (_) {}
     ready = true;
-    dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-        Brightness.dark;
+    dark = themeMode == 'system'
+        ? WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark
+        : themeMode == 'dark';
     appDark.value = dark;
     await _rememberTheme();
     toolDark.addListener(_followTool);
@@ -232,24 +255,57 @@ class AppState extends ChangeNotifier {
   }
 
   void toggleLang() {
-    ar = !ar;
+    setLang(!ar);
+  }
+
+  /// The language, kept on the device so the next launch opens the same way.
+  Future<void> setLang(bool value) async {
+    ar = value;
     notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('ms_lang_ar', ar);
+    } catch (_) {}
+  }
+
+  /// 'light', 'dark' or 'system', kept on the device. 'system' hands the
+  /// choice back to the phone and follows it live.
+  Future<void> setThemeMode(String mode) async {
+    themeMode = mode;
+    themePinned = mode != 'system';
+    dark = mode == 'system'
+        ? WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark
+        : mode == 'dark';
+    appDark.value = dark;
+    notifyListeners();
+    await _rememberTheme();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('ms_theme', mode);
+    } catch (_) {}
+  }
+
+  /// The welcome screen has been answered: it never comes back on its own.
+  Future<void> finishOnboarding() async {
+    onboarded = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('ms_onboarded', true);
+    } catch (_) {}
   }
 
   /// The phone switched between light and dark while the app is running.
   void followSystem(bool systemDark) {
-    if (themePinned || dark == systemDark) return;
+    if (themeMode != 'system' || dark == systemDark) return;
     dark = systemDark;
     appDark.value = dark;
     notifyListeners();
   }
 
   void toggleTheme() {
-    themePinned = true;
-    _rememberTheme();
-    dark = !dark;
-    appDark.value = dark;
-    notifyListeners();
+    setThemeMode(dark ? 'light' : 'dark');
   }
 
   void markUsed(String toolId) {
@@ -425,6 +481,9 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
     final app = AppScope.of(context);
     final s = S(app.ar);
     if (_splash) return const SplashScreen();
+    // A fresh install answers two questions before it sees the app: the
+    // language it speaks and the way it looks.
+    if (!app.onboarded) return const WelcomePage();
     // The account comes first: no signed-in account, no app. A stored account
     // opens it even with no connection, since the tools work offline.
     if (!app.auth.ready) return const SplashScreen();
