@@ -126,21 +126,21 @@ Future<void> openTool(BuildContext context, ToolInfo tool) async {
                   onTap: () {
                     if (sub.ready) {
                       Navigator.of(sheetContext).pop();
-                      if (sub.id == 'sprinkler') {
-                        state.markUsed('sprinkler');
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ToolWebViewPage(
-                              title: sub.name(state.ar),
-                              assetDir: 'assets/sprinkler',
-                            ),
-                          ),
-                        );
-                      } else {
+                      if (sub.id == 'units' || sub.id == null) {
                         state.markUsed('units');
                         Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => const ConverterPage(),
+                          ),
+                        );
+                      } else {
+                        state.markUsed(sub.id!);
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ToolWebViewPage(
+                              title: sub.name(state.ar),
+                              toolId: sub.id!,
+                            ),
                           ),
                         );
                       }
