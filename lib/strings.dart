@@ -82,6 +82,14 @@ class S {
   String get unitsCount => ar ? 'وحدة' : 'units';
   String get designedBy => 'Designed by M. Shaban';
 
+  // Files and printing from inside a tool
+  String get fileSaving => ar ? 'بيتحمّل…' : 'Preparing the file…';
+  String get fileSaved => ar
+      ? 'الملف جاهز — اختار تحفظه فين أو تطبعه'
+      : 'File ready — choose where to save or print it';
+  String get fileFailed => ar ? 'مش قادر أحفظ الملف' : 'Could not save the file';
+  String get printFailed => ar ? 'مش قادر أفتح الطباعة' : 'Could not open printing';
+
   // Lock
   String get appLocked => ar ? 'التطبيق مقفول' : 'App locked';
   String get appLockedHint =>
