@@ -135,8 +135,8 @@ class _Header extends StatelessWidget {
     // light-on-dark artwork from his own logo set and draws it straight on
     // the page - no white plate behind it.
     final lockup = Image.asset(
-      dark ? 'assets/header_lockup_dark.png' : 'assets/header_lockup.png',
-      height: 104,
+      'assets/header_lockup.png',
+      height: 96,
       fit: BoxFit.contain,
     );
 
@@ -149,7 +149,10 @@ class _Header extends StatelessWidget {
               SizedBox(
                 height: 106,
                 width: double.infinity,
-                child: Center(child: lockup),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 56),
+                  child: Center(child: lockup),
+                ),
               ),
               PositionedDirectional(
                 end: 0,
