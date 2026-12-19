@@ -351,15 +351,24 @@ jobs:
         # programs and Inno's own uninstaller. Unsigned, as he accepted.
         shell: bash
         run: |
-          set -euo pipefail
+          # No -e here: every step that can fail says why, so a failure never
+          # leaves the annotations with nothing but "exit code 1".
+          set -uo pipefail
           src="build/windows/x64/runner/Release"
-          test -f "$src/m_shaban_app.exe" || { echo "::error::no app exe at $src"; exit 1; }
+          if [ ! -f "$src/m_shaban_app.exe" ]; then echo "::error::no app exe at $src"; exit 1; fi
           # A non-zero choco exit (a pending reboot, for instance) must not
           # hide a working install, so the real check is finding ISCC below.
-          choco install innosetup --no-progress -y --ignore-checksums || echo "choco exited $?"
-          iscc=$(find "/c/Program Files (x86)" "/c/Program Files" -maxdepth 3 -iname ISCC.exe 2>/dev/null | head -1)
+          choco install innosetup --no-progress -y --ignore-checksums > /tmp/choco.log 2>&1 || echo "choco exited $?"
+          tail -6 /tmp/choco.log || true
+          iscc=""
+          for cand in "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/c/Program Files/Inno Setup 6/ISCC.exe" "/c/Program Files (x86)/Inno Setup 5/ISCC.exe"; do
+            if [ -f "$cand" ]; then iscc="$cand"; break; fi
+          done
+          if [ -z "$iscc" ]; then
+            iscc=$(find "/c/Program Files (x86)" "/c/Program Files" -maxdepth 3 -iname ISCC.exe 2>/dev/null | head -1 || true)
+          fi
           echo "ISCC: ${iscc:-not found}"
-          test -f "$iscc" || { echo "::error::ISCC.exe not found where Inno Setup installs it"; exit 1; }
+          if [ -z "$iscc" ]; then echo "::error::ISCC.exe was not found after installing Inno Setup"; exit 1; fi
           version="${{ steps.version.outputs.value }}"
           echo "building the installer for version $version from $src"
           cat > installer.iss <<ISS
@@ -406,7 +415,11 @@ jobs:
           # endings Inno expects.
           sed -i 's/^[[:space:]]*//' installer.iss
           sed -i 's/$/\r/' installer.iss
-          "$iscc" /Qp installer.iss
+          if ! "$iscc" /Qp installer.iss > /tmp/iscc.log 2>&1; then
+            echo "::error::ISCC failed to compile the installer"
+            tail -40 /tmp/iscc.log || true
+            exit 1
+          fi
           test -f M.Shaban-Setup.exe || { echo "::error::the installer was not produced"; exit 1; }
           size=$(stat -c%s M.Shaban-Setup.exe)
           echo "installer size: $size bytes"
