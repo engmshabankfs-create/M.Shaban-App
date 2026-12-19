@@ -392,7 +392,8 @@ jobs:
           # The window's own brush is what shows before Flutter paints its first
           # frame. The template's COLOR_WINDOW is white, which is the flash he
           # sees on opening; it takes the opening screen's colour instead.
-          sed -i 's|window_class.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);|window_class.hbrBackground = CreateSolidBrush(RGB(0xFA, 0xFA, 0xFB));|' "$w"
+          grep -n 'hbrBackground' "$w" || true
+          sed -i 's|window_class\.hbrBackground *= *[^;]*;|window_class.hbrBackground = CreateSolidBrush(RGB(0xFA, 0xFA, 0xFB));|' "$w"
           grep -q 'CreateSolidBrush' "$w" || { echo "::error::window background not patched"; exit 1; }
           grep -n 'IDI_APP_ICON' "$w" || true
           grep -n 'CreateSolidBrush' "$w" || true
