@@ -221,7 +221,7 @@ jobs:
           #    the plate and not a white margin around it
           convert "$src" -resize 1024x1024 -background none -gravity center -extent 1024x1024 PNG32:assets/generated/icon_fg.png
           # 2. legacy square fallback at 512 on the plate's own edge colour
-          convert "$src" -resize 512x512 -background '#33383F' -gravity center -extent 512x512 PNG24:assets/generated/icon_square.png
+          convert "$src" -resize 512x512 -background '#D9E5F6' -gravity center -extent 512x512 PNG24:assets/generated/icon_square.png
           for f in assets/generated/icon_fg.png assets/generated/icon_square.png; do
             test -s "$f" || { echo "::error::$f was not generated"; exit 1; }
           done
@@ -235,7 +235,7 @@ jobs:
           s = p.read_text()
           s = re.sub(r"^\s*image_path:.*$", "  image_path: 'assets/generated/icon_square.png'", s, count=1, flags=re.M)
           s = re.sub(r"^\s*adaptive_icon_foreground:.*$", "  adaptive_icon_foreground: 'assets/generated/icon_fg.png'", s, count=1, flags=re.M)
-          s = re.sub(r"^\s*adaptive_icon_background:.*$", "  adaptive_icon_background: '#33383F'", s, count=1, flags=re.M)
+          s = re.sub(r"^\s*adaptive_icon_background:.*$", "  adaptive_icon_background: '#D9E5F6'", s, count=1, flags=re.M)
           p.write_text(s)
           PYEOF
           sed -n '/^flutter_launcher_icons:/,$p' pubspec.yaml
@@ -459,6 +459,9 @@ jobs:
           #include <flutter/dart_project.h>
           #include <flutter/flutter_view_controller.h>
           #include <windows.h>
+          #include <dxgi.h>
+
+          #pragma comment(lib, "dxgi.lib")
 
           #include <cstdio>
           #include <cstdlib>
@@ -521,6 +524,76 @@ jobs:
             fclose(file);
           }
 
+          // The graphics adapter Windows gave this process. On a machine with no
+          // usable driver it reads "Microsoft Basic Render Driver", which is the
+          // software path, and that alone explains a slow opening.
+          std::wstring AdapterName() {
+            IDXGIFactory1* factory = nullptr;
+            const HRESULT made = CreateDXGIFactory1(
+                __uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory));
+            if (FAILED(made) || factory == nullptr) {
+              return L"unknown";
+            }
+            std::wstring name;
+            IDXGIAdapter1* adapter = nullptr;
+            if (factory->EnumAdapters1(0, &adapter) == S_OK && adapter != nullptr) {
+              DXGI_ADAPTER_DESC1 desc = {};
+              if (SUCCEEDED(adapter->GetDesc1(&desc))) {
+                name = desc.Description;
+                wchar_t extra[160] = {0};
+                swprintf_s(extra, L" (vendor 0x%04X device 0x%04X, %llu MB)",
+                           desc.VendorId, desc.DeviceId,
+                           static_cast<unsigned long long>(desc.DedicatedVideoMemory) /
+                               (1024ull * 1024ull));
+                name += extra;
+              }
+              adapter->Release();
+            }
+            factory->Release();
+            return name.empty() ? L"unknown" : name;
+          }
+
+          // What the window did, written where the app can read it and put it in
+          // the diagnostics file. Measured, not assumed: the bounds either side of
+          // the maximise call, whether a saved state existed, and what Windows
+          // thinks the window's show state is.
+          void WriteWindowDiag(HWND window, bool restored, int sx, int sy, int sw,
+                               int sh, int smax, const RECT& before,
+                               const RECT& after) {
+            const std::wstring dir = AppTheme::StateDir();
+            if (dir.empty()) {
+              return;
+            }
+            CreateDirectoryW(dir.c_str(), nullptr);
+            const std::wstring path = dir + L"\\window-diag.txt";
+            FILE* file = nullptr;
+            if (_wfopen_s(&file, path.c_str(), L"wb") != 0 || file == nullptr) {
+              return;
+            }
+            WINDOWPLACEMENT placement = {};
+            placement.length = sizeof(placement);
+            GetWindowPlacement(window, &placement);
+            const int zoomed = ::IsZoomed(window) ? 1 : 0;
+            const std::wstring adapter = AdapterName();
+            fwprintf(file,
+                     L"window_txt_existed=%d\n"
+                     L"saved=%d %d %d %d %d\n"
+                     L"bounds_before=%ld,%ld,%ld,%ld\n"
+                     L"bounds_after=%ld,%ld,%ld,%ld\n"
+                     L"show_cmd=%d\n"
+                     L"zoomed=%d\n"
+                     L"screen=%dx%d\n"
+                     L"adapter=%ls\n",
+                     restored ? 1 : 0, sx, sy, sw, sh, smax, before.left,
+                     before.top, before.right - before.left,
+                     before.bottom - before.top, after.left, after.top,
+                     after.right - after.left, after.bottom - after.top,
+                     static_cast<int>(placement.showCmd), zoomed,
+                     ::GetSystemMetrics(SM_CXSCREEN),
+                     ::GetSystemMetrics(SM_CYSCREEN), adapter.c_str());
+            fclose(file);
+          }
+
           }  // namespace
 
           int APIENTRY wWinMain(HINSTANCE instance,
@@ -558,8 +631,14 @@ jobs:
               return EXIT_FAILURE;
             }
             window.SetQuitOnClose(true);
+            RECT before = {};
+            ::GetWindowRect(window.GetHandle(), &before);
             ::ShowWindow(window.GetHandle(),
                          maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+            RECT after = {};
+            ::GetWindowRect(window.GetHandle(), &after);
+            WriteWindowDiag(window.GetHandle(), restored, x, y, width, height,
+                            maximised ? 1 : 0, before, after);
 
             ::MSG msg;
             while (::GetMessage(&msg, nullptr, 0, 0)) {
@@ -574,6 +653,9 @@ jobs:
             return EXIT_SUCCESS;
           }
           MAIN_EOF
+          grep -q 'WriteWindowDiag' windows/runner/main.cpp || { echo "::error::window diagnostics not written"; exit 1; }
+          grep -q 'AdapterName' windows/runner/main.cpp || { echo "::error::adapter query missing"; exit 1; }
+
           test -s windows/runner/app_theme.h || { echo "::error::app_theme.h not written"; exit 1; }
           grep -q 'ReadWindowState' windows/runner/main.cpp || { echo "::error::window state not read"; exit 1; }
           grep -q 'SaveWindowState' windows/runner/main.cpp || { echo "::error::window state not saved"; exit 1; }

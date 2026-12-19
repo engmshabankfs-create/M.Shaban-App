@@ -13,6 +13,7 @@ import 'account_page.dart';
 import 'auth_service.dart';
 import 'brand_icon.dart';
 import 'converter_page.dart';
+import 'diagnostics.dart';
 import 'home_page.dart';
 import 'lock_screen.dart';
 import 'lock_service.dart';
@@ -33,6 +34,9 @@ import 'window_icon.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Frame times are collected from the first paint, so the opening can be
+  // measured on his machine instead of guessed at.
+  Diagnostics.hook();
   // Everything the first frame depends on is read before the app starts
   // drawing: the theme in particular, because a first frame painted in the
   // default light theme is the flash he sees when the app is dark. The
@@ -51,7 +55,11 @@ Future<void> main() async {
     appDark.value = state.dark;
     state.ready = true;
   }
+  // What the Windows runner wrote before Flutter started: the window's
+  // bounds, whether it came up maximised, and the graphics adapter.
+  await Diagnostics.loadWindowFacts();
   runApp(MSApp(state: state));
+  Diagnostics.scheduleStartupWrite();
 }
 
 /// App-wide settings: language, theme, app lock, recently used tools.
@@ -247,9 +255,8 @@ class AppState extends ChangeNotifier {
         }
       } catch (_) {}
     }
-    // The title bar shows the icon that matches the theme. Explorer, Start
-    // and the taskbar take theirs from the exe and stay Polished Metal.
-    setWindowIcon(BrandIcon.icoOf(dark));
+    // The window's title icon is the app's one icon, the same in both themes.
+    setWindowIcon(BrandIcon.ico);
   }
 
   /// A tool page flipped its own light/dark switch: the app follows, so the

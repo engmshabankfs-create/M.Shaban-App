@@ -1,26 +1,20 @@
 import 'package:flutter/material.dart';
 
-/// The app's own icon, from the family he approved.
+/// The app's icon, one art for everything.
 ///
-/// Light Glass is the light theme's icon and Polished Metal the dark one's.
-/// Everything the app paints itself - the opening, the sign-in page, the lock
-/// screen, the About sheet and the window icon - takes the one that matches
-/// the theme it is drawn in, so it changes the moment the theme changes.
-/// Windows' own icon (desktop, Start, taskbar, installer) stays Polished
-/// Metal, because Explorer draws that one from the exe and cannot follow a
-/// theme inside a running app.
+/// He picked a single icon and that is the end of it: the same picture on
+/// Windows and on Android, in the light theme and the dark one. The exe, the
+/// installer, Start, the taskbar and the window's title icon take it from the
+/// bundled .ico, and the About sheet draws the same art.
+///
+/// Nothing inside the app uses it: the opening, the sign-in page, the lock
+/// screen and the header keep his approved lockup and his photo.
 class BrandIcon {
   const BrandIcon._();
 
-  static const String light = 'assets/icon_light.png';
-  static const String dark = 'assets/icon_dark.png';
-  static const String lightIco = 'assets/icon_light.ico';
-  static const String darkIco = 'assets/icon_dark.ico';
+  /// The icon as a picture, for the About sheet.
+  static const String png = 'assets/app_icon.png';
 
-  static String pngOf(bool isDark) => isDark ? dark : light;
-
-  static String icoOf(bool isDark) => isDark ? darkIco : lightIco;
-
-  static String pngFor(BuildContext context) =>
-      pngOf(Theme.of(context).brightness == Brightness.dark);
+  /// The same icon as a Windows icon file, for the window's title bar.
+  static const String ico = 'assets/app_icon.ico';
 }
