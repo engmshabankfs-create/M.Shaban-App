@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'account_page.dart';
 import 'auth_service.dart';
 import 'lock_screen.dart';
 import 'main.dart' show AppScope, AppState;
@@ -71,9 +72,11 @@ class SettingsPage extends StatelessWidget {
                       c: c,
                       icon: Icons.person_rounded,
                       color: kBlue,
-                      title: state.ar ? 'مسجّل بالإيميل' : 'Signed in as',
+                      title: state.ar ? 'بيانات الحساب' : 'Account details',
                       value: state.auth.user?.email ?? '',
-                      onTap: () {},
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const AccountPage()),
+                      ),
                     ),
                     _Row(
                       c: c,
