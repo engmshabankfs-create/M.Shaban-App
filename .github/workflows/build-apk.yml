@@ -306,11 +306,74 @@ jobs:
           Compress-Archive -Path "$src\*" -DestinationPath "M.Shaban-Windows.zip" -Force
           Get-Item "M.Shaban-Windows.zip" | Select-Object Name, Length
 
+      - name: Build the Windows installer
+        # A real installer beside the portable zip: Program Files, Start menu
+        # shortcut, optional desktop shortcut, an entry in Add or remove
+        # programs and Inno's own uninstaller. Unsigned, as he accepted.
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="build/windows/x64/runner/Release"
+          test -f "$src/m_shaban_app.exe" || { echo "::error::no app exe at $src"; exit 1; }
+          choco install innosetup --no-progress -y
+          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          test -f "$iscc" || { echo "::error::ISCC.exe not found where Inno Setup installs it"; exit 1; }
+          version="${{ steps.version.outputs.value }}"
+          echo "building the installer for version $version from $src"
+          cat > installer.iss <<ISS
+          [Setup]
+          AppName=M.Shaban
+          AppVersion=$version
+          AppVerName=M.Shaban $version
+          AppPublisher=Mohamed Shaban
+          AppPublisherURL=https://engmshabankfs-create.github.io/M.Shaban/
+          DefaultDirName={autopf}\\M.Shaban
+          DefaultGroupName=M.Shaban
+          DisableProgramGroupPage=yes
+          UninstallDisplayName=M.Shaban
+          UninstallDisplayIcon={app}\\m_shaban_app.exe
+          OutputDir=.
+          OutputBaseFilename=M.Shaban-Setup
+          Compression=lzma2
+          SolidCompression=yes
+          ArchitecturesAllowed=x64
+          ArchitecturesInstallIn64BitMode=x64
+          PrivilegesRequired=admin
+          WizardStyle=modern
+
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
+
+          [Files]
+          Source: "$src\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+          [Icons]
+          Name: "{group}\\M.Shaban"; Filename: "{app}\\m_shaban_app.exe"; WorkingDir: "{app}"
+          Name: "{group}\\{cm:UninstallProgram,M.Shaban}"; Filename: "{uninstallexe}"
+          Name: "{autodesktop}\\M.Shaban"; Filename: "{app}\\m_shaban_app.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\\m_shaban_app.exe"; Description: "{cm:LaunchProgram,M.Shaban}"; Flags: nowait postinstall skipifsilent
+          ISS
+          # Inno wants CRLF line endings in the script.
+          sed -i 's/$/\r/' installer.iss
+          "$iscc" /Qp installer.iss
+          test -f M.Shaban-Setup.exe || { echo "::error::the installer was not produced"; exit 1; }
+          size=$(stat -c%s M.Shaban-Setup.exe)
+          echo "installer size: $size bytes"
+          test "$size" -gt 1000000 || { echo "::error::the installer is only $size bytes"; exit 1; }
+          ls -l M.Shaban-Setup.exe
+
       - name: Upload the Windows build
         uses: actions/upload-artifact@v4
         with:
           name: M.Shaban-Windows-x64
-          path: M.Shaban-Windows.zip
+          path: |
+            M.Shaban-Windows.zip
+            M.Shaban-Setup.exe
           if-no-files-found: error
 
       - name: Publish the Windows build
@@ -321,4 +384,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
-          files: M.Shaban-Windows.zip
+          files: |
+            M.Shaban-Windows.zip
+            M.Shaban-Setup.exe
