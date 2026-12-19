@@ -320,8 +320,10 @@ class _RootShellState extends State<RootShell> {
   }
 }
 
-/// The bar he approved: five slots, flat white with a hairline on top, and the
-/// converter on the centre button.
+/// The nav he approved: no bar at all. The four destinations sit as plain
+/// icon + label straight on the page background, evenly spread, and the
+/// converter keeps the centre slot as a free-standing circle, slightly larger
+/// than the icons.
 class _BottomBar extends StatelessWidget {
   const _BottomBar({
     required this.index,
@@ -341,87 +343,63 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottom = MediaQuery.of(context).padding.bottom;
     return SizedBox(
-      height: 66 + bottom,
-      child: Stack(
-        children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              height: 66 + bottom,
-              decoration: BoxDecoration(
-                color: colors.card,
-                border: Border(
-                  top: BorderSide(color: colors.separator, width: 1),
-                ),
-              ),
-              child: Padding(
-                padding: EdgeInsets.only(bottom: bottom),
-                child: Row(
-                  children: [
-                    _item(0, Icons.home_rounded, s.navHome),
-                    _item(1, Icons.grid_view_rounded, s.navTools),
-                    const SizedBox(width: 56),
-                    _item(2, Icons.star_rounded, s.navFavorites),
-                    _item(3, Icons.settings_rounded, s.navSettings),
-                  ],
-                ),
-              ),
+      height: 62 + bottom,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottom),
+        child: Row(
+          children: [
+            _item(0, Icons.home_outlined, s.navHome),
+            _item(1, Icons.grid_view_rounded, s.navTools),
+            Expanded(child: Center(child: _centre())),
+            _item(2, Icons.star_border_rounded, s.navFavorites),
+            _item(3, Icons.settings_outlined, s.navSettings),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The converter, free-standing in the middle: no bar behind it, no ring.
+  Widget _centre() {
+    return GestureDetector(
+      onTap: onCentre,
+      child: Container(
+        width: 54,
+        height: 54,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: kBlue,
+          boxShadow: [
+            BoxShadow(
+              color: kBlue.withValues(alpha: 0.30),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 27 + bottom,
-            child: Center(
-              child: GestureDetector(
-                onTap: onCentre,
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: kBlue,
-                    boxShadow: [
-                      BoxShadow(
-                        color: kBlue.withValues(alpha: 0.38),
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(Icons.swap_horiz_rounded,
-                      color: Colors.white, size: 24),
-                ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
+        child: const Icon(Icons.swap_horiz_rounded,
+            color: Colors.white, size: 26),
       ),
     );
   }
 
   Widget _item(int i, IconData icon, String label) {
     final selected = index == i;
+    final color = selected ? kBlue : colors.secondary;
     return Expanded(
       child: InkWell(
         onTap: () => onSelect(i),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              icon,
-              size: 22,
-              color: selected ? kBlue : colors.secondary,
-            ),
-            const SizedBox(height: 2),
+            Icon(icon, size: 23, color: color),
+            const SizedBox(height: 4),
             Text(
               label,
               style: TextStyle(
                 fontSize: 9.5,
                 fontWeight: FontWeight.w600,
-                color: selected ? kBlue : colors.secondary,
+                color: color,
               ),
             ),
           ],
