@@ -65,6 +65,21 @@ jobs:
       - name: Dependencies
         run: flutter pub get
 
+      - name: Patch the webview plugin for AGP 9
+        # AGP 9 refuses getDefaultProguardFile('proguard-android.txt'), which
+        # flutter_inappwebview_android still uses, and wants a current
+        # compileSdk. Patch the plugin in the pub cache before the build.
+        run: |
+          set -euo pipefail
+          f=$(ls -d "$HOME"/.pub-cache/hosted/pub.dev/flutter_inappwebview_android-*/android/build.gradle | head -1)
+          test -n "$f" || { echo "webview plugin build.gradle not found"; exit 1; }
+          echo "patching $f"
+          sed -i \
+            -e "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g" \
+            -e "s/compileSdk 34/compileSdk 36/g" \
+            "$f"
+          grep -n 'compileSdk\|proguard-android' "$f"
+
       - name: Check the bundled tools
         run: flutter test test/tool_assets_test.dart
 
