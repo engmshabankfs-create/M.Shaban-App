@@ -141,7 +141,9 @@ class _WelcomePageState extends State<WelcomePage> {
                         height: 52,
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: c.accent,
+                            // A navy action, so the chosen option above it
+                            // stays the only accent-blue block on the screen.
+                            backgroundColor: state.dark ? kNavy2 : kNavy,
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
