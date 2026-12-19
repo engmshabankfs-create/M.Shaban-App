@@ -84,13 +84,21 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   /// where it used to sit. Print output keeps its own logo rules untouched.
   static const String _hideCss =
       '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
-      '#msUpd,#msupd-js,#refreshBtn,#btnRefresh,'
+'#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull,'
+      '#appbar,#appbar-js,'
+      '#refreshBtn,#btnRefresh,'
       '.ios-back,#backBtn,#btnBack,a.back-btn,#homeBtn,#btnHome'
       '{display:none !important;}'
       '@media screen{'
       '.esp-logo,.brand,.profile-pic,'
       'header.page-head,#pageTitle,#title,h1[data-i18n="title"]'
-      '{display:none !important;}}';
+'{display:none !important;}}'
+      // The install banner reserves its own height through --swh and the
+      // swb-on class on <html>, and the tool's top bar keeps --abh, so all
+      // of them are zeroed: no banner, no bar and no empty band.
+      'html{--swh:0px !important;--abh:0px !important;--appbar-h:0px !important;}'
+      'html.swb-on body{padding-bottom:0 !important;}'
+      'body{padding-top:0 !important;}';
 
   /// The same rules as a script, so they can run before the page paints.
   static final String _hideChrome = '''
@@ -133,7 +141,13 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         var b = document.body;
         var v = (d.getAttribute('data-theme') || (b && b.getAttribute('data-theme')) || '');
         if (v) return v.toLowerCase() === 'dark';
-        return !!(b && b.classList.contains('dark'));
+var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase();
+        if (/dark/.test(cls)) return true;
+        if (/light/.test(cls)) return false;
+        var bg = getComputedStyle(b || d).backgroundColor || '';
+        var m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (m) return (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) < 128;
+        return false;
       }
       function report() {
         var br = window.flutter_inappwebview;
@@ -158,7 +172,10 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         }
         report();
       });
-      window.addEventListener('load', report);
+window.addEventListener('load', report);
+      // Tools flip their theme in more than one way, so the app is told on a
+      // short beat as well as on every mutation.
+      setInterval(report, 700);
     })();
   ''';
 
