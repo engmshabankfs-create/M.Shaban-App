@@ -86,8 +86,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
       '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull,'
 
-      '#refreshBtn,#btnRefresh,'
-      '.ios-back,#backBtn,#btnBack,a.back-btn,#homeBtn,#btnHome'
+      '#refreshBtn,#btnRefresh,#homeBtn,#btnHome'
       '{display:none !important;}'
       '@media screen{'
       '.esp-logo,.brand,.profile-pic,'
@@ -114,6 +113,18 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       add();
       document.addEventListener('DOMContentLoaded', add);
       window.addEventListener('load', add);
+      if (!window.__msBackWired) {
+        window.__msBackWired = true;
+        document.addEventListener('click', function (e) {
+          var t = e.target && e.target.closest
+            ? e.target.closest('.ios-back,#backBtn,#btnBack,a.back-btn')
+            : null;
+          if (!t) return;
+          e.preventDefault();
+          e.stopPropagation();
+          try { window.flutter_inappwebview.callHandler('msBack'); } catch (err) {}
+        }, true);
+      }
     })();
   ''';
 
@@ -236,28 +247,15 @@ window.addEventListener('load', report);
   Widget build(BuildContext context) {
     final s = const S(true);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final c = AppColors(dark);
+    // No app bar: the tool page carries its own header, and two headers
+    // stacked on top of each other was the thing he asked to stop. The strip
+    // behind the status bar takes the header's own colour so the two read as
+    // one surface.
     return Scaffold(
-      backgroundColor: c.page,
-      appBar: AppBar(
-        backgroundColor: c.card,
-        elevation: 0.5,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: c.text),
-          tooltip: s.back,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          widget.title,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: c.text,
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: Stack(
+      backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
+      body: SafeArea(
+        bottom: false,
+        child: Stack(
         children: [
           InAppWebView(
             initialUrlRequest: URLRequest(
@@ -290,6 +288,13 @@ window.addEventListener('load', report);
                 controller,
                 s: const S(true),
                 onMessage: _say,
+              );
+              controller.addJavaScriptHandler(
+                handlerName: 'msBack',
+                callback: (args) {
+                  if (mounted) Navigator.of(context).maybePop();
+                  return null;
+                },
               );
               controller.addJavaScriptHandler(
                 handlerName: 'msTheme',
@@ -360,7 +365,8 @@ window.addEventListener('load', report);
                 ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -431,3 +437,4 @@ class _LoadingCard extends StatelessWidget {
     );
   }
 }
+
