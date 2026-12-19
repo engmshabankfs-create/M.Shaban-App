@@ -554,6 +554,15 @@ class AuthService extends ChangeNotifier {
 
   Future<Map<String, dynamic>> _tokenExchange(
       String code, String redirect, String verifier) async {
+    // Google answers "client_secret is missing." when the parameter is empty as
+    // well as when it is absent, so an empty secret here would read as Google's
+    // fault. It is this build's fault, and it says so.
+    if (kGoogleDesktopSecret.isEmpty) {
+      throw const AuthError(
+        'NO_SECRET',
+        'نسخة التطبيق دي مش شايلة إعدادات جوجل — نزّل آخر نسخة',
+      );
+    }
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
       final request = await client
