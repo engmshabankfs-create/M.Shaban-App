@@ -7,10 +7,13 @@ import 'converter_page.dart';
 import 'home_page.dart';
 import 'lock_screen.dart';
 import 'lock_service.dart';
+import 'notifications_page.dart';
 import 'settings_page.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'tool_actions.dart';
+import 'tool_webview.dart';
+import 'tools_data.dart';
 import 'tools_page.dart';
 
 void main() {
@@ -28,6 +31,9 @@ class AppState extends ChangeNotifier {
   bool dark = false;
   bool locked = false;
   bool ready = false;
+
+  /// The bell carries a dot until the notifications screen is opened.
+  bool unread = true;
   final List<String> recent = [];
 
   Future<void> init() async {
@@ -63,6 +69,12 @@ class AppState extends ChangeNotifier {
     recent.remove(toolId);
     recent.insert(0, toolId);
     if (recent.length > 4) recent.removeLast();
+    notifyListeners();
+  }
+
+  void clearUnread() {
+    if (!unread) return;
+    unread = false;
     notifyListeners();
   }
 }
@@ -261,6 +273,22 @@ class _RootShellState extends State<RootShell> {
     );
   }
 
+  void _openNotifications(BuildContext context) {
+    AppScope.of(context).clearUnread();
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const NotificationsPage()),
+    );
+  }
+
+  void _openQuick(BuildContext context, QuickTool q) {
+    AppScope.of(context).markUsed(q.id);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ToolWebViewPage(title: q.label, toolId: q.id),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -270,9 +298,8 @@ class _RootShellState extends State<RootShell> {
     final pages = <Widget>[
       HomePage(
         onOpenTool: (tool) => openTool(context, tool),
-        onOpenSettings: () => _go(3),
-        onSeeAll: () => _go(1),
-        onOpenConverter: () => _openConverter(context),
+        onOpenNotifications: () => _openNotifications(context),
+        onOpenQuick: (q) => _openQuick(context, q),
       ),
       ToolsPage(onOpenTool: (tool) => openTool(context, tool)),
       const FavoritesPage(),
@@ -293,6 +320,8 @@ class _RootShellState extends State<RootShell> {
   }
 }
 
+/// The bar he approved: five slots, flat white with a hairline on top, and the
+/// converter on the centre button.
 class _BottomBar extends StatelessWidget {
   const _BottomBar({
     required this.index,
@@ -310,62 +339,61 @@ class _BottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).padding.bottom;
     return SizedBox(
-      height: 86,
+      height: 66 + bottom,
       child: Stack(
-        alignment: Alignment.bottomCenter,
         children: [
-          Container(
-            height: 68,
-            decoration: BoxDecoration(
-              color: colors.card,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.07),
-                  blurRadius: 18,
-                  offset: const Offset(0, -4),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              height: 66 + bottom,
+              decoration: BoxDecoration(
+                color: colors.card,
+                border: Border(
+                  top: BorderSide(color: colors.separator, width: 1),
                 ),
-              ],
-            ),
-            child: SafeArea(
-              top: false,
-              child: Row(
-                children: [
-                  _item(0, Icons.home_rounded, s.navHome),
-                  _item(1, Icons.grid_view_rounded, s.navTools),
-                  const Spacer(),
-                  _item(2, Icons.star_rounded, s.navFavorites),
-                  _item(3, Icons.settings_rounded, s.navSettings),
-                ],
+              ),
+              child: Padding(
+                padding: EdgeInsets.only(bottom: bottom),
+                child: Row(
+                  children: [
+                    _item(0, Icons.home_rounded, s.navHome),
+                    _item(1, Icons.grid_view_rounded, s.navTools),
+                    const SizedBox(width: 56),
+                    _item(2, Icons.star_rounded, s.navFavorites),
+                    _item(3, Icons.settings_rounded, s.navSettings),
+                  ],
+                ),
               ),
             ),
           ),
           Positioned(
-            bottom: 34,
-            child: GestureDetector(
-              onTap: onCentre,
-              child: Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF1B6FC4), kBlue],
+            left: 0,
+            right: 0,
+            bottom: 27 + bottom,
+            child: Center(
+              child: GestureDetector(
+                onTap: onCentre,
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: kBlue,
+                    boxShadow: [
+                      BoxShadow(
+                        color: kBlue.withValues(alpha: 0.38),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
-                  border: Border.all(color: colors.card, width: 4),
-                  boxShadow: [
-                    BoxShadow(
-                      color: kBlue.withValues(alpha: 0.35),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
+                  child: const Icon(Icons.swap_horiz_rounded,
+                      color: Colors.white, size: 24),
                 ),
-                child: const Icon(Icons.calculate_rounded,
-                    color: Colors.white, size: 26),
               ),
             ),
           ),
@@ -379,27 +407,24 @@ class _BottomBar extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: () => onSelect(i),
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 6, top: 8),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 22,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 22,
+              color: selected ? kBlue : colors.secondary,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w600,
                 color: selected ? kBlue : colors.secondary,
               ),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? kBlue : colors.secondary,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

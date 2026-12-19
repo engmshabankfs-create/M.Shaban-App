@@ -5,68 +5,109 @@ import 'strings.dart';
 import 'theme.dart';
 import 'tools_data.dart';
 
-class HomePage extends StatelessWidget {
+/// The home screen, built exactly to the design he approved: his lockup
+/// floating at the top with the notification bell, a hairline under the header,
+/// the search field, the quick chips, then the six section cards.
+class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
     required this.onOpenTool,
-    required this.onOpenSettings,
-    required this.onSeeAll,
-    required this.onOpenConverter,
+    required this.onOpenNotifications,
+    required this.onOpenQuick,
   });
 
   final void Function(ToolInfo) onOpenTool;
-  final VoidCallback onOpenSettings;
-  final VoidCallback onSeeAll;
-  final VoidCallback onOpenConverter;
+  final VoidCallback onOpenNotifications;
+  final void Function(QuickTool) onOpenQuick;
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Sections whose own name, English name or any tool inside them matches.
+  List<ToolInfo> get _visible {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return kCards;
+    return kCards.where((t) {
+      final hay = <String>[
+        t.ar,
+        t.en,
+        t.subEn,
+        t.subAr,
+        for (final s in t.sub) ...[s.ar, s.en],
+      ];
+      return hay.any((v) => v.toLowerCase().contains(q));
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final s = S(state.ar);
     final c = AppColors(state.dark);
+    final cards = _visible;
 
     return Container(
       color: c.page,
       child: ListView(
-        padding: const EdgeInsets.only(bottom: 104),
+        padding: EdgeInsets.only(bottom: 96 + MediaQuery.of(context).padding.bottom),
         children: [
-          _Header(s: s, onSettings: onOpenSettings),
-          Transform.translate(
-            offset: const Offset(0, -18),
+          SafeArea(
+            bottom: false,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Hero(s: s, onExplore: onSeeAll),
-                const SizedBox(height: 16),
-                _SectionTitle(s: s, onSeeAll: onSeeAll),
-                const SizedBox(height: 10),
+                _Header(
+                  dark: state.dark,
+                  unread: state.unread,
+                  onBell: widget.onOpenNotifications,
+                ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: GridView.builder(
-                    padding: EdgeInsets.zero,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 1.06,
-                    ),
-                    itemCount: kCards.length,
-                    itemBuilder: (context, i) => _ToolCard(
-                      tool: kCards[i],
-                      s: s,
-                      onTap: () => onOpenTool(kCards[i]),
-                    ),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: _SearchField(
+                    controller: _search,
+                    hint: s.searchHint,
+                    onChanged: (v) => setState(() => _query = v),
                   ),
                 ),
-                const SizedBox(height: 18),
-                _RecentStrip(
-                  s: s,
-                  onOpen: onOpenTool,
-                  onOpenConverter: onOpenConverter,
-                ),
                 const SizedBox(height: 10),
+                _Chips(s: s, onOpen: widget.onOpenQuick),
+                _SectionTitle(s: s),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: cards.isEmpty
+                      ? _NoResults(s: s, c: c)
+                      : GridView.builder(
+                          padding: EdgeInsets.zero,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 10,
+                            crossAxisSpacing: 10,
+                            mainAxisExtent: 128,
+                          ),
+                          itemCount: cards.length,
+                          itemBuilder: (context, i) => _SectionCard(
+                            tool: cards[i],
+                            s: s,
+                            dark: state.dark,
+                            onTap: () => widget.onOpenTool(cards[i]),
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 18),
               ],
             ),
           ),
@@ -76,241 +117,277 @@ class HomePage extends StatelessWidget {
   }
 }
 
+/// The floating lockup with the bell, closed by a hairline.
 class _Header extends StatelessWidget {
-  const _Header({required this.s, required this.onSettings});
+  const _Header({
+    required this.dark,
+    required this.unread,
+    required this.onBell,
+  });
 
-  final S s;
-  final VoidCallback onSettings;
+  final bool dark;
+  final bool unread;
+  final VoidCallback onBell;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: kHeaderGradient,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 34),
-      child: SafeArea(
-        bottom: false,
-        child: Row(
-          children: [
-            _RoundIcon(
-              icon: Icons.settings_rounded,
-              onTap: onSettings,
-            ),
-            Expanded(
-              child: Column(
-                children: [
-                  Text(
-                    s.appName,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      height: 1.2,
-                    ),
-                  ),
-                  Text(
-                    s.appSub,
-                    style: const TextStyle(
-                      color: Color(0xFFBFD9FF),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const _RoundIcon(icon: Icons.person_rounded),
-          ],
-        ),
-      ),
+    final lockup = Image.asset(
+      'assets/header_lockup.png',
+      height: 104,
+      fit: BoxFit.contain,
     );
-  }
-}
 
-class _RoundIcon extends StatelessWidget {
-  const _RoundIcon({required this.icon, this.onTap});
-
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white.withValues(alpha: 0.14),
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: Icon(icon, color: Colors.white, size: 20),
-        ),
-      ),
-    );
-  }
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero({required this.s, required this.onExplore});
-
-  final S s;
-  final VoidCallback onExplore;
-
-  @override
-  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: SizedBox(
-          height: 168,
-          child: Stack(
-            fit: StackFit.expand,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Column(
+        children: [
+          Stack(
             children: [
-              Image.asset('assets/photos/hero.jpg', fit: BoxFit.cover),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      kNavy.withValues(alpha: 0.05),
-                      kNavy.withValues(alpha: 0.55),
-                      kNavy.withValues(alpha: 0.88),
-                    ],
-                    stops: const [0.0, 0.55, 1.0],
-                  ),
+              SizedBox(
+                height: 106,
+                width: double.infinity,
+                child: Center(
+                  child: dark
+                      // The artwork is navy on transparent, so it needs a light
+                      // plate to stay readable in dark mode.
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: lockup,
+                        )
+                      : lockup,
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.end,
+              PositionedDirectional(
+                end: 0,
+                top: 8,
+                child: _Bell(unread: unread, onTap: onBell),
+              ),
+            ],
+          ),
+          Container(
+            height: 1,
+            margin: const EdgeInsets.only(top: 2, left: 6, right: 6),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  kNavy.withValues(alpha: 0),
+                  kNavy.withValues(alpha: 0.11),
+                  kNavy.withValues(alpha: 0.11),
+                  kNavy.withValues(alpha: 0),
+                ],
+                stops: const [0, 0.18, 0.82, 1],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Bell extends StatelessWidget {
+  const _Bell({required this.unread, required this.onTap});
+
+  final bool unread;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = AppColors(AppScope.of(context).dark).page;
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const CircleBorder(),
+              child: Icon(
+                Icons.notifications_none_rounded,
+                size: 25,
+                color: kNavy,
+              ),
+            ),
+          ),
+          if (unread)
+            PositionedDirectional(
+              start: 4,
+              top: 5,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: kRed,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: page, width: 2),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors(AppScope.of(context).dark);
+    return Container(
+      margin: const EdgeInsets.only(top: 13),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 3,
+            offset: const Offset(0, 1),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.search_rounded, size: 18, color: c.secondary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              onChanged: onChanged,
+              cursorColor: kBlue,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: c.text,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+                hintText: hint,
+                hintStyle: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: c.secondary,
+                ),
+              ),
+            ),
+          ),
+          if (controller.text.isNotEmpty)
+            GestureDetector(
+              onTap: () {
+                controller.clear();
+                onChanged('');
+              },
+              child: Icon(Icons.close_rounded, size: 16, color: c.secondary),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Chips extends StatelessWidget {
+  const _Chips({required this.s, required this.onOpen});
+
+  final S s;
+  final void Function(QuickTool) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors(AppScope.of(context).dark);
+    return SizedBox(
+      height: 34,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        itemCount: kQuickTools.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 6),
+        itemBuilder: (context, i) {
+          final q = kQuickTools[i];
+          return Material(
+            color: c.card,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => onOpen(q),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Row(
                   children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(5),
+                      child: Image.asset(q.icon, width: 16, height: 16),
+                    ),
+                    const SizedBox(width: 5),
                     Text(
-                      s.heroTitle,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
+                      q.label,
+                      style: TextStyle(
+                        fontSize: 10.5,
                         fontWeight: FontWeight.w700,
-                        height: 1.35,
+                        color: c.dark ? c.text : kNavy,
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      s.heroSub,
-                      style: const TextStyle(
-                        color: Color(0xFFCFE2FF),
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Material(
-                      color: kBlue,
-                      borderRadius: BorderRadius.circular(30),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(30),
-                        onTap: onExplore,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 7),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                s.explore,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(Icons.chevron_right_rounded,
-                                  color: Colors.white, size: 16),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    Row(
-                      children: List.generate(3, (i) {
-                        return Container(
-                          margin: const EdgeInsetsDirectional.only(end: 5),
-                          width: i == 0 ? 14 : 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: i == 0
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        );
-                      }),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.s, required this.onSeeAll});
+  const _SectionTitle({required this.s});
 
   final S s;
-  final VoidCallback onSeeAll;
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors(AppScope.of(context).dark);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.fromLTRB(16, 11, 16, 7),
       child: Row(
         children: [
           Container(
-            width: 4,
-            height: 18,
+            width: 3.5,
+            height: 14,
             decoration: BoxDecoration(
               color: kBlue,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 7),
           Text(
-            s.engineeringTools,
+            s.sections,
             style: TextStyle(
-              fontSize: 15.5,
+              fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: c.text,
-            ),
-          ),
-          const Spacer(),
-          InkWell(
-            onTap: onSeeAll,
-            child: Row(
-              children: [
-                Text(
-                  s.viewAll,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: kBlue,
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded,
-                    size: 16, color: kBlue),
-              ],
+              color: c.dark ? c.text : kNavy,
             ),
           ),
         ],
@@ -319,116 +396,118 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-class _ToolCard extends StatelessWidget {
-  const _ToolCard({required this.tool, required this.s, required this.onTap});
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({
+    required this.tool,
+    required this.s,
+    required this.dark,
+    required this.onTap,
+  });
 
   final ToolInfo tool;
   final S s;
+  final bool dark;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors(AppScope.of(context).dark);
-    final isSoon = !tool.ready && tool.sub.isEmpty;
-    return Material(
-      color: c.card,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: c.separator),
+    final c = AppColors(dark);
+    return Container(
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 3,
+            offset: const Offset(0, 1),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Image.asset(tool.photo, fit: BoxFit.cover),
-                  ),
-                  PositionedDirectional(
-                    start: 10,
-                    bottom: -14,
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: tool.color,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: c.card, width: 2.5),
-                      ),
-                      child: Icon(tool.icon, color: Colors.white, size: 17),
-                    ),
-                  ),
-                  if (isSoon)
-                    PositionedDirectional(
-                      end: 8,
-                      top: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: kNavy.withValues(alpha: 0.72),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          s.soon,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 20, 10, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 88,
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              tool.name(s.ar),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.text,
+                      // Edge to edge, no bars and no filler.
+                      Image.asset(tool.photo, fit: BoxFit.cover),
+                      PositionedDirectional(
+                        start: 7,
+                        top: 7,
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.92),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: SizedBox(
+                              width: 8,
+                              height: 12,
+                              child: CustomPaint(
+                                painter: _ChevronPainter(
+                                  color: kBlue,
+                                  left: s.ar,
+                                ),
                               ),
                             ),
                           ),
-                          Icon(Icons.chevron_right_rounded,
-                              size: 15, color: c.secondary),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        tool.subtitle(s.ar),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10,
-                          height: 1.25,
-                          color: c.secondary,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(9, 6, 9, 7),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          tool.name(s.ar),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
+                            color: dark ? c.text : kNavy,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          s.ar ? tool.subEn : tool.subAr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w500,
+                            height: 1.2,
+                            color: c.secondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -436,132 +515,62 @@ class _ToolCard extends StatelessWidget {
   }
 }
 
-class _RecentStrip extends StatelessWidget {
-  const _RecentStrip({
-    required this.s,
-    required this.onOpen,
-    required this.onOpenConverter,
-  });
+class _NoResults extends StatelessWidget {
+  const _NoResults({required this.s, required this.c});
 
   final S s;
-  final void Function(ToolInfo) onOpen;
-  final VoidCallback onOpenConverter;
+  final AppColors c;
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final c = AppColors(state.dark);
-    final recent = state.recent
-        .map((id) => kCards.where((t) => t.id == id))
-        .expand((e) => e)
-        .toList();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Icon(Icons.history_rounded, size: 16, color: c.secondary),
-              const SizedBox(width: 6),
-              Text(
-                s.recentlyUsed,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: c.text,
-                ),
-              ),
-            ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 30),
+      child: Column(
+        children: [
+          Icon(Icons.search_off_rounded, size: 34, color: c.secondary),
+          const SizedBox(height: 10),
+          Text(
+            s.noResults,
+            style: TextStyle(fontSize: 12.5, color: c.secondary),
           ),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 56,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: recent.isEmpty
-                ? [
-                    InkWell(
-                      onTap: onOpenConverter,
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: c.card,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: c.separator),
-                        ),
-                        child: Row(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(9),
-                              child: Image.asset(
-                                'assets/photos/units.jpg',
-                                width: 38,
-                                height: 38,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              s.recentEmpty,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: c.secondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ]
-                : recent.map((tool) {
-                    return Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: InkWell(
-                        onTap: () => onOpen(tool),
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                              8, 7, 12, 7),
-                          decoration: BoxDecoration(
-                            color: c.card,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: c.separator),
-                          ),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(9),
-                                child: Image.asset(
-                                  tool.photo,
-                                  width: 38,
-                                  height: 38,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                tool.name(s.ar),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: c.text,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
+}
+
+/// A hairline chevron, drawn rather than taken from the icon font so its
+/// direction is exactly the one in the approved design.
+class _ChevronPainter extends CustomPainter {
+  const _ChevronPainter({required this.color, required this.left});
+
+  final Color color;
+  final bool left;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.9
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final w = size.width;
+    final h = size.height;
+    final path = Path();
+    if (left) {
+      path.moveTo(w * 0.78, h * 0.08);
+      path.lineTo(w * 0.22, h * 0.5);
+      path.lineTo(w * 0.78, h * 0.92);
+    } else {
+      path.moveTo(w * 0.22, h * 0.08);
+      path.lineTo(w * 0.78, h * 0.5);
+      path.lineTo(w * 0.22, h * 0.92);
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ChevronPainter old) =>
+      old.color != color || old.left != left;
 }

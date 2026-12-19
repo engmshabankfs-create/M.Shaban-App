@@ -21,13 +21,15 @@ class SubTool {
   String name(bool arabic) => arabic ? ar : en;
 }
 
-/// A card on the home grid.
+/// A section card on the home grid.
 class ToolInfo {
   final String id;
   final String en;
   final String ar;
   final String subEn;
   final String subAr;
+
+  /// Bundled picture, drawn edge to edge inside the card window.
   final String photo;
   final IconData icon;
   final Color color;
@@ -35,7 +37,11 @@ class ToolInfo {
   /// True when tapping the card opens a working tool directly.
   final bool ready;
 
-  /// Tools listed inside the card's sheet. Empty = pure placeholder card.
+  /// True when the card opens its own section screen (even before the tools
+  /// inside it exist).
+  final bool section;
+
+  /// Tools listed inside the card's sheet. Empty = nothing inside yet.
   final List<SubTool> sub;
 
   const ToolInfo({
@@ -48,23 +54,30 @@ class ToolInfo {
     required this.icon,
     required this.color,
     this.ready = false,
+    this.section = false,
     this.sub = const [],
   });
 
   String name(bool arabic) => arabic ? ar : en;
   String subtitle(bool arabic) => arabic ? subAr : subEn;
+
+  /// True when there is nothing to open inside the card yet.
+  bool get isEmpty => !ready && sub.isEmpty;
 }
 
+/// The six sections, in the order he approved: HVAC, Fire Protection,
+/// Plumbing, Unit Conversions, Utilities, Medical Gas.
 const List<ToolInfo> kCards = [
   ToolInfo(
     id: 'hvac',
-    en: 'HVAC Tools',
-    ar: 'أدوات التكييف',
-    subEn: 'Loads, Ducts, Air Systems',
-    subAr: 'أحمال، دكت، أنظمة هواء',
-    photo: 'assets/photos/hvac.jpg',
+    en: 'HVAC',
+    ar: 'حسابات HVAC',
+    subEn: 'HVAC Calculations',
+    subAr: 'أحمال ودكت وأنظمة هواء',
+    photo: 'assets/sections/hvac.jpg',
     icon: Icons.ac_unit_rounded,
     color: kBlue,
+    section: true,
     sub: [
       SubTool(
         en: 'ESP Calculator',
@@ -88,13 +101,14 @@ const List<ToolInfo> kCards = [
   ),
   ToolInfo(
     id: 'fire',
-    en: 'Fire Fighting Tools',
-    ar: 'أدوات مكافحة الحريق',
-    subEn: 'Sprinklers, Pumps, Safety',
-    subAr: 'رشاشات، مضخات، سلامة',
-    photo: 'assets/photos/fire.jpg',
+    en: 'Fire Protection',
+    ar: 'مكافحة الحريق',
+    subEn: 'Fire Protection',
+    subAr: 'رشاشات ومضخات',
+    photo: 'assets/sections/fire.jpg',
     icon: Icons.local_fire_department_rounded,
     color: kRed,
+    section: true,
     sub: [
       SubTool(
         en: 'Sprinkler Pipe Size',
@@ -106,52 +120,36 @@ const List<ToolInfo> kCards = [
   ),
   ToolInfo(
     id: 'plumbing',
-    en: 'Plumbing Tools',
-    ar: 'أدوات السباكة',
-    subEn: 'Pipes, Fittings, Systems',
-    subAr: 'مواسير، وصلات، أنظمة',
-    photo: 'assets/photos/plumbing.jpg',
+    en: 'Plumbing',
+    ar: 'السباكة',
+    subEn: 'Plumbing',
+    subAr: 'مواسير ووصلات وأنظمة',
+    photo: 'assets/sections/plumbing.jpg',
     icon: Icons.water_drop_rounded,
     color: Color(0xFF0A84FF),
-  ),
-  ToolInfo(
-    id: 'calc',
-    en: 'Engineering Calculators',
-    ar: 'الآلات الحاسبة الهندسية',
-    subEn: 'Quick & Accurate Calculations',
-    subAr: 'حسابات سريعة ودقيقة',
-    photo: 'assets/photos/calc.jpg',
-    icon: Icons.calculate_rounded,
-    color: Color(0xFF5856D6),
-    sub: [
-      SubTool(
-        en: 'Giant Unit Converter',
-        ar: 'محوّل الوحدات العملاق',
-        ready: true,
-        id: 'units',
-      ),
-    ],
+    section: true,
   ),
   ToolInfo(
     id: 'units',
-    en: 'Unit Converter',
-    ar: 'محوّل الوحدات',
-    subEn: 'Convert Between Units',
+    en: 'Unit Conversions',
+    ar: 'تحويل الوحدات',
+    subEn: 'Unit Conversions',
     subAr: 'تحويل بين كل الوحدات',
-    photo: 'assets/photos/units.jpg',
+    photo: 'assets/sections/units.jpg',
     icon: Icons.swap_horiz_rounded,
     color: kGreen,
     ready: true,
   ),
   ToolInfo(
-    id: 'more',
-    en: 'More Utilities',
+    id: 'utilities',
+    en: 'Utilities',
     ar: 'أدوات إضافية',
-    subEn: 'Useful Engineering Tools',
+    subEn: 'Utilities',
     subAr: 'أدوات هندسية مفيدة',
-    photo: 'assets/photos/tools.jpg',
+    photo: 'assets/sections/utilities.jpg',
     icon: Icons.handyman_rounded,
     color: kAmber,
+    section: true,
     sub: [
       SubTool(
         en: 'Free AI Websites',
@@ -162,23 +160,30 @@ const List<ToolInfo> kCards = [
     ],
   ),
   ToolInfo(
-    id: 'pump',
-    en: 'Fire Pump',
-    ar: 'مضخات الحريق',
-    subEn: 'Pump Calculations',
-    subAr: 'حسابات المضخات',
-    photo: 'assets/photos/pump.jpg',
-    icon: Icons.water_rounded,
-    color: kRed,
+    id: 'medgas',
+    en: 'Medical Gas',
+    ar: 'الغازات الطبية',
+    subEn: 'Medical Gas',
+    subAr: 'شبكات الغازات الطبية',
+    photo: 'assets/sections/medgas.jpg',
+    icon: Icons.local_hospital_rounded,
+    color: Color(0xFF2FB37A),
+    section: true,
   ),
-  ToolInfo(
-    id: 'ductsize',
-    en: 'Duct Size',
-    ar: 'مقاسات الدكت',
-    subEn: 'Sizing & Air Velocity',
-    subAr: 'المقاسات وسرعة الهواء',
-    photo: 'assets/photos/ductsize.jpg',
-    icon: Icons.air_rounded,
-    color: Color(0xFF30B0C7),
-  ),
+];
+
+/// The quick chips under the search field: his four web tools, one tap away.
+class QuickTool {
+  final String id;
+  final String label;
+  final String icon;
+
+  const QuickTool(this.id, this.label, this.icon);
+}
+
+const List<QuickTool> kQuickTools = [
+  QuickTool('esp-pwa', 'ESP', 'assets/icon_esp.png'),
+  QuickTool('hap-loads', 'HAP', 'assets/icon_hap.png'),
+  QuickTool('cooling-loads', 'Cooling', 'assets/icon_cooling.png'),
+  QuickTool('sprinkler', 'Sprinkler', 'assets/icon_sprinkler.png'),
 ];

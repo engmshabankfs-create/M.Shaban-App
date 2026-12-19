@@ -102,26 +102,47 @@ void main() {
     await tester.pumpAndSettle();
     await _capture(tester, 'home');
 
-    // Bottom of the home list: last cards + recently used, clear of the bar.
+    // Bottom of the home list: the last cards, clear of the bar.
     await tester.drag(find.byType(ListView).first, const Offset(0, -1400));
     await tester.pumpAndSettle();
     await _capture(tester, 'home_bottom');
     await tester.drag(find.byType(ListView).first, const Offset(0, 1400));
     await tester.pumpAndSettle();
 
-    // The home screen really shows his cards.
-    expect(find.text('أدوات التكييف'), findsOneWidget);
-    expect(find.text('محوّل الوحدات'), findsOneWidget);
-    expect(find.text('الاستخدام الأخير'), findsOneWidget);
+    // The home screen really shows his sections, in his order.
+    expect(find.text('حسابات HVAC'), findsOneWidget);
+    expect(find.text('مكافحة الحريق'), findsOneWidget);
+    expect(find.text('السباكة'), findsOneWidget);
+    expect(find.text('تحويل الوحدات'), findsOneWidget);
+    expect(find.text('أدوات إضافية'), findsOneWidget);
+    expect(find.text('الغازات الطبية'), findsOneWidget);
+    expect(find.text('الأقسام'), findsOneWidget);
 
     // Converter: bar -> psi with a real value.
-    await tester.tap(find.text('محوّل الوحدات'));
+    await tester.tap(find.text('تحويل الوحدات'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '2.5');
     await tester.pumpAndSettle();
     await _capture(tester, 'converter');
     expect(find.text('36.259434'), findsAtLeastNWidgets(1));
 
+    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+    await tester.pumpAndSettle();
+
+    // The bell opens the notifications screen (empty for now).
+    await tester.tap(find.byIcon(Icons.notifications_none_rounded));
+    await tester.pumpAndSettle();
+    await _capture(tester, 'notifications');
+    expect(find.text('مفيش إشعارات لسه'), findsOneWidget);
+    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+    await tester.pumpAndSettle();
+
+    // Medical Gas opens its section screen, which says "قريباً" inside.
+    await tester.tap(find.text('الغازات الطبية'));
+    await tester.pumpAndSettle();
+    await _settleImages(tester);
+    await _capture(tester, 'medgas');
+    expect(find.text('قريباً'), findsOneWidget);
     Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
     await tester.pumpAndSettle();
 
