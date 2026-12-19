@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 /// The opening, taken frame by frame from the intro he made for the videos.
 ///
 /// 0.0s  the MS mark alone, centred, fading in and growing from 85%.
-/// 0.7s  his photo fades in inside the same circle, growing from 45%, and the
+/// 0.6s  his photo fades in inside the same circle, growing from 45%, and the
 ///       mark fades out at the same time.
-/// 1.6s  the name arrives from the circle's right, revealed left to right, and
+/// 1.35s the name arrives from the circle's right, revealed left to right, and
 ///       the whole group re-centres as it grows, so the circle slides left.
-/// 2.5s  the small MS badge settles on the circle's lower right.
-/// 3.6s  it holds, and the app is already loaded behind it.
+/// 2.1s  the small MS badge settles on the circle's lower right.
+/// 3.0s  it holds, and the app is already loaded behind it.
 ///
 /// The circle is the only thing that moves. Everything uses easeInOut, and the
 /// name is not on screen at all in the first second.
@@ -21,24 +21,25 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  static const Duration _total = Duration(milliseconds: 3600);
+  static const Duration _total = Duration(milliseconds: 3000);
 
   late final AnimationController _c =
       AnimationController(vsync: this, duration: _total);
 
-  // Frame-for-frame from the video: 0.7s, 1.6s, 2.5s, 2.9s of 3.6s.
+  // The approved timings, three seconds in all: 0.6s mark, 1.35s photo,
+  // 2.1s name, 2.45s badge, then it holds.
   late final Animation<double> _markIn =
-      CurvedAnimation(parent: _c, curve: const Interval(0.0, 0.19, curve: Curves.easeInOut));
+      CurvedAnimation(parent: _c, curve: const Interval(0.0, 0.20, curve: Curves.easeInOut));
   late final Animation<double> _markOut =
-      CurvedAnimation(parent: _c, curve: const Interval(0.19, 0.44, curve: Curves.easeInOut));
+      CurvedAnimation(parent: _c, curve: const Interval(0.20, 0.45, curve: Curves.easeInOut));
   late final Animation<double> _photoIn =
-      CurvedAnimation(parent: _c, curve: const Interval(0.19, 0.30, curve: Curves.easeInOut));
+      CurvedAnimation(parent: _c, curve: const Interval(0.20, 0.30, curve: Curves.easeInOut));
   late final Animation<double> _grow =
-      CurvedAnimation(parent: _c, curve: const Interval(0.19, 0.44, curve: Curves.easeInOut));
+      CurvedAnimation(parent: _c, curve: const Interval(0.20, 0.45, curve: Curves.easeInOut));
   late final Animation<double> _name =
-      CurvedAnimation(parent: _c, curve: const Interval(0.44, 0.69, curve: Curves.easeInOut));
+      CurvedAnimation(parent: _c, curve: const Interval(0.45, 0.70, curve: Curves.easeInOut));
   late final Animation<double> _badge =
-      CurvedAnimation(parent: _c, curve: const Interval(0.69, 0.81, curve: Curves.easeInOut));
+      CurvedAnimation(parent: _c, curve: const Interval(0.70, 0.82, curve: Curves.easeInOut));
 
   @override
   void initState() {
