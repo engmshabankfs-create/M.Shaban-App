@@ -68,6 +68,21 @@ class S {
   // Section screen
   String get chooseTool => ar ? 'اختر الأداة' : 'Choose the tool';
 
+
+  // Interview questions
+  String get interview => ar ? 'أسئلة إنترفيو' : 'Interview Questions';
+  String get interviewSub =>
+      ar ? 'أسئلة وأجوبة للمهندسين حديثي التخرج' : 'Questions and answers for fresh engineers';
+  String get iqSearch => ar ? 'ابحث في الأسئلة' : 'Search the questions';
+  String get iqAnswer => ar ? 'إجابة' : 'Answer';
+  String get iqHide => ar ? 'إخفاء' : 'Hide';
+  String iqCount(int n) => ar ? '$n سؤال' : (n == 1 ? '1 question' : '$n questions');
+  String get iqEmpty => ar ? 'الأسئلة هتتضاف قريب' : 'The questions arrive soon';
+  String get iqEmptyBody => ar
+      ? 'المحتوى بيتجهز، وهيظهر هنا أول ما يوصل.'
+      : 'The content is being prepared and appears here once it lands.';
+  String get iqNoMatch => ar ? 'مفيش سؤال بالكلمة دي' : 'No question matches that';
+
   // Converter
   String get converterTitle => ar ? 'محوّل الوحدات العملاق' : 'Giant Unit Converter';
   String get from => ar ? 'من' : 'From';

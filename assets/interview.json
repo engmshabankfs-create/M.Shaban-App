@@ -1,0 +1,9 @@
+{
+  "categories": [
+    { "id": "general",  "ar": "أسئلة ميكانيكا عامة", "en": "General Mechanical" },
+    { "id": "hvac",     "ar": "أسئلة HVAC",           "en": "HVAC" },
+    { "id": "fire",     "ar": "أسئلة الحريق",         "en": "Fire Protection" },
+    { "id": "plumbing", "ar": "أسئلة السباكة",        "en": "Plumbing" }
+  ],
+  "questions": []
+}

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'converter_page.dart';
+import 'interview_page.dart';
 import 'section_page.dart';
 import 'tool_webview.dart';
 import 'main.dart' show AppScope;
@@ -17,6 +18,14 @@ Future<void> openTool(BuildContext context, ToolInfo tool) async {
     state.markUsed(tool.id);
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const ConverterPage()),
+    );
+    return;
+  }
+
+  if (tool.id == 'interview') {
+    state.markUsed(tool.id);
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const InterviewPage()),
     );
     return;
   }
