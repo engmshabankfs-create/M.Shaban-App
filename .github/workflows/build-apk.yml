@@ -106,11 +106,14 @@ jobs:
             > android/app/src/main/res/values/colors.xml
           printf '%s\n' '<resources><color name="ms_splash">#000000</color></resources>' \
             > android/app/src/main/res/values-night/colors.xml
-          for f in android/app/src/main/res/drawable/launch_background.xml \
-                   android/app/src/main/res/drawable-v21/launch_background.xml; do
-            [ -f "$f" ] || continue
-            sed -i 's|android:drawable="?android:colorBackground"|android:drawable="@color/ms_splash"|' "$f"
-            grep -q 'ms_splash' "$f" || { echo "::error::launch background not patched in $f"; exit 1; }
+          for d in android/app/src/main/res/drawable android/app/src/main/res/drawable-v21; do
+            mkdir -p "$d"
+            printf '%s\n' \
+              '<?xml version="1.0" encoding="utf-8"?>' \
+              '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' \
+              '    <item android:drawable="@color/ms_splash" />' \
+              '</layer-list>' > "$d/launch_background.xml"
+            grep -q 'ms_splash' "$d/launch_background.xml" || { echo "::error::launch background not written in $d"; exit 1; }
           done
           rm -f test/widget_test.dart
 
