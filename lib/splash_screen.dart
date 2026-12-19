@@ -67,9 +67,14 @@ class _SplashScreenState extends State<SplashScreen>
     const gap = nameHeight * 0.11;
     const badge = circle * 0.22;
 
-    return Scaffold(
-      backgroundColor: background,
-      body: Center(
+    // Left to right in both languages: the circle is on the left and the name
+    // on the right exactly as in the lockup and in the video, even when the app
+    // is running in Arabic.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: background,
+        body: Center(
         child: AnimatedBuilder(
           animation: _c,
           builder: (context, _) {
@@ -174,7 +179,8 @@ class _SplashScreenState extends State<SplashScreen>
                 ),
               ],
             );
-          },
+            },
+          ),
         ),
       ),
     );
