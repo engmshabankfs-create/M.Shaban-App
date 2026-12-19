@@ -5,6 +5,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'converter_page.dart';
 import 'home_page.dart';
+import 'lock_screen.dart';
+import 'lock_service.dart';
 import 'settings_page.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -18,10 +20,34 @@ void main() {
 
 /// App-wide settings: language, theme, app lock, recently used tools.
 class AppState extends ChangeNotifier {
+  AppState({LockService? lock}) : lock = lock ?? LockService();
+
+  final LockService lock;
+
   bool ar = true;
   bool dark = false;
-  bool fingerprintLock = false;
+  bool locked = false;
+  bool ready = false;
   final List<String> recent = [];
+
+  Future<void> init() async {
+    await lock.init();
+    lock.addListener(notifyListeners);
+    locked = lock.enabled;
+    ready = true;
+    notifyListeners();
+  }
+
+  void lockNow() {
+    if (!lock.enabled) return;
+    locked = true;
+    notifyListeners();
+  }
+
+  void unlock() {
+    locked = false;
+    notifyListeners();
+  }
 
   void toggleLang() {
     ar = !ar;
@@ -30,11 +56,6 @@ class AppState extends ChangeNotifier {
 
   void toggleTheme() {
     dark = !dark;
-    notifyListeners();
-  }
-
-  void toggleFingerprint(bool value) {
-    fingerprintLock = value;
     notifyListeners();
   }
 
@@ -55,14 +76,22 @@ class AppScope extends InheritedNotifier<AppState> {
 }
 
 class MSApp extends StatefulWidget {
-  const MSApp({super.key});
+  const MSApp({super.key, this.state});
+
+  final AppState? state;
 
   @override
   State<MSApp> createState() => _MSAppState();
 }
 
 class _MSAppState extends State<MSApp> {
-  final AppState _state = AppState();
+  late final AppState _state = widget.state ?? AppState();
+
+  @override
+  void initState() {
+    super.initState();
+    _state.init();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +113,7 @@ class _MSAppState extends State<MSApp> {
             theme: buildTheme(false),
             darkTheme: buildTheme(true),
             themeMode: _state.dark ? ThemeMode.dark : ThemeMode.light,
-            home: const SplashGate(),
+            home: const AppGate(),
           );
         },
       ),
@@ -92,38 +121,89 @@ class _MSAppState extends State<MSApp> {
   }
 }
 
-/// Shows the splash for ~1.5 s, then the app shell.
-class SplashGate extends StatefulWidget {
-  const SplashGate({super.key});
+/// Splash, then the lock (if it is on) or the app shell. Re-locks whenever the
+/// app goes to the background.
+class AppGate extends StatefulWidget {
+  const AppGate({super.key});
 
   @override
-  State<SplashGate> createState() => _SplashGateState();
+  State<AppGate> createState() => _AppGateState();
 }
 
-class _SplashGateState extends State<SplashGate> {
-  bool _ready = false;
+class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
+  bool _splash = true;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _timer = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) setState(() => _ready = true);
+      if (!mounted) return;
+      setState(() => _splash = false);
+      _promptBiometric();
     });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final app = AppScope.of(context);
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      app.lockNow();
+    } else if (state == AppLifecycleState.resumed && app.locked) {
+      _promptBiometric();
+    }
+  }
+
+  Future<void> _promptBiometric() async {
+    final app = AppScope.of(context);
+    if (!app.locked || !app.lock.biometricsAvailable) return;
+    final s = S(app.ar);
+    final ok = await app.lock.tryBiometric(s.unlockFingerprint);
+    if (ok && mounted) {
+      setState(app.unlock);
+    }
+  }
+
+  Future<void> _passcode() async {
+    final app = AppScope.of(context);
+    final s = S(app.ar);
+    final code = await askPasscode(context, s, title: s.enterPasscodeTitle);
+    if (code == null || !mounted) return;
+    if (await app.lock.verifyPasscode(code)) {
+      if (mounted) setState(app.unlock);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.wrongPasscode),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 350),
-      child: _ready ? const RootShell() : const SplashScreen(),
-    );
+    final app = AppScope.of(context);
+    final s = S(app.ar);
+    if (_splash) return const SplashScreen();
+    if (app.locked) {
+      return LockScreen(
+        s: s,
+        biometricsAvailable: app.lock.biometricsAvailable,
+        onBiometric: _promptBiometric,
+        onPasscode: _passcode,
+      );
+    }
+    return const RootShell();
   }
 }
 
