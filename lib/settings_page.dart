@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'auth_service.dart';
 import 'lock_screen.dart';
 import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
@@ -76,6 +77,14 @@ class SettingsPage extends StatelessWidget {
                     ),
                     _Row(
                       c: c,
+                      icon: Icons.lock_reset_rounded,
+                      color: kAmber,
+                      title: state.ar ? 'تغيير الباسورد' : 'Change password',
+                      value: '',
+                      onTap: () => _changePassword(context, state),
+                    ),
+                    _Row(
+                      c: c,
                       icon: Icons.logout_rounded,
                       color: kRed,
                       title: state.ar ? 'تسجيل الخروج' : 'Sign out',
@@ -139,7 +148,7 @@ class SettingsPage extends StatelessWidget {
                       icon: Icons.info_rounded,
                       color: kBlue,
                       title: s.aboutApp,
-                      value: s.version,
+                      value: kAppVersion,
                       onTap: () => _info(context, s, c, s.aboutApp),
                     ),
                     _Row(
@@ -169,6 +178,76 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
+
+  /// Changes the account password: the current one is checked with Firebase
+  /// first, so a wrong one changes nothing, and the answer is always spoken.
+  Future<void> _changePassword(BuildContext context, AppState state) async {
+    final ar = state.ar;
+    final current = TextEditingController();
+    final next = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          ar ? 'تغيير الباسورد' : 'Change password',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: current,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: ar ? 'الباسورد الحالي' : 'Current password',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: next,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: ar ? 'الباسورد الجديد' : 'New password',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(ar ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(ar ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (next.text.length < 6) {
+      if (context.mounted) {
+        _toast(context, ar ? 'الباسورد الجديد لازم ٦ حروف على الأقل' : 'The new password needs 6 characters');
+      }
+      return;
+    }
+    try {
+      await state.auth.changePassword(
+        currentPassword: current.text,
+        newPassword: next.text,
+      );
+      if (context.mounted) {
+        _toast(context, ar ? 'الباسورد اتغيّر' : 'Password changed');
+      }
+    } on AuthError catch (e) {
+      if (context.mounted) _toast(context, e.message);
+    } catch (_) {
+      if (context.mounted) {
+        _toast(context, ar ? 'مش قادر أغيّر الباسورد دلوقتي' : 'Could not change it now');
+      }
+    }
+  }
 
   /// Looks for a newer build and says so either way: the update sheet when
   /// there is one, a short line when he is already current.

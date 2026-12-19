@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'main.dart' show AppScope;
+import 'home_page.dart' show ToolCard;
+import 'main.dart' show AppScope, AppState;
+import 'tool_actions.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'tools_data.dart';
@@ -139,6 +141,10 @@ class FavoritesPage extends StatelessWidget {
     final state = AppScope.of(context);
     final s = S(state.ar);
     final c = AppColors(state.dark);
+    final starred = [
+      for (final t in kCards)
+        if (state.isFavorite(t.id)) t,
+    ];
 
     return Container(
       color: c.page,
@@ -164,45 +170,67 @@ class FavoritesPage extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 76,
-                    height: 76,
-                    decoration: BoxDecoration(
-                      color: kBlue.withValues(alpha: 0.10),
-                      shape: BoxShape.circle,
+            child: starred.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 76,
+                          height: 76,
+                          decoration: BoxDecoration(
+                            color: kBlue.withValues(alpha: 0.10),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.star_rounded,
+                              size: 34, color: kBlue),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          s.favoritesEmpty,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: c.text,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 40),
+                          child: Text(
+                            state.ar
+                                ? 'دوس على النجمة على أي أداة وهيظهر هنا'
+                                : 'Tap the star on any tool and it lands here',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.7,
+                              color: c.secondary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: const Icon(Icons.star_rounded,
-                        size: 34, color: kBlue),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    s.favoritesEmpty,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: c.text,
+                  )
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 96),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      mainAxisExtent: 128,
+                    ),
+                    itemCount: starred.length,
+                    itemBuilder: (context, i) => ToolCard(
+                      tool: starred[i],
+                      s: s,
+                      dark: state.dark,
+                      favorite: true,
+                      onStar: () => state.toggleFavorite(starred[i].id),
+                      onTap: () => openTool(context, starred[i]),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 40),
-                    child: Text(
-                      s.favoritesHint,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.6,
-                        color: c.secondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ],
       ),
