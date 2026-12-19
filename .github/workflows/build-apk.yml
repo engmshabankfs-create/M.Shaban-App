@@ -1,8 +1,6 @@
 name: Build APK
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +12,30 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Bundle the web tools
+        # The five web tools are his own pages on his site. They are fetched
+        # here, at build time, so the repo stays light and the app always
+        # carries exactly what the site serves. tools_manifest.txt lists every
+        # file; the icons folders and the extra pages behind the launchers are
+        # included, so nothing 404s inside the app.
+        run: |
+          set -euo pipefail
+          BASE="https://engmshabankfs-create.github.io/M.Shaban/calculators"
+          count=0
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            mkdir -p "assets/tools/$(dirname "$f")"
+            curl -fsSL --retry 3 --max-time 120 "$BASE/$f" -o "assets/tools/$f"
+            test -s "assets/tools/$f" || { echo "empty file: $f"; exit 1; }
+            case "$f" in
+              *.html) head -c 15 "assets/tools/$f" | grep -qi '<!doctype html>' \
+                        || { echo "not an html page: $f"; exit 1; } ;;
+            esac
+            count=$((count + 1))
+          done < tools_manifest.txt
+          echo "bundled $count tool files"
+          sha256sum assets/tools/*/index.html
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -40,6 +62,9 @@ jobs:
 
       - name: Dependencies
         run: flutter pub get
+
+      - name: Check the bundled tools
+        run: flutter test test/tool_assets_test.dart
 
       - name: Launcher icon
         run: dart run flutter_launcher_icons
