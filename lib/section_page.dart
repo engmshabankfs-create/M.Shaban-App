@@ -5,105 +5,252 @@ import 'strings.dart';
 import 'theme.dart';
 import 'tools_data.dart';
 
-/// A section screen. When the section's tools are not built yet it says
+/// A section screen: the section's title at the top with a back control, then
+/// its tools as centred cards, each with its own logo, its Arabic name and the
+/// English name under it. When the section's tools are not built yet it says
 /// "قريباً" inside instead of opening anything.
 class SectionPage extends StatelessWidget {
-  const SectionPage({super.key, required this.tool});
+  const SectionPage({super.key, required this.tool, this.onOpenSub});
 
   final ToolInfo tool;
+
+  /// What a card does when it is tapped. The caller owns the navigation.
+  final void Function(SubTool)? onOpenSub;
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final s = S(state.ar);
     final c = AppColors(state.dark);
-    final title = tool.name(s.ar);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
 
     return Scaffold(
       backgroundColor: c.page,
-      appBar: AppBar(
-        title: Text(
-          title,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: c.text,
-          ),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Header(tool: tool, s: s, c: c, rtl: rtl),
+            Expanded(
+              child: tool.sub.isEmpty
+                  ? ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                      children: [_ComingSoon(s: s, c: c, tool: tool)],
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final width = (constraints.maxWidth - 72 - 14) / 2;
+                        return SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(36, 16, 36, 24),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight - 40,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  s.chooseTool,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: c.secondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 30),
+                                Wrap(
+                                  alignment: WrapAlignment.center,
+                                  spacing: 14,
+                                  runSpacing: 14,
+                                  children: [
+                                    for (final sub in tool.sub)
+                                      _ToolCard(
+                                        sub: sub,
+                                        tool: tool,
+                                        s: s,
+                                        c: c,
+                                        dark: state.dark,
+                                        width: width,
+                                        onTap: () => onOpenSub?.call(sub),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+    );
+  }
+}
+
+/// Title and its subtitle on one side, the back control on the other.
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.tool,
+    required this.s,
+    required this.c,
+    required this.rtl,
+  });
+
+  final ToolInfo tool;
+  final S s;
+  final AppColors c;
+  final bool rtl;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 2, 16, 2),
+      child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: SizedBox(
-              height: 148,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.asset(tool.photo, fit: BoxFit.cover),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          kNavy.withValues(alpha: 0.05),
-                          kNavy.withValues(alpha: 0.72),
-                        ],
-                      ),
-                    ),
+          IconButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: Icon(
+              rtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+              size: 30,
+              color: c.text,
+            ),
+            tooltip: s.back,
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  tool.name(s.ar),
+                  textAlign: rtl ? TextAlign.right : TextAlign.left,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: c.text,
                   ),
-                  PositionedDirectional(
-                    start: 14,
-                    end: 14,
-                    bottom: 12,
-                    child: Text(
-                      s.ar ? tool.subEn : tool.subAr,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  tool.subtitle(s.ar),
+                  textAlign: rtl ? TextAlign.right : TextAlign.left,
+                  style: TextStyle(fontSize: 11.5, color: c.secondary),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 18),
-          if (tool.sub.isEmpty)
-            _ComingSoon(s: s, c: c, tool: tool)
-          else
-            ...tool.sub.map(
-              (sub) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: c.card,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
+        ],
+      ),
+    );
+  }
+}
+
+/// One tool inside a section: logo, Arabic name, English name under it.
+class _ToolCard extends StatelessWidget {
+  const _ToolCard({
+    required this.sub,
+    required this.tool,
+    required this.s,
+    required this.c,
+    required this.dark,
+    required this.width,
+    required this.onTap,
+  });
+
+  final SubTool sub;
+  final ToolInfo tool;
+  final S s;
+  final AppColors c;
+  final bool dark;
+  final double width;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final logo = sub.icon.isEmpty
+        ? Container(
+            width: 78,
+            height: 78,
+            decoration: BoxDecoration(
+              color: kNavy,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Icon(tool.icon, color: Colors.white, size: 34),
+          )
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Image.asset(sub.icon, width: 78, height: 78),
+          );
+
+    return SizedBox(
+      width: width,
+      height: 171,
+      child: Container(
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.06),
+              blurRadius: 3,
+              offset: const Offset(0, 1),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
+                child: Column(
+                  children: [
+                    logo,
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 36,
+                      child: Center(
                         child: Text(
                           sub.name(s.ar),
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: c.text,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.3,
+                            color: dark ? c.text : kNavy,
                           ),
                         ),
                       ),
-                      Icon(Icons.chevron_right_rounded,
-                          size: 18, color: c.secondary),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      s.ar ? sub.en : sub.ar,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: c.secondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
