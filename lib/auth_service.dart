@@ -25,12 +25,17 @@ class AuthUser {
     required this.email,
     required this.name,
     required this.phone,
+    this.photo,
   });
 
   final String id;
   final String email;
   final String name;
   final String phone;
+
+  /// The picture the account provider already has, when there is one. There is
+  /// no picture picker: an account without one shows the default person.
+  final String? photo;
 
   String get label => name.isNotEmpty ? name : email;
 }
@@ -65,6 +70,7 @@ class AuthService extends ChangeNotifier {
   static const String _kPhone = 'ms_auth_phone';
   static const String _kUid = 'ms_auth_uid';
   static const String _kRefresh = 'ms_auth_refresh';
+  static const String _kPhoto = 'ms_auth_photo';
 
   bool ready = false;
   AuthUser? user;
@@ -84,6 +90,7 @@ class AuthService extends ChangeNotifier {
           email: email,
           name: await _store.read(key: _kName) ?? '',
           phone: await _store.read(key: _kPhone) ?? '',
+          photo: await _store.read(key: _kPhoto),
         );
         // Best effort: offline keeps him in, online gets a fresh token.
         refreshToken(refresh).catchError((_) {});
@@ -145,6 +152,9 @@ class AuthService extends ChangeNotifier {
           await _store.read(key: _kName) ??
           '',
       phone: await _store.read(key: _kPhone) ?? '',
+      photo: (data['photoUrl'] as String?)?.isNotEmpty == true
+          ? data['photoUrl'] as String
+          : await _store.read(key: _kPhoto),
     );
     await _save(account, data['refreshToken'] as String?);
     return account;
@@ -154,7 +164,7 @@ class AuthService extends ChangeNotifier {
     user = null;
     _idToken = null;
     notifyListeners();
-    for (final k in [_kEmail, _kName, _kPhone, _kUid, _kRefresh]) {
+    for (final k in [_kEmail, _kName, _kPhone, _kUid, _kRefresh, _kPhoto]) {
       try {
         await _store.delete(key: k);
       } catch (_) {}
@@ -182,6 +192,9 @@ class AuthService extends ChangeNotifier {
       await _store.write(key: _kName, value: account.name);
       await _store.write(key: _kPhone, value: account.phone);
       await _store.write(key: _kUid, value: account.id);
+      if (account.photo != null && account.photo!.isNotEmpty) {
+        await _store.write(key: _kPhoto, value: account.photo);
+      }
       if (refresh != null && refresh.isNotEmpty) {
         await _store.write(key: _kRefresh, value: refresh);
       }
