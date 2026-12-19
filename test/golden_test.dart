@@ -4,8 +4,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:m_shaban_app/lock_screen.dart';
 import 'package:m_shaban_app/main.dart';
+import 'package:m_shaban_app/strings.dart';
+import 'package:m_shaban_app/theme.dart';
 import 'package:m_shaban_app/units.dart';
 
 /// Renders the app's screens to PNG files under `screenshots/`.
@@ -129,5 +133,38 @@ void main() {
 
     final out = Directory('screenshots')..createSync(recursive: true);
     stdout.writeln('screenshots dir: ${out.absolute.path}');
+  });
+
+  testWidgets('render the lock screen', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _shotKey,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(false),
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: LockScreen(
+            s: const S(true),
+            biometricsAvailable: true,
+            onBiometric: () {},
+            onPasscode: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    await _settleImages(tester);
+    await tester.pumpAndSettle();
+    await _capture(tester, 'lock');
   });
 }
