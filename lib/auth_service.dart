@@ -179,6 +179,76 @@ class AuthService extends ChangeNotifier {
     return account;
   }
 
+  /// Saves the mobile number with the account.
+  ///
+  /// The account is the phone's own copy, and the same value is written to the
+  /// project's database so it is still there on another machine. The write to
+  /// the database is best effort: a failure must never lose the number he just
+  /// typed, so the device copy is written first.
+  Future<AuthUser> updatePhone(String phone) async {
+    final account = user;
+    if (account == null) {
+      throw const AuthError('NOT_SIGNED_IN', 'مفيش حساب مسجّل');
+    }
+    final next = AuthUser(
+      id: account.id,
+      email: account.email,
+      name: account.name,
+      phone: phone.trim(),
+      photo: account.photo,
+    );
+    user = next;
+    notifyListeners();
+    try {
+      await _store.write(key: _kPhone, value: next.phone);
+    } catch (_) {}
+    await _saveProfileToAccount(next);
+    return next;
+  }
+
+  /// Writes name, email and mobile to `users/<uid>` in the project's database.
+  /// Silent: a missing database or a blocked write leaves the account working
+  /// with the copy on the device.
+  Future<void> _saveProfileToAccount(AuthUser account) async {
+    if (account.id.isEmpty) return;
+    try {
+      var token = _idToken;
+      if (token == null || token.isEmpty) {
+        final refresh = await _store.read(key: _kRefresh);
+        if (refresh == null || refresh.isEmpty) return;
+        await refreshToken(refresh);
+        token = _idToken;
+      }
+      if (token == null || token.isEmpty) return;
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 15);
+      try {
+        final url = Uri.parse(
+            'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents/users/${account.id}');
+        final request = await client.patchUrl(url);
+        request.headers.contentType = ContentType.json;
+        request.headers.set('Authorization', 'Bearer $token');
+        request.write(jsonEncode({
+          'fields': {
+            'name': {
+              'stringValue': account.name,
+            },
+            'email': {
+              'stringValue': account.email,
+            },
+            'phone': {
+              'stringValue': account.phone,
+            },
+          },
+        }));
+        final response = await request.close();
+        await response.drain<void>();
+      } finally {
+        client.close(force: true);
+      }
+    } catch (_) {}
+  }
+
   /// Signs in with Google. Android uses the phone's own account picker;
   /// Windows goes through the browser and a loopback port.
   Future<AuthUser> signInWithGoogle() async {
@@ -419,6 +489,7 @@ class AuthService extends ChangeNotifier {
   Future<void> _save(AuthUser account, String? refresh) async {
     user = account;
     notifyListeners();
+    unawaited(_saveProfileToAccount(account));
     try {
       await _store.write(key: _kEmail, value: account.email);
       await _store.write(key: _kName, value: account.name);
