@@ -87,9 +87,12 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
               await client.getUrl(ToolServer.startUri(widget.toolId));
           final response = await request.close();
           if (response.statusCode != 200) {
-            problem = 'HTTP ${response.statusCode}';
+            final detail = await response.transform(utf8.decoder).join();
+            problem = 'HTTP ${response.statusCode}'
+                '${detail.trim().isEmpty ? '' : ' — ${detail.trim()} '}';
+          } else {
+            await response.drain<void>();
           }
-          await response.drain<void>();
           client.close(force: true);
         } catch (e) {
           problem = '$e';
