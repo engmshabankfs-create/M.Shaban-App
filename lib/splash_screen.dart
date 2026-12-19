@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'brand_icon.dart';
-
 /// The opening, taken frame by frame from the intro he made for the videos.
 ///
 /// 0.0s  the MS mark alone, centred, fading in and growing from 85%.
@@ -71,9 +69,6 @@ class _SplashScreenState extends State<SplashScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _dark = Theme.of(context).brightness == Brightness.dark;
-    // The mark is the app's own icon: Light Glass on a light page, Polished
-    // Metal on a dark one.
-    _logo = AssetImage(BrandIcon.pngOf(_dark));
     _nameAsset = AssetImage(
       _dark ? 'assets/intro_name_dark.png' : 'assets/intro_name.png',
     );

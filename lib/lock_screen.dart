@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-
-import 'brand_icon.dart';
 import 'package:flutter/services.dart';
 
 import 'strings.dart';
@@ -46,10 +44,7 @@ class LockScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: Image.asset(
-                  BrandIcon.pngFor(context),
-                  fit: BoxFit.contain,
-                ),
+                child: Image.asset('assets/logo.png', fit: BoxFit.contain),
               ),
               const SizedBox(height: 22),
               Text(
