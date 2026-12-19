@@ -91,7 +91,14 @@ void main() {
 
   test('sprinkler index.html is byte-identical to the live site copy', () async {
     final file = File('assets/tools/sprinkler/index.html');
-    final bytes = await file.readAsBytes();
+    final raw = await file.readAsBytes();
+    // A Windows checkout can carry CRLF endings while the page itself is LF,
+    // so this test passed on Android and failed on the Windows job. The digest
+    // is taken over the content, not over the checkout's line endings.
+    final bytes = raw.contains(13)
+        ? utf8.encode(
+            utf8.decode(raw, allowMalformed: true).replaceAll('\r\n', '\n'))
+        : raw;
     final digest = sha256Hex(bytes);
     expect(
       digest,

@@ -60,6 +60,29 @@ class SettingsPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
               children: [
+                _GroupLabel(
+                    text: state.ar ? 'الحساب' : 'Account', c: c),
+                _Group(
+                  c: c,
+                  children: [
+                    _Row(
+                      c: c,
+                      icon: Icons.person_rounded,
+                      color: kBlue,
+                      title: state.ar ? 'مسجّل بالإيميل' : 'Signed in as',
+                      value: state.auth.user?.email ?? '',
+                      onTap: () {},
+                    ),
+                    _Row(
+                      c: c,
+                      icon: Icons.logout_rounded,
+                      color: kRed,
+                      title: state.ar ? 'تسجيل الخروج' : 'Sign out',
+                      value: '',
+                      onTap: () => _signOut(context, state),
+                    ),
+                  ],
+                ),
                 _GroupLabel(text: s.security, c: c),
                 _Group(
                   c: c,
@@ -135,6 +158,38 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
+
+  Future<void> _signOut(BuildContext context, AppState state) async {
+    final ar = state.ar;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          ar ? 'تسجيل الخروج؟' : 'Sign out?',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          ar
+              ? 'هترجع لشاشة تسجيل الدخول. الأدوات شغالة أوفلاين زي ما هي.'
+              : 'You will be back at the sign-in screen. The tools still work offline.',
+          style: const TextStyle(fontSize: 12.5, height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(ar ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(ar ? 'خروج' : 'Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await state.auth.signOut();
+  }
 
   Future<void> _enableLock(BuildContext context, AppState state, S s) async {
     final lock = state.lock;

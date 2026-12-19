@@ -361,7 +361,11 @@ jobs:
           [Run]
           Filename: "{app}\\m_shaban_app.exe"; Description: "{cm:LaunchProgram,M.Shaban}"; Flags: nowait postinstall skipifsilent
           ISS
-          # Inno wants CRLF line endings in the script.
+          # The heredoc above is indented to sit inside the YAML block, and
+          # Inno only reads its section headers ([Setup], [Files], ...) when
+          # they start the line. Strip the indent, then give it the CRLF
+          # endings Inno expects.
+          sed -i 's/^[[:space:]]*//' installer.iss
           sed -i 's/$/\r/' installer.iss
           "$iscc" /Qp installer.iss
           test -f M.Shaban-Setup.exe || { echo "::error::the installer was not produced"; exit 1; }

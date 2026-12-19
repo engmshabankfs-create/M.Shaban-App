@@ -1,0 +1,256 @@
+import 'package:flutter/material.dart';
+
+import 'auth_service.dart';
+import 'main.dart' show AppScope;
+import 'theme.dart';
+
+/// The account screen: his email and password, with his name and mobile kept
+/// with the account. The same page serves a new account and an existing one.
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key, required this.auth});
+
+  final AuthService auth;
+
+  @override
+  State<AuthPage> createState() => _AuthPageState();
+}
+
+class _AuthPageState extends State<AuthPage> {
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+
+  bool _signUp = true;
+  bool _busy = false;
+  bool _hidden = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final ar = AppScope.of(context).ar;
+    if (_busy) return;
+    if (_email.text.trim().isEmpty || _password.text.isEmpty) {
+      setState(() => _error = ar ? 'اكتب الإيميل والباسورد' : 'Enter email and password');
+      return;
+    }
+    if (_signUp && _name.text.trim().isEmpty) {
+      setState(() => _error = ar ? 'اكتب اسمك' : 'Enter your name');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_signUp) {
+        await widget.auth.signUp(
+          email: _email.text,
+          password: _password.text,
+          name: _name.text,
+          phone: _phone.text,
+        );
+      } else {
+        await widget.auth.signIn(
+          email: _email.text,
+          password: _password.text,
+        );
+      }
+    } on AuthError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = ar ? 'حصلت مشكلة، جرّب تاني' : 'Something went wrong');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final ar = state.ar;
+    final c = AppColors(state.dark);
+
+    return Scaffold(
+      backgroundColor: c.page,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipOval(
+                  child: Image.asset('assets/logo.png', width: 84, height: 84),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  _signUp
+                      ? (ar ? 'اعمل حسابك' : 'Create your account')
+                      : (ar ? 'تسجيل الدخول' : 'Sign in'),
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    color: c.text,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  ar
+                      ? 'حسابك بيفضل معاك على الجهاز'
+                      : 'Your account stays with you on this device',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: c.secondary),
+                ),
+                const SizedBox(height: 22),
+                if (_signUp) ...[
+                  _field(
+                    c: c,
+                    controller: _name,
+                    hint: ar ? 'الاسم' : 'Name',
+                    icon: Icons.person_outline_rounded,
+                    keyboard: TextInputType.name,
+                  ),
+                  const SizedBox(height: 12),
+                  _field(
+                    c: c,
+                    controller: _phone,
+                    hint: ar ? 'الموبايل' : 'Mobile',
+                    icon: Icons.phone_outlined,
+                    keyboard: TextInputType.phone,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                _field(
+                  c: c,
+                  controller: _email,
+                  hint: ar ? 'الإيميل' : 'Email',
+                  icon: Icons.mail_outline_rounded,
+                  keyboard: TextInputType.emailAddress,
+                ),
+                const SizedBox(height: 12),
+                _field(
+                  c: c,
+                  controller: _password,
+                  hint: ar ? 'الباسورد' : 'Password',
+                  icon: Icons.lock_outline_rounded,
+                  obscure: _hidden,
+                  trailing: IconButton(
+                    onPressed: () => setState(() => _hidden = !_hidden),
+                    icon: Icon(
+                      _hidden
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 19,
+                      color: c.secondary,
+                    ),
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12, color: kRed),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kBlue,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: _busy
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                            ),
+                          )
+                        : Text(
+                            _signUp
+                                ? (ar ? 'إنشاء الحساب' : 'Create account')
+                                : (ar ? 'دخول' : 'Sign in'),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                            _signUp = !_signUp;
+                            _error = null;
+                          }),
+                  child: Text(
+                    _signUp
+                        ? (ar ? 'عندي حساب بالفعل' : 'I already have an account')
+                        : (ar ? 'معنديش حساب — أعمل واحد' : 'No account yet — create one'),
+                    style: TextStyle(fontSize: 12.5, color: c.accent),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _field({
+    required AppColors c,
+    required TextEditingController controller,
+    required String hint,
+    required IconData icon,
+    TextInputType? keyboard,
+    bool obscure = false,
+    Widget? trailing,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboard,
+      obscureText: obscure,
+      style: TextStyle(fontSize: 13.5, color: c.text),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(fontSize: 13, color: c.secondary),
+        prefixIcon: Icon(icon, size: 19, color: c.secondary),
+        suffixIcon: trailing,
+        filled: true,
+        fillColor: c.card,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(13),
+          borderSide: BorderSide(color: c.separator),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(13),
+          borderSide: BorderSide(color: c.accent, width: 1.4),
+        ),
+      ),
+    );
+  }
+}
