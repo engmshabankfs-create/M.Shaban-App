@@ -176,35 +176,48 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Column(
         children: [
-          Stack(
-            children: [
-              SizedBox(
-                height: 96,
-                width: double.infinity,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 92),
-                  child: Center(child: lockup),
-                ),
-              ),
-              if (accountEmail != null)
-                PositionedDirectional(
-                  start: 0,
-                  top: 24,
-                  child: _AccountChip(
-                    c: AppColors(dark),
-                    name: accountName ?? '',
-                    email: accountEmail!,
-                    photo: accountPhoto,
-                    onTap: onAccount,
+          // The lockup keeps its own space and the account keeps the corner:
+          // the space given to the account is taken out of the lockup's box,
+          // so the two can never sit on top of each other. On a narrow phone
+          // the account drops its text and stays a picture.
+          LayoutBuilder(builder: (context, box) {
+            final narrow = box.maxWidth < 320;
+            final startSpace =
+                accountEmail == null ? 0.0 : (narrow ? 44.0 : 118.0);
+            return Stack(
+              children: [
+                SizedBox(
+                  height: 96,
+                  width: double.infinity,
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: 56 + startSpace,
+                      end: 56,
+                    ),
+                    child: Center(child: lockup),
                   ),
                 ),
-              PositionedDirectional(
-                end: 0,
-                top: 8,
-                child: _Bell(count: unreadCount, onTap: onBell),
-              ),
-            ],
-          ),
+                if (accountEmail != null)
+                  PositionedDirectional(
+                    start: 0,
+                    top: 22,
+                    child: _AccountChip(
+                      c: AppColors(dark),
+                      name: accountName ?? '',
+                      email: accountEmail!,
+                      photo: accountPhoto,
+                      onTap: onAccount,
+                      compact: narrow,
+                    ),
+                  ),
+                PositionedDirectional(
+                  end: 0,
+                  top: 8,
+                  child: _Bell(count: unreadCount, onTap: onBell),
+                ),
+              ],
+            );
+          }),
           Container(
             height: 1,
             margin: const EdgeInsets.only(top: 2, left: 6, right: 6),
@@ -236,6 +249,7 @@ class _AccountChip extends StatelessWidget {
     required this.email,
     required this.photo,
     required this.onTap,
+    this.compact = false,
   });
 
   final AppColors c;
@@ -243,6 +257,10 @@ class _AccountChip extends StatelessWidget {
   final String email;
   final String? photo;
   final VoidCallback onTap;
+
+  /// A narrow header shows the picture alone: no room for text without
+  /// pushing it into the lockup.
+  final bool compact;
 
   /// `eng.m.shaban.kfs@gmail.com` becomes `…kfs@gmail.com`: enough to tell
   /// which account it is, not enough to read the whole address.
@@ -273,6 +291,7 @@ class _AccountChip extends StatelessWidget {
                   ? null
                   : Icon(Icons.person, size: 15, color: c.secondary),
             ),
+            if (!compact) ...[
             const SizedBox(width: 6),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 84),
@@ -299,6 +318,7 @@ class _AccountChip extends StatelessWidget {
                 ],
               ),
             ),
+            ],
           ],
         ),
       ),

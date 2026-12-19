@@ -104,11 +104,14 @@ class AccountPage extends StatelessWidget {
           Icon(icon, size: 18, color: c.secondary),
           const SizedBox(width: 12),
           Text(label, style: TextStyle(fontSize: 12.5, color: c.secondary)),
-          const Spacer(),
-          Flexible(
+          const SizedBox(width: 14),
+          // The whole address, on one line where it fits and two where it
+          // does not, instead of being cut in the middle of the name.
+          Expanded(
             child: Text(
               value,
               textAlign: TextAlign.end,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12.5, color: c.text),
             ),
