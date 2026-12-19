@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'account_scope.dart';
 import 'auth_page.dart';
 import 'account_page.dart';
 import 'auth_service.dart';
@@ -64,12 +65,14 @@ Future<void> main() async {
 
 /// App-wide settings: language, theme, app lock, recently used tools.
 class AppState extends ChangeNotifier {
-  AppState({LockService? lock}) : lock = lock ?? LockService();
+  AppState({LockService? lock, AuthService? authService})
+      : lock = lock ?? LockService(),
+        auth = authService ?? AuthService();
 
   final LockService lock;
 
   /// Email and password accounts on Firebase; the account stays with him.
-  final AuthService auth = AuthService();
+  final AuthService auth;
 
   bool ar = true;
   bool dark = false;
@@ -103,7 +106,7 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     try {
-      await _store.write(key: _favKey, value: jsonEncode(favorites));
+      await AccountScope.writeSecret(_favKey, jsonEncode(favorites));
     } catch (_) {}
   }
 
@@ -112,7 +115,7 @@ class AppState extends ChangeNotifier {
   Future<void> _checkNewTools() async {
     const key = 'ms_known_tools';
     try {
-      final raw = await _store.read(key: key);
+      final raw = await AccountScope.readSecret(key);
       final known = raw == null || raw.isEmpty
           ? <String>{}
           : (jsonDecode(raw) as List).map((e) => '$e').toSet();
@@ -137,9 +140,9 @@ class AppState extends ChangeNotifier {
         }
         notifyListeners();
       }
-      await _store.write(
-        key: key,
-        value: jsonEncode([for (final c in kCards) c.id]),
+      await AccountScope.writeSecret(
+        key,
+        jsonEncode([for (final c in kCards) c.id]),
       );
     } catch (_) {}
   }
@@ -151,8 +154,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> _announceSections() async {
     try {
-      final raw = await _store.read(key: _sectionsKey);
-      final known = await _store.read(key: 'ms_known_tools');
+      final raw = await AccountScope.readSecret(_sectionsKey);
+      final known = await AccountScope.readSecret('ms_known_tools');
       final firstRun = known == null || known.isEmpty;
       final seen = raw == null || raw.isEmpty
           ? <String>{}
@@ -178,13 +181,13 @@ class AppState extends ChangeNotifier {
         added = true;
       }
       if (added) notifyListeners();
-      await _store.write(key: _sectionsKey, value: jsonEncode(seen.toList()));
+      await AccountScope.writeSecret(_sectionsKey, jsonEncode(seen.toList()));
     } catch (_) {}
   }
 
   Future<void> _loadFavorites() async {
     try {
-      final raw = await _store.read(key: _favKey);
+      final raw = await AccountScope.readSecret(_favKey);
       if (raw == null || raw.isEmpty) return;
       final list = (jsonDecode(raw) as List).map((e) => '$e').toList();
       favorites
@@ -205,6 +208,17 @@ class AppState extends ChangeNotifier {
     await lock.init();
     lock.addListener(notifyListeners);
     await auth.init();
+    // Whose data this is decides where every setting is read from and written
+    // to. The device-level data older builds left behind is handed to whoever
+    // is signed in now, once.
+    try {
+      await AccountScope.use(auth.user?.id);
+      _scopeUid = AccountScope.uid;
+      await AccountScope.migrateLegacyOnce();
+    } catch (_) {
+      // A storage that is not ready only costs the scoping, never the start.
+    }
+    auth.addListener(_onAccountChanged);
     auth.addListener(notifyListeners);
     await _loadFavorites();
     await _announceSections();
@@ -214,8 +228,8 @@ class AppState extends ChangeNotifier {
     // look, and whether the welcome screen has already been answered.
     try {
       final prefs = await SharedPreferences.getInstance();
-      ar = prefs.getBool('ms_lang_ar') ?? true;
-      themeMode = prefs.getString('ms_theme') ?? 'system';
+      ar = await AccountScope.getBool('ms_lang_ar') ?? true;
+      themeMode = await AccountScope.getString('ms_theme') ?? 'system';
       themePinned = themeMode != 'system';
       // Once the screen has been answered the flag is on the device and it
       // never comes back by itself. This build is the first to ask, so an
@@ -238,8 +252,7 @@ class AppState extends ChangeNotifier {
   /// written where the activity can read it at launch (MainActivity does).
   Future<void> _rememberTheme() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('ms_dark', dark);
+      await AccountScope.setBool('ms_dark', dark);
     } catch (_) {}
     // The Windows runner paints the window before Flutter exists, so it needs
     // the colour in a place it can read without the engine: a small file
@@ -257,6 +270,35 @@ class AppState extends ChangeNotifier {
     }
     // The window's title icon is the app's one icon, the same in both themes.
     setWindowIcon(BrandIcon.ico);
+  }
+
+  /// The signed-in account changed, or he signed out. Everything the app
+  /// remembers is reloaded from that account's own namespace, so nothing of
+  /// one account is ever shown under another.
+  String _scopeUid = '';
+
+  Future<void> _onAccountChanged() async {
+    final uid = auth.user?.id ?? '';
+    if (uid == _scopeUid) return;
+    _scopeUid = uid;
+    await AccountScope.use(uid);
+    favorites.clear();
+    notices.clear();
+    await _loadFavorites();
+    try {
+      ar = await AccountScope.getBool('ms_lang_ar') ?? true;
+      themeMode = await AccountScope.getString('ms_theme') ?? 'system';
+      themePinned = themeMode != 'system';
+      dark = themeMode == 'system'
+          ? WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+              Brightness.dark
+          : themeMode == 'dark';
+      appDark.value = dark;
+    } catch (_) {}
+    await _rememberTheme();
+    await _announceSections();
+    await _checkNewTools();
+    notifyListeners();
   }
 
   /// A tool page flipped its own light/dark switch: the app follows, so the
@@ -290,8 +332,7 @@ class AppState extends ChangeNotifier {
     ar = value;
     notifyListeners();
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('ms_lang_ar', ar);
+      await AccountScope.setBool('ms_lang_ar', ar);
     } catch (_) {}
   }
 
@@ -308,8 +349,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await _rememberTheme();
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('ms_theme', mode);
+      await AccountScope.setString('ms_theme', mode);
     } catch (_) {}
   }
 
