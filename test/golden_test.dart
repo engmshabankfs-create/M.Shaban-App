@@ -98,6 +98,13 @@ void main() {
     await tester.pumpAndSettle();
     await _capture(tester, 'home');
 
+    // Bottom of the home list: last cards + recently used, clear of the bar.
+    await tester.drag(find.byType(ListView).first, const Offset(0, -1400));
+    await tester.pumpAndSettle();
+    await _capture(tester, 'home_bottom');
+    await tester.drag(find.byType(ListView).first, const Offset(0, 1400));
+    await tester.pumpAndSettle();
+
     // The home screen really shows his cards.
     expect(find.text('أدوات التكييف'), findsOneWidget);
     expect(find.text('محوّل الوحدات'), findsOneWidget);
