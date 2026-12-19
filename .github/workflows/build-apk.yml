@@ -418,6 +418,11 @@ jobs:
           if ! "$iscc" /Qp installer.iss > /tmp/iscc.log 2>&1; then
             echo "::error::ISCC failed to compile the installer"
             tail -40 /tmp/iscc.log || true
+            tail -10 /tmp/iscc.log | while IFS= read -r line; do
+              echo "::error title=iscc::$line"
+            done
+            echo "--- installer.iss head ---"
+            head -30 installer.iss || true
             exit 1
           fi
           test -f M.Shaban-Setup.exe || { echo "::error::the installer was not produced"; exit 1; }
