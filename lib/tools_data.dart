@@ -179,6 +179,17 @@ const List<ToolInfo> kCards = [
     color: Color(0xFF2FB37A),
     section: true,
   ),
+  ToolInfo(
+    id: 'interview',
+    en: 'Interview Questions',
+    ar: 'أسئلة إنترفيو',
+    subEn: 'Interview Questions',
+    subAr: 'أسئلة وأجوبة للمهندسين حديثي التخرج',
+    photo: 'assets/photos/tools.jpg',
+    icon: Icons.question_answer_rounded,
+    color: Color(0xFF5856D6),
+    ready: true,
+  ),
 ];
 
 /// The quick chips under the search field: his four web tools, one tap away.
