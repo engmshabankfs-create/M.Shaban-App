@@ -170,7 +170,10 @@ class SettingsPage extends StatelessWidget {
                 // Last of all, in its own group and in the warning colour:
                 // deleting the account is not a setting like the others.
                 _GroupLabel(
-                    text: state.ar ? 'منطقة الخطر' : 'Danger zone', c: kRed),
+                  text: state.ar ? 'منطقة الخطر' : 'Danger zone',
+                  c: c,
+                  color: kRed,
+                ),
                 _Group(
                   c: c,
                   children: [
@@ -520,10 +523,13 @@ class SettingsPage extends StatelessWidget {
 }
 
 class _GroupLabel extends StatelessWidget {
-  const _GroupLabel({required this.text, required this.c});
+  const _GroupLabel({required this.text, required this.c, this.color});
 
   final String text;
   final AppColors c;
+
+  /// A warning group says so in its own colour.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -534,7 +540,7 @@ class _GroupLabel extends StatelessWidget {
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          color: c.secondary,
+          color: color ?? c.secondary,
         ),
       ),
     );
