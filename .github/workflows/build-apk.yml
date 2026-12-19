@@ -388,13 +388,196 @@ jobs:
           grep -q 'include(flutter/generated_plugins.cmake)' "$c" || { echo "CMakeLists: plugins include not found"; exit 1; }
           grep -q '_SILENCE_EXPERIMENTAL_COROUTINE' "$c" || sed -i 's|^include(flutter/generated_plugins.cmake)|add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)\n\ninclude(flutter/generated_plugins.cmake)|' "$c"
           grep -n '_SILENCE_EXPERIMENTAL_COROUTINE' "$c" || { echo "CMakeLists: definition not added"; exit 1; }
-          f=windows/runner/main.cpp
-          sed -i 's/window.Create(L"[^"]*"/window.Create(L"M.Shaban"/' "$f"
-          grep -q 'SetQuitOnClose(true);' "$f" || { echo "main.cpp: SetQuitOnClose not found"; exit 1; }
-          sed -i '/window.SetQuitOnClose(true);/a\  ::ShowWindow(window.GetHandle(), SW_SHOWMAXIMIZED);' "$f"
-          grep -n 'window.Create\|SetQuitOnClose\|ShowWindow' "$f"
-          grep -q 'M.Shaban' "$f" || { echo "window title not patched"; exit 1; }
-          grep -q 'SW_SHOWMAXIMIZED' "$f" || { echo "maximise not patched"; exit 1; }
+          cat <<'THEME_EOF' | sed 's/^          //' > windows/runner/app_theme.h
+          #ifndef RUNNER_APP_THEME_H_
+          #define RUNNER_APP_THEME_H_
+
+          #include <windows.h>
+
+          #include <cstdio>
+          #include <cstdlib>
+          #include <string>
+
+          // The colour the window paints before Flutter has drawn anything. The app
+          // writes its own theme beside the window state and the runner uses it, so the
+          // frame before the first frame is the app's own colour instead of white.
+          namespace AppTheme {
+
+          inline std::wstring StateDir() {
+            wchar_t* local = nullptr;
+            size_t length = 0;
+            std::wstring dir;
+            if (_wdupenv_s(&local, &length, L"LOCALAPPDATA") == 0 && local != nullptr) {
+              dir = local;
+              free(local);
+            }
+            if (dir.empty()) {
+              return std::wstring();
+            }
+            return dir + L"\\M.Shaban";
+          }
+
+          inline bool WindowsAppsAreLight() {
+            DWORD light = 1;
+            DWORD size = sizeof(light);
+            if (RegGetValueW(
+                    HKEY_CURRENT_USER,
+                    L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                    L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light,
+                    &size) != ERROR_SUCCESS) {
+              return true;
+            }
+            return light != 0;
+          }
+
+          inline COLORREF BackgroundColour() {
+            const std::wstring dir = StateDir();
+            if (!dir.empty()) {
+              const std::wstring path = dir + L"\\theme.txt";
+              FILE* file = nullptr;
+              if (_wfopen_s(&file, path.c_str(), L"rb") == 0 && file != nullptr) {
+                char text[32] = {0};
+                const size_t read = fread(text, 1, sizeof(text) - 1, file);
+                fclose(file);
+                const std::string value(text, read);
+                if (value.find("light") != std::string::npos) {
+                  return RGB(0xFA, 0xFA, 0xFB);
+                }
+                if (value.find("dark") != std::string::npos) {
+                  return RGB(0x00, 0x00, 0x00);
+                }
+              }
+            }
+            return WindowsAppsAreLight() ? RGB(0xFA, 0xFA, 0xFB) : RGB(0x00, 0x00, 0x00);
+          }
+
+          }  // namespace AppTheme
+
+          #endif  // RUNNER_APP_THEME_H_
+          THEME_EOF
+          cat <<'MAIN_EOF' | sed 's/^          //' > windows/runner/main.cpp
+          #include <flutter/dart_project.h>
+          #include <flutter/flutter_view_controller.h>
+          #include <windows.h>
+
+          #include <cstdio>
+          #include <cstdlib>
+          #include <string>
+          #include <vector>
+
+          #include "app_theme.h"
+          #include "flutter_window.h"
+          #include "utils.h"
+
+          namespace {
+
+          // The window he was last looking at, kept beside the theme the app writes, so
+          // the next launch opens the same way instead of a small window in the middle.
+          bool ReadWindowState(int* x, int* y, int* width, int* height, bool* maximised) {
+            const std::wstring dir = AppTheme::StateDir();
+            if (dir.empty()) {
+              return false;
+            }
+            const std::wstring path = dir + L"\\window.txt";
+            FILE* file = nullptr;
+            if (_wfopen_s(&file, path.c_str(), L"rb") != 0 || file == nullptr) {
+              return false;
+            }
+            int left = 0, top = 0, w = 0, h = 0, maxed = 1;
+            const int read =
+                fwscanf_s(file, L"%d %d %d %d %d", &left, &top, &w, &h, &maxed);
+            fclose(file);
+            if (read != 5 || w < 480 || h < 360) {
+              return false;
+            }
+            *x = left;
+            *y = top;
+            *width = w;
+            *height = h;
+            *maximised = maxed != 0;
+            return true;
+          }
+
+          void SaveWindowState(HWND window) {
+            const std::wstring dir = AppTheme::StateDir();
+            if (dir.empty()) {
+              return;
+            }
+            CreateDirectoryW(dir.c_str(), nullptr);
+            WINDOWPLACEMENT placement = {};
+            placement.length = sizeof(placement);
+            if (!GetWindowPlacement(window, &placement)) {
+              return;
+            }
+            const RECT r = placement.rcNormalPosition;
+            const int maximised = placement.showCmd == SW_SHOWMAXIMIZED ? 1 : 0;
+            const std::wstring path = dir + L"\\window.txt";
+            FILE* file = nullptr;
+            if (_wfopen_s(&file, path.c_str(), L"wb") != 0 || file == nullptr) {
+              return;
+            }
+            fwprintf(file, L"%ld %ld %ld %ld %d\n", r.left, r.top, r.right - r.left,
+                     r.bottom - r.top, maximised);
+            fclose(file);
+          }
+
+          }  // namespace
+
+          int APIENTRY wWinMain(HINSTANCE instance,
+                                HINSTANCE prev,
+                                wchar_t* command_line,
+                                int show_command) {
+            // Attach to console when present (e.g., 'flutter run') or create a
+            // new console when running with a debugger.
+            if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
+              CreateAndAttachConsole();
+            }
+
+            // Initialize COM, so that it is available for use in the library and/or
+            // plugins.
+            ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+            flutter::DartProject project(L"data");
+
+            std::vector<std::string> command_line_arguments = GetCommandLineArguments();
+
+            project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
+
+            FlutterWindow window(project);
+            int x = 80, y = 60, width = 1280, height = 820;
+            bool maximised = true;
+            const bool restored = ReadWindowState(&x, &y, &width, &height, &maximised);
+            if (!restored) {
+              // Nothing saved yet: the first time is the whole screen, never a small
+              // window sitting in the middle of it.
+              maximised = true;
+            }
+            Win32Window::Point origin(x, y);
+            Win32Window::Size size(width, height);
+            if (!window.Create(L"M.Shaban", origin, size)) {
+              return EXIT_FAILURE;
+            }
+            window.SetQuitOnClose(true);
+            ::ShowWindow(window.GetHandle(),
+                         maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+
+            ::MSG msg;
+            while (::GetMessage(&msg, nullptr, 0, 0)) {
+              if (msg.message == WM_CLOSE && msg.hwnd == window.GetHandle()) {
+                SaveWindowState(msg.hwnd);
+              }
+              ::TranslateMessage(&msg);
+              ::DispatchMessage(&msg);
+            }
+
+            ::CoUninitialize();
+            return EXIT_SUCCESS;
+          }
+          MAIN_EOF
+          test -s windows/runner/app_theme.h || { echo "::error::app_theme.h not written"; exit 1; }
+          grep -q 'ReadWindowState' windows/runner/main.cpp || { echo "::error::window state not read"; exit 1; }
+          grep -q 'SaveWindowState' windows/runner/main.cpp || { echo "::error::window state not saved"; exit 1; }
+          grep -q 'M.Shaban' windows/runner/main.cpp || { echo "::error::window title not set"; exit 1; }
           # His own icon instead of Flutter's: the exe icon comes from the
           # resource file, and the window and taskbar take the same one.
           cp assets/app_icon.ico windows/runner/resources/app_icon.ico
@@ -407,8 +590,9 @@ jobs:
           # frame. The template's COLOR_WINDOW is white, which is the flash he
           # sees on opening; it takes the opening screen's colour instead.
           grep -n 'hbrBackground' "$w" || true
-          sed -i 's|window_class\.hbrBackground *= *[^;]*;|window_class.hbrBackground = CreateSolidBrush(RGB(0xFA, 0xFA, 0xFB));|' "$w"
-          grep -q 'CreateSolidBrush' "$w" || { echo "::error::window background not patched"; exit 1; }
+          grep -q '#include "app_theme.h"' "$w" || sed -i '0,/#include "win32_window.h"/s||#include "app_theme.h"\n#include "win32_window.h"|' "$w"
+          sed -i 's|window_class\.hbrBackground *= *[^;]*;|window_class.hbrBackground = CreateSolidBrush(AppTheme::BackgroundColour());|' "$w"
+          grep -q 'AppTheme::BackgroundColour' "$w" || { echo "::error::window background not patched"; exit 1; }
           grep -n 'IDI_APP_ICON' "$w" || true
           grep -n 'CreateSolidBrush' "$w" || true
 
