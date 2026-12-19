@@ -203,8 +203,18 @@ jobs:
 
       - name: Build release APKs
         # One APK per architecture, so a phone downloads roughly 40 MB
-        # instead of the 73 MB fat APK.
-        run: flutter build apk --release --split-per-abi --dart-define=APP_VERSION=${{ steps.version.outputs.value }}
+        # instead of the 73 MB fat APK. The output is captured so the real
+        # reason of a failure reaches the annotations, which is all a public
+        # repo shows without the log.
+        run: |
+          set +e
+          out=$(flutter build apk --release --split-per-abi --dart-define=APP_VERSION=${{ steps.version.outputs.value }} 2>&1)
+          code=$?
+          echo "$out" | tail -80
+          echo "$out" | grep -iE 'error|failure|exception|what went wrong|Caused by' | head -15 | while IFS= read -r line; do
+            echo "::error title=apk-build::$line"
+          done
+          exit $code
 
       - name: Check the merged manifest
         # Proves the install permission, the plugin's FileProvider and the
