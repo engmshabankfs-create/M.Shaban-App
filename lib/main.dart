@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -429,6 +431,30 @@ class _RootShellState extends State<RootShell> {
       const SettingsPage(),
     ];
 
+    // A desktop window has room for a real sidebar, which is the shape he
+    // picked for the Windows build. The phone keeps its bottom bar.
+    final desktop = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+    if (desktop) {
+      return Scaffold(
+        backgroundColor: c.page,
+        body: Row(
+          children: [
+            _SideBar(
+              index: _index,
+              s: s,
+              colors: c,
+              onSelect: _go,
+              onCentre: () => _openConverter(context),
+            ),
+            Expanded(
+              child: IndexedStack(index: _index, children: pages),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: c.page,
       body: IndexedStack(index: _index, children: pages),
@@ -438,6 +464,117 @@ class _RootShellState extends State<RootShell> {
         colors: c,
         onSelect: _go,
         onCentre: () => _openConverter(context),
+      ),
+    );
+  }
+}
+
+/// The desktop sidebar: his lockup at the top, the same four destinations, and
+/// the converter at the bottom. Light, like the mock he chose.
+class _SideBar extends StatelessWidget {
+  const _SideBar({
+    required this.index,
+    required this.s,
+    required this.colors,
+    required this.onSelect,
+    required this.onCentre,
+  });
+
+  final int index;
+  final S s;
+  final AppColors colors;
+  final void Function(int) onSelect;
+  final VoidCallback onCentre;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = colors.dark;
+    return Container(
+      width: 216,
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: BorderDirectional(
+          end: BorderSide(color: colors.separator),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+            child: Image.asset(
+              dark ? 'assets/header_lockup_dark.png' : 'assets/header_lockup.png',
+              height: 52,
+              fit: BoxFit.contain,
+            ),
+          ),
+          Divider(height: 1, color: colors.separator),
+          const SizedBox(height: 8),
+          _sideItem(0, Icons.home_rounded, s.navHome),
+          _sideItem(1, Icons.grid_view_rounded, s.navTools),
+          _sideItem(2, Icons.star_rounded, s.navFavorites),
+          _sideItem(3, Icons.settings_rounded, s.navSettings),
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+            child: SizedBox(
+              height: 42,
+              child: FilledButton.icon(
+                onPressed: onCentre,
+                icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                label: Text(
+                  s.ar ? 'الكونفرتر' : 'Converter',
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: kBlue,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            child: Text(
+              s.designedBy,
+              style: TextStyle(fontSize: 9.5, color: colors.secondary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sideItem(int i, IconData icon, String label) {
+    final on = i == index;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Material(
+        color: on ? kBlue.withValues(alpha: 0.12) : Colors.transparent,
+        borderRadius: BorderRadius.circular(11),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: () => onSelect(i),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
+            child: Row(
+              children: [
+                Icon(icon, size: 19, color: on ? kBlue : colors.secondary),
+                const SizedBox(width: 11),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                    color: on ? kBlue : colors.text,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
