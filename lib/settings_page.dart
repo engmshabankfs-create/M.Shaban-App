@@ -4,6 +4,7 @@ import 'lock_screen.dart';
 import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
 import 'theme.dart';
+import 'update_check.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, this.onBack});
@@ -141,6 +142,16 @@ class SettingsPage extends StatelessWidget {
                       value: s.version,
                       onTap: () => _info(context, s, c, s.aboutApp),
                     ),
+                    _Row(
+                      c: c,
+                      icon: Icons.system_update_alt_rounded,
+                      color: kGreen,
+                      title: state.ar
+                          ? 'تحقق من وجود تحديث'
+                          : 'Check for updates',
+                      value: '',
+                      onTap: () => _checkUpdate(context, state),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -158,6 +169,20 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
+
+  /// Looks for a newer build and says so either way: the update sheet when
+  /// there is one, a short line when he is already current.
+  Future<void> _checkUpdate(BuildContext context, AppState state) async {
+    final ar = state.ar;
+    _toast(context, ar ? 'بيدوّر على تحديث…' : 'Looking for an update…');
+    final update = await findAppUpdate();
+    if (!context.mounted) return;
+    if (update == null) {
+      _toast(context, ar ? 'إنت على آخر إصدار' : 'You are on the latest version');
+      return;
+    }
+    await maybeShowAppUpdate(context, ar: ar);
+  }
 
   Future<void> _signOut(BuildContext context, AppState state) async {
     final ar = state.ar;

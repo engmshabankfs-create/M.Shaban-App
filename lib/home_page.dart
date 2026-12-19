@@ -69,7 +69,7 @@ class _HomePageState extends State<HomePage> {
               children: [
                 _Header(
                   dark: state.dark,
-                  unread: state.unread,
+                  unreadCount: state.unreadCount,
                   onBell: widget.onOpenNotifications,
                 ),
                 Padding(
@@ -121,12 +121,12 @@ class _HomePageState extends State<HomePage> {
 class _Header extends StatelessWidget {
   const _Header({
     required this.dark,
-    required this.unread,
+    required this.unreadCount,
     required this.onBell,
   });
 
   final bool dark;
-  final bool unread;
+  final int unreadCount;
   final VoidCallback onBell;
 
   @override
@@ -157,7 +157,7 @@ class _Header extends StatelessWidget {
               PositionedDirectional(
                 end: 0,
                 top: 8,
-                child: _Bell(unread: unread, onTap: onBell),
+                child: _Bell(count: unreadCount, onTap: onBell),
               ),
             ],
           ),
@@ -183,9 +183,9 @@ class _Header extends StatelessWidget {
 }
 
 class _Bell extends StatelessWidget {
-  const _Bell({required this.unread, required this.onTap});
+  const _Bell({required this.count, required this.onTap});
 
-  final bool unread;
+  final int count;
   final VoidCallback onTap;
 
   @override
@@ -208,17 +208,29 @@ class _Bell extends StatelessWidget {
               ),
             ),
           ),
-          if (unread)
+          // A number, never a bare dot: one notice shows 1, two show 2, and
+          // nothing at all shows nothing.
+          if (count > 0)
             PositionedDirectional(
-              start: 4,
-              top: 5,
+              start: 1,
+              top: 2,
               child: Container(
-                width: 10,
-                height: 10,
+                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: kRed,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: page, width: 2),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: page, width: 1.5),
+                ),
+                child: Text(
+                  '$count',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9.5,
+                    height: 1.1,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
