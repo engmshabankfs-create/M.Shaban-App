@@ -107,11 +107,13 @@ jobs:
           for d in drawable drawable-v21 drawable-night drawable-night-v21; do
             mkdir -p "android/app/src/main/res/$d"
           done
+          # A literal colour in android:drawable is rejected from v21 on, so the
+          # window background is a plain rectangle shape filled with the colour.
           for d in drawable drawable-v21; do
-            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item android:drawable="#FAFAFB" />' '</layer-list>' > "android/app/src/main/res/$d/launch_background.xml"
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item>' '        <shape android:shape="rectangle">' '            <solid android:color="#FAFAFB" />' '        </shape>' '    </item>' '</layer-list>' > "android/app/src/main/res/$d/launch_background.xml"
           done
           for d in drawable-night drawable-night-v21; do
-            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item android:drawable="#000000" />' '</layer-list>' > "android/app/src/main/res/$d/launch_background.xml"
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item>' '        <shape android:shape="rectangle">' '            <solid android:color="#000000" />' '        </shape>' '    </item>' '</layer-list>' > "android/app/src/main/res/$d/launch_background.xml"
           done
           grep -q 'FAFAFB' android/app/src/main/res/drawable/launch_background.xml || { echo "::error::light launch background not written"; exit 1; }
           grep -q '000000' android/app/src/main/res/drawable-night/launch_background.xml || { echo "::error::dark launch background not written"; exit 1; }
