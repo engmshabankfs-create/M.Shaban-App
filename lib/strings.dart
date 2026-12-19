@@ -66,4 +66,27 @@ class S {
   String get unit => ar ? 'الوحدة' : 'Unit';
   String get unitsCount => ar ? 'وحدة' : 'units';
   String get designedBy => 'Designed by M. Shaban';
+
+  // Lock
+  String get appLocked => ar ? 'التطبيق مقفول' : 'App locked';
+  String get appLockedHint =>
+      ar ? 'افتح ببصمة الإصبع أو بالرقم السري' : 'Unlock with your fingerprint or passcode';
+  String get unlockFingerprint => ar ? 'افتح ببصمة الإصبع' : 'Unlock with fingerprint';
+  String get usePasscode => ar ? 'استخدم الرقم السري' : 'Use passcode';
+  String get passcodeHint => ar ? '٤ إلى ٦ أرقام' : '4 to 6 digits';
+  String get cancel => ar ? 'إلغاء' : 'Cancel';
+  String get confirm => ar ? 'تأكيد' : 'Confirm';
+  String get setPasscodeTitle => ar ? 'عيّن رقم سري احتياطي' : 'Set a backup passcode';
+  String get confirmPasscodeTitle => ar ? 'أكد الرقم السري' : 'Confirm the passcode';
+  String get enterPasscodeTitle => ar ? 'اكتب الرقم السري' : 'Enter the passcode';
+  String get passcodeMismatch => ar ? 'الرقمين مش متطابقين' : 'The two passcodes do not match';
+  String get wrongPasscode => ar ? 'الرقم السري غلط' : 'Wrong passcode';
+  String get passcodeNotSet => ar ? 'لم يتم التعيين' : 'Not set';
+  String get noBiometricsTitle =>
+      ar ? 'مفيش بصمة مسجلة على الجهاز' : 'No fingerprint set up on this device';
+  String get noBiometricsBody => ar
+      ? 'التطبيق هيتقفل بالرقم السري بس. تقدر تسجل بصمة من إعدادات الجهاز وتفعّلها بعدين.'
+      : 'The app will lock with the passcode only. You can add a fingerprint in the phone settings later.';
+  String get lockOnToast => ar ? 'القفل اتفعّل' : 'Lock is on';
+  String get lockOffToast => ar ? 'القفل اتقفل' : 'Lock is off';
 }
