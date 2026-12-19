@@ -681,7 +681,7 @@ class _SideBar extends StatelessWidget {
                 onPressed: onCentre,
                 icon: const Icon(Icons.swap_horiz_rounded, size: 18),
                 label: Text(
-                  s.ar ? 'الكونفرتر' : 'Converter',
+                  'Converter',
                   style: const TextStyle(fontSize: 12.5),
                 ),
                 style: FilledButton.styleFrom(
