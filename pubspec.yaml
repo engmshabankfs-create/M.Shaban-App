@@ -36,6 +36,7 @@ flutter:
     - assets/icon_hap.png
     - assets/icon_cooling.png
     - assets/header_lockup.png
+    - assets/header_lockup_dark.png
     - assets/sections/
     - assets/photos/
     - assets/tools/esp-pwa/
