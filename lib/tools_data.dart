@@ -48,6 +48,10 @@ class ToolInfo {
   /// Tools listed inside the card's sheet. Empty = nothing inside yet.
   final List<SubTool> sub;
 
+  /// The one line the bell shows the first time this section is on a device.
+  /// A section with a line here announces itself; null stays quiet.
+  final String? noticeBody;
+
   const ToolInfo({
     required this.id,
     required this.en,
@@ -60,6 +64,7 @@ class ToolInfo {
     this.ready = false,
     this.section = false,
     this.sub = const [],
+    this.noticeBody,
   });
 
   String name(bool arabic) => arabic ? ar : en;
@@ -189,6 +194,8 @@ const List<ToolInfo> kCards = [
     icon: Icons.question_answer_rounded,
     color: Color(0xFF5856D6),
     ready: true,
+    noticeBody: '40 سؤال في 4 تصنيفات (ميكانيكا عامة، HVAC، حريق، سباكة) — '
+        'كل سؤال بزرار «إجابة» يفتح الجواب ويقفله.',
   ),
 ];
 

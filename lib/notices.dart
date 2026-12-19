@@ -1,7 +1,7 @@
 /// One line in the bell. Everything that happens in the app that he should
 /// know about lands here: a new update, a tool he has not opened yet, and any
 /// plain message. Tapping a notice takes him to the place it is about.
-enum NoticeKind { update, tool, general }
+enum NoticeKind { update, tool, section, general }
 
 class AppNotice {
   AppNotice({

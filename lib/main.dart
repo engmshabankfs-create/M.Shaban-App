@@ -9,7 +9,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_page.dart';
-import 'account_page.dart';
 import 'auth_service.dart';
 import 'converter_page.dart';
 import 'home_page.dart';
@@ -99,6 +98,9 @@ class AppState extends ChangeNotifier {
           : (jsonDecode(raw) as List).map((e) => '$e').toSet();
       if (known.isNotEmpty) {
         for (final card in kCards) {
+          // A section with its own line announces itself in _announceSections,
+          // so it is not counted twice.
+          if (card.noticeBody != null) continue;
           if (!known.contains(card.id)) {
             notices.add(
               AppNotice(
@@ -119,6 +121,44 @@ class AppState extends ChangeNotifier {
         key: key,
         value: jsonEncode([for (final c in kCards) c.id]),
       );
+    } catch (_) {}
+  }
+
+  /// A section that carries a notice line is announced once on the device:
+  /// the first time it is there, the bell gets one unread entry that opens it.
+  /// A brand-new install stays quiet (there is nothing new to compare to).
+  static const _sectionsKey = 'ms_announced_sections';
+
+  Future<void> _announceSections() async {
+    try {
+      final raw = await _store.read(key: _sectionsKey);
+      final known = await _store.read(key: 'ms_known_tools');
+      final firstRun = known == null || known.isEmpty;
+      final seen = raw == null || raw.isEmpty
+          ? <String>{}
+          : (jsonDecode(raw) as List).map((e) => '$e').toSet();
+      var added = false;
+      for (final card in kCards) {
+        final line = card.noticeBody;
+        if (line == null || line.isEmpty) continue;
+        if (seen.contains(card.id)) continue;
+        seen.add(card.id);
+        if (firstRun) continue;
+        if (notices.any((n) => n.id == 'section-${card.id}')) continue;
+        notices.insert(
+          0,
+          AppNotice(
+            id: 'section-${card.id}',
+            kind: NoticeKind.section,
+            title: ar ? card.ar : card.en,
+            body: line,
+            toolId: card.id,
+          ),
+        );
+        added = true;
+      }
+      if (added) notifyListeners();
+      await _store.write(key: _sectionsKey, value: jsonEncode(seen.toList()));
     } catch (_) {}
   }
 
@@ -147,6 +187,7 @@ class AppState extends ChangeNotifier {
     await auth.init();
     auth.addListener(notifyListeners);
     await _loadFavorites();
+    await _announceSections();
     await _checkNewTools();
     locked = lock.enabled;
     ready = true;
@@ -480,16 +521,6 @@ class _RootShellState extends State<RootShell> {
               colors: c,
               onSelect: _go,
               onCentre: () => _openConverter(context),
-              accountName: state.auth.user == null
-                  ? null
-                  : (state.auth.user!.name.isNotEmpty
-                      ? state.auth.user!.name
-                      : state.auth.user!.email),
-              accountEmail: state.auth.user?.email,
-              accountPhoto: state.auth.user?.photo,
-              onAccount: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const AccountPage()),
-              ),
             ),
             Expanded(
               child: IndexedStack(index: _index, children: pages),
@@ -522,17 +553,9 @@ class _SideBar extends StatelessWidget {
     required this.colors,
     required this.onSelect,
     required this.onCentre,
-    required this.accountName,
-    required this.accountEmail,
-    required this.accountPhoto,
-    required this.onAccount,
   });
 
   final int index;
-  final String? accountName;
-  final String? accountEmail;
-  final String? accountPhoto;
-  final VoidCallback onAccount;
   final S s;
   final AppColors colors;
   final void Function(int) onSelect;
@@ -551,68 +574,7 @@ class _SideBar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Who is signed in, where the lockup used to be: the account, not
-          // the logo, is what belongs at the top of his own sidebar.
-          if (accountEmail != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 16, 10, 12),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: onAccount,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 17,
-                          backgroundColor: colors.page,
-                          backgroundImage: accountPhoto != null &&
-                                  accountPhoto!.isNotEmpty
-                              ? NetworkImage(accountPhoto!)
-                              : null,
-                          child: accountPhoto != null && accountPhoto!.isNotEmpty
-                              ? null
-                              : Icon(Icons.person, size: 19, color: colors.secondary),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                accountName ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.text,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                accountEmail!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: colors.secondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          if (accountEmail == null)
-            const SizedBox(height: 10),
+          const SizedBox(height: 10),
           Divider(height: 1, color: colors.separator),
           const SizedBox(height: 8),
           _sideItem(0, Icons.home_rounded, s.navHome),

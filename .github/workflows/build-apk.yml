@@ -483,6 +483,10 @@ jobs:
           if [ -z "$iscc" ]; then echo "::error::ISCC.exe was not found after installing Inno Setup"; exit 1; fi
           version="${{ steps.version.outputs.value }}"
           echo "building the installer for version $version from $src"
+          # The installer's own icon: without this Inno stamps its default one
+          # on Setup.exe, which is the file he sees in Explorer.
+          cp assets/app_icon.ico app_icon.ico
+          test -s app_icon.ico || { echo "::error::no app_icon.ico for the installer"; exit 1; }
           cat > installer.iss <<ISS
           [Setup]
           AppName=M.Shaban
@@ -490,6 +494,7 @@ jobs:
           AppVerName=M.Shaban $version
           AppPublisher=Mohamed Shaban
           AppPublisherURL=https://engmshabankfs-create.github.io/M.Shaban/
+          SetupIconFile=app_icon.ico
           DefaultDirName={autopf}\\M.Shaban
           DefaultGroupName=M.Shaban
           DisableProgramGroupPage=yes
