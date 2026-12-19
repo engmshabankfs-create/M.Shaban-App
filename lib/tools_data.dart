@@ -11,11 +11,15 @@ class SubTool {
   /// Which tool this row opens when [ready] is true.
   final String? id;
 
+  /// The tool's own logo, shown on its card in the section screen.
+  final String icon;
+
   const SubTool({
     required this.en,
     required this.ar,
     this.ready = false,
     this.id,
+    this.icon = '',
   });
 
   String name(bool arabic) => arabic ? ar : en;
@@ -84,18 +88,21 @@ const List<ToolInfo> kCards = [
         ar: 'حاسبة الضغط الإستاتيكي',
         ready: true,
         id: 'esp-pwa',
+        icon: 'assets/icon_esp.png',
       ),
       SubTool(
         en: 'HAP Loads Data Entry',
         ar: 'إدخال بيانات أحمال HAP',
         ready: true,
         id: 'hap-loads',
+        icon: 'assets/icon_hap.png',
       ),
       SubTool(
         en: 'Cooling Loads R. of Thumb',
         ar: 'أحمال التبريد الاسترشادية',
         ready: true,
         id: 'cooling-loads',
+        icon: 'assets/icon_cooling.png',
       ),
     ],
   ),
@@ -115,6 +122,7 @@ const List<ToolInfo> kCards = [
         ar: 'أقطار مواسير الرشاشات',
         ready: true,
         id: 'sprinkler',
+        icon: 'assets/icon_sprinkler.png',
       ),
     ],
   ),
@@ -156,6 +164,7 @@ const List<ToolInfo> kCards = [
         ar: 'مواقع الذكاء الاصطناعي المجانية',
         ready: true,
         id: 'ai',
+        icon: 'assets/icon_ai.png',
       ),
     ],
   ),
