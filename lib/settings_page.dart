@@ -166,6 +166,26 @@ class SettingsPage extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                // Last of all, in its own group and in the warning colour:
+                // deleting the account is not a setting like the others.
+                _GroupLabel(
+                    text: state.ar ? 'منطقة الخطر' : 'Danger zone', c: kRed),
+                _Group(
+                  c: c,
+                  children: [
+                    _Row(
+                      c: c,
+                      icon: Icons.delete_forever_rounded,
+                      color: kRed,
+                      title: state.ar
+                          ? 'حذف الحساب نهائيًا'
+                          : 'Delete account permanently',
+                      value: '',
+                      onTap: () => _deleteAccount(context, state),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 18),
                 Center(
                   child: Text(
@@ -362,6 +382,110 @@ class SettingsPage extends StatelessWidget {
     }
     await state.lock.setPasscode(first);
     if (context.mounted) _toast(context, s.lockOnToast);
+  }
+
+  /// Deletes the account: a warning he has to read, a second confirmation he
+  /// has to press, and for a password account his password, because Firebase
+  /// only allows this right after a sign-in.
+  Future<void> _deleteAccount(BuildContext context, AppState state) async {
+    final ar = state.ar;
+    final first = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: kRed, size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                ar ? 'حذف الحساب نهائيًا؟' : 'Delete the account for good?',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          ar
+              ? 'هيتمسح حسابك نهائيًا: الاسم والإيميل ورقم الموبايل والمفضلة المرتبطة بالحساب. مش هينفع ترجعه تاني، وهترجع لشاشة تسجيل الدخول.'
+              : 'Your account goes for good: name, email, mobile and the favourites kept with it. This cannot be undone, and you will be back at the sign-in screen.',
+          style: const TextStyle(fontSize: 12.5, height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(ar ? 'إلغاء' : 'Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              ar ? 'متابعة' : 'Continue',
+              style: const TextStyle(color: kRed, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (first != true || !context.mounted) return;
+
+    final password = TextEditingController();
+    final second = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          ar ? 'تأكيد أخير' : 'Last confirmation',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              ar
+                  ? 'دوس "حذف نهائي" وهنمسح الحساب. لو داخل بالباسورد اكتبه هنا.'
+                  : 'Press "Delete for good" and the account is removed. Enter your password if you sign in with one.',
+              style: const TextStyle(fontSize: 12.5, height: 1.6),
+            ),
+            if (!state.auth.googleAccount) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: password,
+                obscureText: true,
+                decoration: InputDecoration(
+                  hintText: ar ? 'الباسورد الحالي' : 'Current password',
+                  prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(ar ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: kRed),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(ar ? 'حذف نهائي' : 'Delete for good'),
+          ),
+        ],
+      ),
+    );
+    if (second != true || !context.mounted) return;
+
+    try {
+      await state.auth.deleteAccount(password: password.text);
+      if (context.mounted) {
+        _toast(context, ar ? 'اتمسح الحساب' : 'The account was deleted');
+      }
+    } on AuthError catch (e) {
+      if (context.mounted) _toast(context, e.message);
+    } catch (_) {
+      if (context.mounted) {
+        _toast(context, ar ? 'مش قادر أمسح الحساب دلوقتي' : 'Could not delete the account now');
+      }
+    }
   }
 
   void _toast(BuildContext context, String text) {
