@@ -1,13 +1,14 @@
 name: m_shaban_app
 description: M.Shaban engineering tools - native Android app
 publish_to: 'none'
-version: 1.1.49+52
+version: 1.1.50+53
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
 
 dependencies:
   crypto: ^3.0.8
+  ffi: ^2.1.0
   flutter:
     sdk: flutter
   flutter_inappwebview: ^6.1.5
@@ -33,6 +34,11 @@ flutter:
     - assets/units.json
     - assets/interview.json
     - assets/logo.png
+    - assets/icon_light.png
+    - assets/icon_dark.png
+    - assets/icon_light.ico
+    - assets/icon_dark.ico
+    - assets/icon_android.png
     - assets/icon_esp.png
     - assets/icon_sprinkler.png
     - assets/icon_unit.png

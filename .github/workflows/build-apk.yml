@@ -201,12 +201,14 @@ jobs:
         run: flutter test test/tool_assets_test.dart
 
       - name: Prepare the launcher icon
-        # Android masks an adaptive icon's foreground to a shape, so the plate
-        # behind his lockup has to go and the mark has to sit inside the 66dp
-        # safe zone of the 108dp canvas. Generated here so no image is committed.
+        # The launcher icon is the same Polished Metal icon Windows uses, so the
+        # phone and the desktop show one app. Android masks an adaptive icon's
+        # foreground to a shape, so the plate is committed full-bleed and the
+        # background is the plate's own edge colour: whatever shape the
+        # launcher picks, no white ring appears around it.
         run: |
           set -euo pipefail
-          src=assets/logo.png
+          src=assets/icon_android.png
           test -s "$src" || { echo "::error::missing $src"; exit 1; }
           if ! command -v convert >/dev/null; then
             echo "installing ImageMagick"
@@ -215,13 +217,11 @@ jobs:
           fi
           command -v convert >/dev/null || { echo "::error::ImageMagick is not available"; exit 1; }
           mkdir -p assets/generated
-          # 1. knock out the white plate, keep the mark's own colours
-          convert "$src" -alpha set -fuzz 6% -transparent white -trim +repage /tmp/mark.png
-          test -s /tmp/mark.png || { echo "::error::could not cut the mark out of $src"; exit 1; }
-          # 2. adaptive foreground: mark inside the safe zone of a 1024 canvas
-          convert /tmp/mark.png -resize 620x620 -background none -gravity center -extent 1024x1024 PNG32:assets/generated/icon_fg.png
-          # 3. legacy square fallback at 512, white behind the mark
-          convert /tmp/mark.png -resize 440x440 -background white -gravity center -extent 512x512 PNG24:assets/generated/icon_square.png
+          # 1. adaptive foreground: the plate edge to edge, so the mask cuts
+          #    the plate and not a white margin around it
+          convert "$src" -resize 1024x1024 -background none -gravity center -extent 1024x1024 PNG32:assets/generated/icon_fg.png
+          # 2. legacy square fallback at 512 on the plate's own edge colour
+          convert "$src" -resize 512x512 -background '#33383F' -gravity center -extent 512x512 PNG24:assets/generated/icon_square.png
           for f in assets/generated/icon_fg.png assets/generated/icon_square.png; do
             test -s "$f" || { echo "::error::$f was not generated"; exit 1; }
           done
@@ -235,7 +235,7 @@ jobs:
           s = p.read_text()
           s = re.sub(r"^\s*image_path:.*$", "  image_path: 'assets/generated/icon_square.png'", s, count=1, flags=re.M)
           s = re.sub(r"^\s*adaptive_icon_foreground:.*$", "  adaptive_icon_foreground: 'assets/generated/icon_fg.png'", s, count=1, flags=re.M)
-          s = re.sub(r"^\s*adaptive_icon_background:.*$", "  adaptive_icon_background: '#FFFFFF'", s, count=1, flags=re.M)
+          s = re.sub(r"^\s*adaptive_icon_background:.*$", "  adaptive_icon_background: '#33383F'", s, count=1, flags=re.M)
           p.write_text(s)
           PYEOF
           sed -n '/^flutter_launcher_icons:/,$p' pubspec.yaml
@@ -581,6 +581,20 @@ jobs:
           # His own icon instead of Flutter's: the exe icon comes from the
           # resource file, and the window and taskbar take the same one.
           cp assets/app_icon.ico windows/runner/resources/app_icon.ico
+          python - <<'PYEOF'
+          import struct
+          data = open('windows/runner/resources/app_icon.ico', 'rb').read()
+          count = struct.unpack('<H', data[4:6])[0]
+          sizes = set()
+          for i in range(count):
+              w = data[6 + 16 * i]
+              h = data[7 + 16 * i]
+              sizes.add((256 if w == 0 else w, 256 if h == 0 else h))
+          need = {(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)}
+          missing = sorted(need - sizes)
+          assert not missing, 'icon is missing sizes: %s' % missing
+          print('icon sizes in the exe:', sorted(s for s, _ in sizes))
+          PYEOF
           test -s windows/runner/resources/app_icon.ico || { echo "::error::icon not copied"; exit 1; }
           w=windows/runner/win32_window.cpp
           sed -i '0,/#include "win32_window.h"/s||#include "resource.h"\n#include "win32_window.h"|' "$w"
