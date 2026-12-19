@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'main.dart' show AppScope, AppState;
-import 'account_page.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'tools_data.dart';
@@ -15,11 +14,13 @@ class HomePage extends StatefulWidget {
     required this.onOpenTool,
     required this.onOpenNotifications,
     required this.onOpenQuick,
+    required this.onAccount,
   });
 
   final void Function(ToolInfo) onOpenTool;
   final VoidCallback onOpenNotifications;
   final void Function(QuickTool) onOpenQuick;
+  final VoidCallback onAccount;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -98,8 +99,10 @@ class _HomePageState extends State<HomePage> {
               children: [
                 _Header(
                   dark: state.dark,
+                  ar: state.ar,
                   unreadCount: state.unreadCount,
                   onBell: widget.onOpenNotifications,
+                  onAccount: widget.onAccount,
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -130,56 +133,96 @@ class _HomePageState extends State<HomePage> {
 }
 
 /// The floating lockup with the bell, closed by a hairline.
+///
+/// Mock B, the header he picked: the bell on the left, the lockup centred, and
+/// the account in the right corner. The space the account needs is reserved
+/// and taken out of the lockup's own box, so the name can never land on the
+/// logo; the name is capped and ellipsised, the address is shortened from the
+/// start, and a narrow phone keeps the picture alone.
 class _Header extends StatelessWidget {
   const _Header({
     required this.dark,
+    required this.ar,
     required this.unreadCount,
     required this.onBell,
+    required this.onAccount,
   });
 
   final bool dark;
+  final bool ar;
   final int unreadCount;
   final VoidCallback onBell;
+  final VoidCallback onAccount;
 
   @override
   Widget build(BuildContext context) {
+    final user = AppScope.of(context).auth.user;
+    final c = AppColors(dark);
     // The navy lockup disappears on a dark page, so dark mode uses the
     // light-on-dark artwork from his own logo set and draws it straight on
     // the page - no white plate behind it.
     final lockup = Image.asset(
       dark ? 'assets/header_lockup_dark.png' : 'assets/header_lockup.png',
-      height: 96,
       fit: BoxFit.contain,
     );
+    final name = user == null
+        ? ''
+        : (user.name.isNotEmpty ? user.name : user.email.split('@').first);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Column(
         children: [
-          // The lockup keeps its own space and the account keeps the corner:
-          // the space given to the account is taken out of the lockup's box,
-          // so the two can never sit on top of each other. On a narrow phone
-          // the account drops its text and stays a picture.
           LayoutBuilder(builder: (context, box) {
-            return Stack(
-              children: [
-                SizedBox(
-                  height: 96,
-                  width: double.infinity,
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: 56,
-                      end: 56,
+            final plan = _HeaderPlan.forWidth(box.maxWidth);
+            // Both corners take the same room, so the lockup stays in the
+            // middle of the bar and not in the middle of what is left.
+            final side = plan.side;
+            final logoMax = box.maxWidth - 2 * side - _HeaderPlan.gap;
+            return SizedBox(
+              height: 96,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: side,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _Bell(count: unreadCount, onTap: onBell),
                     ),
-                    child: Center(child: lockup),
                   ),
-                ),
-                PositionedDirectional(
-                  end: 0,
-                  top: 8,
-                  child: _Bell(count: unreadCount, onTap: onBell),
-                ),
-              ],
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: logoMax > 0 ? logoMax : 0,
+                          maxHeight: 96,
+                        ),
+                        child: lockup,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: side,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: user == null
+                          ? const SizedBox.shrink()
+                          : _AccountChip(
+                              c: c,
+                              rtl: ar,
+                              name: name,
+                              email: user.email,
+                              photo: user.photo,
+                              nameWidth: plan.nameWidth,
+                              showEmail: plan.showEmail,
+                              compact: plan.compact,
+                              tightEmail: plan.tightEmail,
+                              onTap: onAccount,
+                            ),
+                    ),
+                  ),
+                ],
+              ),
             );
           }),
           Container(
@@ -203,69 +246,163 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// The account as it appears in the header: a small round picture, the name,
-/// and the tail of the email only. The full address stays on the account
-/// screen, so the header never puts it on show.
-class _AccountRow extends StatelessWidget {
-  const _AccountRow({
+/// What the account block is allowed to take at a given width. The block keeps
+/// its approved shape while the lockup still has room; when it does not, the
+/// address goes, then the name, before the logo is allowed to shrink.
+class _HeaderPlan {
+  const _HeaderPlan({
+    required this.nameWidth,
+    required this.showEmail,
+    required this.compact,
+    this.tightEmail = false,
+  });
+
+  /// The name is capped, never given the whole corner.
+  final double nameWidth;
+  final bool showEmail;
+
+  /// A narrow header shows the picture alone.
+  final bool compact;
+
+  /// On a phone there is only room for the domain, not for the tail before it.
+  final bool tightEmail;
+
+  /// The clear space the lockup keeps from the block on either side.
+  static const double gap = 16;
+
+  /// Picture 26 + the block's own padding, with no words beside it.
+  static const double _pictureOnly = 44;
+
+  double get blockWidth => compact
+      ? _pictureOnly
+      : 2 + 26 + 6 + nameWidth + 6;
+
+  /// The room one corner takes, the bell's when the block is narrower.
+  double get side => blockWidth > 44 ? blockWidth : 44;
+
+  static _HeaderPlan forWidth(double w) {
+    // The approved block wherever the lockup still has room for a real logo,
+    // a tighter name when the bar is a phone's width, and the picture alone
+    // below 320dp.
+    if (w >= 384) return _full;
+    if (w >= 320) return _phone;
+    return _picture;
+  }
+
+  static const _HeaderPlan _full =
+      _HeaderPlan(nameWidth: 84, showEmail: true, compact: false);
+  static const _HeaderPlan _phone = _HeaderPlan(
+    nameWidth: 60,
+    showEmail: true,
+    compact: false,
+    tightEmail: true,
+  );
+  static const _HeaderPlan _picture =
+      _HeaderPlan(nameWidth: 0, showEmail: false, compact: true);
+}
+
+/// The account as mock B draws it: a small round picture, the name capped and
+/// ellipsised, and the tail of the address. The full address stays on the
+/// account screen, so the header never puts it on show.
+class _AccountChip extends StatelessWidget {
+  const _AccountChip({
     required this.c,
+    required this.rtl,
     required this.name,
     required this.email,
     required this.photo,
+    required this.nameWidth,
+    required this.showEmail,
+    required this.compact,
+    required this.tightEmail,
     required this.onTap,
   });
 
   final AppColors c;
+  final bool rtl;
   final String name;
   final String email;
   final String? photo;
+  final double nameWidth;
+  final bool showEmail;
+  final bool compact;
+  final bool tightEmail;
   final VoidCallback onTap;
+
+  /// `eng.m.shaban.kfs@gmail.com` becomes `…kfs@gmail.com`: enough to tell
+  /// which account it is, not enough to read the whole address.
+  static String shortEmail(String email, {bool tight = false}) {
+    final at = email.indexOf('@');
+    if (at <= 0) return email;
+    final domain = email.substring(at);
+    if (tight) return '…$domain';
+    final local = email.substring(0, at);
+    final tail = local.length > 3 ? local.substring(local.length - 3) : local;
+    return '…$tail$domain';
+  }
+
+  /// A Latin name is cut at its end and an Arabic one at its start: the
+  /// ellipsis has to fall where the reader stops, or the name reads backwards.
+  static TextDirection directionOf(String value) =>
+      RegExp(r'[\u0600-\u06FF]').hasMatch(value)
+          ? TextDirection.rtl
+          : TextDirection.ltr;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: c.card,
-      borderRadius: BorderRadius.circular(15),
+    return Directionality(
+      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
       child: InkWell(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
+          padding: const EdgeInsets.fromLTRB(2, 6, 6, 6),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              AccountAvatar(
-                photo: photo,
-                name: name,
-                size: 34,
-                background: c.page,
-                border: c.separator,
+              CircleAvatar(
+                radius: 13,
+                backgroundColor: c.card,
+                backgroundImage: photo != null && photo!.isNotEmpty
+                    ? NetworkImage(photo!)
+                    : null,
+                child: photo != null && photo!.isNotEmpty
+                    ? null
+                    : Icon(Icons.person, size: 15, color: c.secondary),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: c.text,
+              if (!compact) ...[
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: nameWidth),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textDirection: directionOf(name),
+                        textAlign: TextAlign.start,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: c.text,
+                        ),
                       ),
-                    ),
-                    Text(
-                      email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10.5, color: c.secondary),
-                    ),
-                  ],
+                      if (showEmail)
+                        Text(
+                          shortEmail(email, tight: tightEmail),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.ltr,
+                          textAlign: TextAlign.start,
+                          style: TextStyle(fontSize: 8, color: c.secondary),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              Icon(Icons.chevron_right_rounded, size: 20, color: c.secondary),
+              ],
             ],
           ),
         ),
