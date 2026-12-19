@@ -21,6 +21,10 @@ class _AuthPageState extends State<AuthPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
 
+  /// A name in English letters, with spaces and hyphens, and nothing else:
+  /// no Arabic letters, no digits, no symbols.
+  static final RegExp _englishName = RegExp(r"^[A-Za-z][A-Za-z \-]*$");
+
   bool _signUp = true;
   bool _busy = false;
   bool _hidden = true;
@@ -50,6 +54,12 @@ class _AuthPageState extends State<AuthPage> {
     // shown on the account screen.
     if (_signUp && _phone.text.trim().isEmpty) {
       setState(() => _error = ar ? 'اكتب رقم الموبايل' : 'Enter your mobile number');
+      return;
+    }
+    if (_signUp && !_englishName.hasMatch(_name.text.trim())) {
+      setState(() => _error = ar
+          ? 'اكتب الاسم بحروف إنجليزي (حروف ومسافات وشرطة بس)'
+          : 'Write the name in English letters (letters, spaces and hyphens only)');
       return;
     }
     setState(() {
@@ -166,9 +176,9 @@ class _AuthPageState extends State<AuthPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  ar
-                      ? 'حسابك بيفضل معاك على الجهاز'
-                      : 'Your account stays with you on this device',
+                  _signUp
+                      ? (ar ? 'أهلاً بيك — دقيقة وتكون جوه' : 'Welcome — a minute and you are in')
+                      : (ar ? 'أهلاً بيك تاني' : 'Welcome back'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: c.secondary),
                 ),
@@ -314,20 +324,37 @@ class _AuthPageState extends State<AuthPage> {
                       style: TextStyle(fontSize: 12, color: c.secondary),
                     ),
                   ),
-                const SizedBox(height: 10),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
-                            _signUp = !_signUp;
-                            _error = null;
-                          }),
-                  child: Text(
-                    _signUp
-                        ? (ar ? 'عندي حساب بالفعل' : 'I already have an account')
-                        : (ar ? 'معنديش حساب — أعمل واحد' : 'No account yet — create one'),
-                    style: TextStyle(fontSize: 12.5, color: c.accent),
-                  ),
+                const SizedBox(height: 8),
+                // One way in and one way back, both in the same place under
+                // the button: no hunting at the bottom of the screen.
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      _signUp
+                          ? (ar ? 'عندك حساب؟' : 'Already have an account?')
+                          : (ar ? 'معندكش حساب؟' : 'No account yet?'),
+                      style: TextStyle(fontSize: 12.5, color: c.secondary),
+                    ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                                _signUp = !_signUp;
+                                _error = null;
+                              }),
+                      child: Text(
+                        _signUp
+                            ? (ar ? 'تسجيل الدخول' : 'Sign in')
+                            : (ar ? 'إنشاء حساب' : 'Create one'),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.accent,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
