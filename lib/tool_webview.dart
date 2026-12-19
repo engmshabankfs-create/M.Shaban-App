@@ -1,30 +1,60 @@
-import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
+import 'dart:typed_data';
 
-import 'asset_server.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+
 import 'strings.dart';
 import 'theme.dart';
 
-/// Shows one of his web tools inside the app, offline, with the app's own back
-/// arrow and without the tool's install / force-refresh buttons.
+/// Shows one of his web tools inside the app, offline.
+///
+/// The files live in `assets/tools/<id>/` (downloaded from his site at build
+/// time) and are served through a request interceptor under
+/// `https://<id>.appassets.androidplatform.net/...` - the same idea as
+/// Android's own WebViewAssetLoader. The page therefore gets a real https
+/// origin: its localStorage keeps his saved settings between visits, no
+/// cleartext exception is needed, and nothing ever leaves the phone.
+///
+/// Each tool gets its own sub-domain, so one tool's saved settings can never
+/// overwrite another tool's.
 class ToolWebViewPage extends StatefulWidget {
   const ToolWebViewPage({
     super.key,
     required this.title,
-    required this.assetDir,
+    required this.toolId,
   });
 
   final String title;
-  final String assetDir;
+
+  /// Folder name under assets/tools/.
+  final String toolId;
+
+  /// Where the page is loaded from.
+  static Uri startUri(String toolId) =>
+      Uri.parse('https://$toolId.appassets.androidplatform.net/index.html');
+
+  /// Maps a request to the bundled file that answers it, or null when the
+  /// request is not for this tool's own origin (so it goes to the network as
+  /// usual, e.g. a link he taps).
+  static String? assetPathFor(String toolId, Uri uri) {
+    final own = '$toolId.appassets.androidplatform.net';
+    if (uri.host != own && uri.host != 'appassets.androidplatform.net') {
+      return null;
+    }
+    var path = uri.path;
+    if (path.isEmpty || path == '/') path = '/index.html';
+    return 'assets/tools/$toolId$path';
+  }
 
   @override
   State<ToolWebViewPage> createState() => _ToolWebViewPageState();
 }
 
 class _ToolWebViewPageState extends State<ToolWebViewPage> {
-  late final AssetServer _server = AssetServer(widget.assetDir);
-  WebViewController? _controller;
+  InAppWebViewController? _controller;
   bool _loading = true;
+  String? _error;
 
   /// Inside the app the install banner, the force-refresh button and the
   /// update notice mean nothing, so they are hidden. Nothing else is touched.
@@ -40,45 +70,41 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
     })();
   ''';
 
-  @override
-  void initState() {
-    super.initState();
-    _start();
-  }
-
-  Future<void> _start() async {
-    final base = await _server.start();
-    late final WebViewController controller;
-    controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFF2F2F7))
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageFinished: (_) {
-            controller.runJavaScript(_hideChrome);
-            if (mounted) setState(() => _loading = false);
-          },
-          onNavigationRequest: (request) {
-            // Keep the tool inside its own folder; the app owns the way back.
-            if (request.url.startsWith(base)) return NavigationDecision.navigate;
-            return NavigationDecision.prevent;
-          },
-        ),
+  Future<WebResourceResponse?> _serve(WebResourceRequest request) async {
+    final assetPath = ToolWebViewPage.assetPathFor(widget.toolId, request.url);
+    if (assetPath == null) return null;
+    try {
+      final data = await rootBundle.load(assetPath);
+      return WebResourceResponse(
+        contentType: _contentType(assetPath),
+        data: data.buffer.asUint8List(),
+        headers: {'Access-Control-Allow-Origin': '*'},
       );
-    await controller.loadRequest(Uri.parse('$base/index.html'));
-    if (!mounted) return;
-    setState(() => _controller = controller);
+    } catch (_) {
+      // A file that is not bundled: answer 404 instead of hitting the network.
+      return WebResourceResponse(
+        statusCode: 404,
+        contentType: 'text/plain',
+        data: Uint8List(0),
+      );
+    }
   }
 
-  @override
-  void dispose() {
-    _server.stop();
-    super.dispose();
+  String _contentType(String path) {
+    if (path.endsWith('.html')) return 'text/html';
+    if (path.endsWith('.js')) return 'application/javascript';
+    if (path.endsWith('.css')) return 'text/css';
+    if (path.endsWith('.png')) return 'image/png';
+    if (path.endsWith('.jpg') || path.endsWith('.jpeg')) return 'image/jpeg';
+    if (path.endsWith('.svg')) return 'image/svg+xml';
+    if (path.endsWith('.webmanifest')) return 'application/manifest+json';
+    if (path.endsWith('.mp4')) return 'video/mp4';
+    return 'application/octet-stream';
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = S(true);
+    final s = const S(true);
     return Scaffold(
       backgroundColor: kPage,
       appBar: AppBar(
@@ -101,10 +127,73 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       ),
       body: Stack(
         children: [
-          if (_controller != null)
-            WebViewWidget(controller: _controller!),
+          InAppWebView(
+            initialUrlRequest: URLRequest(
+              url: WebUri(ToolWebViewPage.startUri(widget.toolId).toString()),
+            ),
+            initialSettings: InAppWebViewSettings(
+              javaScriptEnabled: true,
+              domStorageEnabled: true,
+              databaseEnabled: true,
+              useShouldInterceptRequest: true,
+              transparentBackground: false,
+              supportZoom: false,
+              allowFileAccess: false,
+              allowFileAccessFromFileURLs: false,
+              allowUniversalAccessFromFileURLs: false,
+              mediaPlaybackRequiresUserGesture: true,
+            ),
+            shouldInterceptRequest: (controller, request) async {
+              return _serve(request);
+            },
+            onWebViewCreated: (controller) {
+              _controller = controller;
+            },
+            onLoadStop: (controller, url) async {
+              await controller.evaluateJavascript(source: _hideChrome);
+              if (mounted) setState(() => _loading = false);
+            },
+            onReceivedError: (controller, request, error) {
+              if (request.isForMainFrame == true && mounted) {
+                setState(() {
+                  _loading = false;
+                  _error = error.description;
+                });
+              }
+            },
+          ),
           if (_loading)
-            const Center(child: CircularProgressIndicator()),
+            const Center(child: CircularProgressIndicator())
+          else if (_error != null)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline_rounded,
+                        size: 34, color: kSecondary),
+                    const SizedBox(height: 10),
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12, color: kSecondary),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _error = null;
+                          _loading = true;
+                        });
+                        _controller?.reload();
+                      },
+                      child: Text(s.confirm),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
