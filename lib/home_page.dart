@@ -98,23 +98,19 @@ class _HomePageState extends State<HomePage> {
                   dark: state.dark,
                   unreadCount: state.unreadCount,
                   onBell: widget.onOpenNotifications,
-                ),
-                // Who is signed in, always in sight while the account is on.
-                if (state.auth.user != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                    child: _AccountRow(
-                      c: c,
-                      name: state.auth.user!.name.isNotEmpty
+                  // The account sits small in the header's empty corner; the
+                  // full name, email and mobile live on the account screen.
+                  accountName: state.auth.user == null
+                      ? null
+                      : (state.auth.user!.name.isNotEmpty
                           ? state.auth.user!.name
-                          : state.auth.user!.email,
-                      email: state.auth.user!.email,
-                      photo: state.auth.user!.photo,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const AccountPage()),
-                      ),
-                    ),
+                          : state.auth.user!.email),
+                  accountEmail: state.auth.user?.email,
+                  accountPhoto: state.auth.user?.photo,
+                  onAccount: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AccountPage()),
                   ),
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: _SearchField(
@@ -149,11 +145,19 @@ class _Header extends StatelessWidget {
     required this.dark,
     required this.unreadCount,
     required this.onBell,
+    required this.accountName,
+    required this.accountEmail,
+    required this.accountPhoto,
+    required this.onAccount,
   });
 
   final bool dark;
   final int unreadCount;
   final VoidCallback onBell;
+  final String? accountName;
+  final String? accountEmail;
+  final String? accountPhoto;
+  final VoidCallback onAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -176,10 +180,22 @@ class _Header extends StatelessWidget {
                 height: 96,
                 width: double.infinity,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 56),
+                  padding: const EdgeInsets.symmetric(horizontal: 92),
                   child: Center(child: lockup),
                 ),
               ),
+              if (accountEmail != null)
+                PositionedDirectional(
+                  start: 0,
+                  top: 24,
+                  child: _AccountChip(
+                    c: AppColors(dark),
+                    name: accountName ?? '',
+                    email: accountEmail!,
+                    photo: accountPhoto,
+                    onTap: onAccount,
+                  ),
+                ),
               PositionedDirectional(
                 end: 0,
                 top: 8,
@@ -203,6 +219,86 @@ class _Header extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The account as it appears in the header: a small round picture, the name,
+/// and the tail of the email only. The full address stays on the account
+/// screen, so the header never puts it on show.
+class _AccountChip extends StatelessWidget {
+  const _AccountChip({
+    required this.c,
+    required this.name,
+    required this.email,
+    required this.photo,
+    required this.onTap,
+  });
+
+  final AppColors c;
+  final String name;
+  final String email;
+  final String? photo;
+  final VoidCallback onTap;
+
+  /// `eng.m.shaban.kfs@gmail.com` becomes `…kfs@gmail.com`: enough to tell
+  /// which account it is, not enough to read the whole address.
+  static String shortEmail(String email) {
+    final at = email.indexOf('@');
+    if (at <= 0) return email;
+    final local = email.substring(0, at);
+    final tail = local.length > 3 ? local.substring(local.length - 3) : local;
+    return '…$tail${email.substring(at)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(2, 6, 6, 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 13,
+              backgroundColor: c.card,
+              backgroundImage:
+                  photo != null && photo!.isNotEmpty ? NetworkImage(photo!) : null,
+              child: photo != null && photo!.isNotEmpty
+                  ? null
+                  : Icon(Icons.person, size: 15, color: c.secondary),
+            ),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 84),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: c.text,
+                    ),
+                  ),
+                  Text(
+                    shortEmail(email),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 8, color: c.secondary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

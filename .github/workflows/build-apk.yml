@@ -483,13 +483,16 @@ jobs:
           ls -l M.Shaban-Setup.exe
 
       - name: Upload the Windows build
+        # Always: the portable zip is worth keeping even on a run where the
+        # installer could not be built, and it is what he tries first.
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: M.Shaban-Windows-x64
           path: |
             M.Shaban-Windows.zip
             M.Shaban-Setup.exe
-          if-no-files-found: error
+          if-no-files-found: warn
 
       # No release from the Windows job either, for the same reason: nothing is
       # published until the final version is approved. The zip and the
