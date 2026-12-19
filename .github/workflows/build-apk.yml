@@ -54,9 +54,17 @@ jobs:
       - name: Generate the Android project files
         run: flutter create --platforms=android --org com.mshaban --project-name m_shaban_app .
 
-      - name: App name and template cleanup
+      - name: App name, install permission and template cleanup
         run: |
-          sed -i 's/android:label="[^"]*"/android:label="M.Shaban"/' android/app/src/main/AndroidManifest.xml
+          set -euo pipefail
+          m=android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="M.Shaban"/' "$m"
+          # The app installs the APK it downloads itself, which Android only
+          # allows with this permission. The FileProvider comes from the
+          # open_filex plugin's own manifest, so nothing else is needed here.
+          sed -i 's|xmlns:android="http://schemas.android.com/apk/res/android"|xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"|' "$m"
+          sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />\n\n    <application|' "$m"
+          grep -n 'REQUEST_INSTALL_PACKAGES\|xmlns:tools' "$m"
           rm -f test/widget_test.dart
 
       - name: Release signing
@@ -86,11 +94,35 @@ jobs:
       - name: Launcher icon
         run: dart run flutter_launcher_icons
 
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Read the app version
+        id: version
+        run: echo "value=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')" >> "$GITHUB_OUTPUT"
 
-      - name: Collect the APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk M.Shaban.apk
+      - name: Build release APKs
+        # One APK per architecture, so a phone downloads roughly 40 MB
+        # instead of the 73 MB fat APK.
+        run: flutter build apk --release --split-per-abi --dart-define=APP_VERSION=${{ steps.version.outputs.value }}
+
+      - name: Check the merged manifest
+        # Proves the install permission, the plugin's FileProvider and the
+        # removed media permissions came out the way the app expects.
+        run: |
+          f=$(find build/app/intermediates -name AndroidManifest.xml -path '*merged*' | head -1)
+          echo "merged manifest: $f"
+          grep -o 'android.permission.REQUEST_INSTALL_PACKAGES' "$f" | head -1
+          grep -o 'com.crazecoder.openfile.FileProvider' "$f" | head -1
+          echo "media permissions left: $(grep -c 'READ_MEDIA\|READ_EXTERNAL_STORAGE' "$f" || true)"
+
+      - name: Collect the APKs
+        # The 64-bit APK keeps the old asset name, so every link already in
+        # his hands still downloads a working file; the 32-bit one is added
+        # beside it and the in-app updater picks by the phone's own ABI.
+        run: |
+          set -euo pipefail
+          d=build/app/outputs/flutter-apk
+          cp "$d/app-arm64-v8a-release.apk" M.Shaban.apk
+          cp "$d/app-armeabi-v7a-release.apk" M.Shaban-arm32.apk
+          ls -l M.Shaban.apk M.Shaban-arm32.apk
 
       - name: Publish the APK
         uses: softprops/action-gh-release@v2
@@ -98,12 +130,17 @@ jobs:
           tag_name: apk-latest
           name: M.Shaban App - latest build
           make_latest: true
-          files: M.Shaban.apk
+          files: |
+            M.Shaban.apk
+            M.Shaban-arm32.apk
           body: |
             Latest APK of the M.Shaban engineering tools app.
+            version: ${{ steps.version.outputs.value }}
 
-            Download **M.Shaban.apk** from the assets below and open it on the phone
-            (allow "install unknown apps" when Android asks).
+            Download **M.Shaban.apk** (64-bit ARM, almost every phone) from the
+            assets below and open it on the phone (allow "install unknown apps"
+            when Android asks). **M.Shaban-arm32.apk** is the 32-bit build for
+            older phones.
 
   windows:
     # Runs after the APK job so the two never write to the same release at
@@ -182,8 +219,12 @@ jobs:
       - name: Check the bundled tools
         run: flutter test test/tool_assets_test.dart
 
+      - name: Read the app version
+        id: version
+        run: echo "value=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')" >> "$GITHUB_OUTPUT"
+
       - name: Build Windows release
-        run: flutter build windows --release
+        run: flutter build windows --release --dart-define=APP_VERSION=${{ steps.version.outputs.value }}
 
       - name: Package the Windows build
         shell: pwsh
