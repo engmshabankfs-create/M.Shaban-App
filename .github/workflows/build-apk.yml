@@ -553,6 +553,32 @@ jobs:
             return name.empty() ? L"unknown" : name;
           }
 
+          // The WebView2 runtime the tools need. The tool pages are HTML, and
+          // without this runtime the webview never shows one - which looks
+          // exactly like a slow page. Read from the registry, where the
+          // installer records it, so the diagnostics can say "missing" instead
+          // of guessing.
+          std::wstring WebView2Version() {
+            const wchar_t* machine =
+                L"SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\"
+                L"{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+            const wchar_t* user =
+                L"SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\"
+                L"{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+            wchar_t value[64] = {0};
+            DWORD size = sizeof(value);
+            if (RegGetValueW(HKEY_LOCAL_MACHINE, machine, L"pv", RRF_RT_REG_SZ,
+                             nullptr, value, &size) == ERROR_SUCCESS) {
+              return value;
+            }
+            size = sizeof(value);
+            if (RegGetValueW(HKEY_CURRENT_USER, user, L"pv", RRF_RT_REG_SZ,
+                             nullptr, value, &size) == ERROR_SUCCESS) {
+              return value;
+            }
+            return L"missing";
+          }
+
           // What the window did, written where the app can read it and put it in
           // the diagnostics file. Measured, not assumed: the bounds either side of
           // the maximise call, whether a saved state existed, and what Windows
@@ -583,14 +609,16 @@ jobs:
                      L"show_cmd=%d\n"
                      L"zoomed=%d\n"
                      L"screen=%dx%d\n"
-                     L"adapter=%ls\n",
+                     L"adapter=%ls\n"
+                     L"webview2=%ls\n",
                      restored ? 1 : 0, sx, sy, sw, sh, smax, before.left,
                      before.top, before.right - before.left,
                      before.bottom - before.top, after.left, after.top,
                      after.right - after.left, after.bottom - after.top,
                      static_cast<int>(placement.showCmd), zoomed,
                      ::GetSystemMetrics(SM_CXSCREEN),
-                     ::GetSystemMetrics(SM_CYSCREEN), adapter.c_str());
+                     ::GetSystemMetrics(SM_CYSCREEN), adapter.c_str(),
+                     WebView2Version().c_str());
             fclose(file);
           }
 

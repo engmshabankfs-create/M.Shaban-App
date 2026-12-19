@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/scheduler.dart';
 
+import 'tool_server.dart';
 import 'update_check.dart' show kAppVersion;
 
 /// Frame times, kept so the opening can be judged by numbers instead of by
@@ -120,6 +121,46 @@ class Diagnostics {
     return adapter;
   }
 
+  static Map<String, String>? _tools;
+
+  /// Asks the app's own server for each tool's page, exactly the way the
+  /// webview asks for it. This is the question that matters when a tool will
+  /// not open: if the server answers 200 here, the page is in the build and
+  /// the trouble is the webview, not the files.
+  static Future<void> _checkTools() async {
+    if (_tools != null) return;
+    final result = <String, String>{};
+    try {
+      await ToolServer.ensure();
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 4);
+      for (final id in const [
+        'esp-pwa',
+        'hap-loads',
+        'cooling-loads',
+        'sprinkler',
+        'ai',
+      ]) {
+        try {
+          final request = await client.getUrl(ToolServer.startUri(id));
+          final response =
+              await request.close().timeout(const Duration(seconds: 8));
+          var bytes = 0;
+          await for (final chunk in response) {
+            bytes += chunk.length;
+          }
+          result[id] = '${response.statusCode} $bytes bytes';
+        } catch (e) {
+          result[id] = 'failed: $e';
+        }
+      }
+      client.close(force: true);
+    } catch (e) {
+      result['server'] = 'failed: $e';
+    }
+    _tools = result;
+  }
+
   /// Writes the file and returns its path, or null when there is nothing to
   /// write on this platform.
   static Future<String?> write({required String reason}) async {
@@ -127,6 +168,7 @@ class Diagnostics {
     if (dir == null) return null;
     try {
       if (!await dir.exists()) await dir.create(recursive: true);
+      await _checkTools();
       final file = File('${dir.path}\\diag.txt');
       final windowLine = window.isEmpty
           ? 'unknown'
@@ -150,6 +192,9 @@ class Diagnostics {
         'show_cmd: ${window['show_cmd'] ?? 'unknown'}',
         'screen: ${window['screen'] ?? 'unknown'}',
         'graphics adapter: $renderer',
+        'webview2 runtime: ${window['webview2'] ?? 'unknown'}',
+        'tools served by the app itself:',
+        ..._tools!.entries.map((e) => '  ${e.key}: ${e.value}'),
         '',
         'opening ${opening.summary}',
         'opening first ten frames (ms): ${opening.firstTen}',
