@@ -230,6 +230,9 @@ class ToolTransfer {
 
   /// Writes the bytes to a real file and opens the Android share sheet, where
   /// he picks where it goes - Downloads, Drive, or an app that prints it.
+  ///
+  /// Windows has no share sheet that saves a file, so there the file goes
+  /// straight into his Downloads folder and the path is shown instead.
   static Future<void> _share(
     String name,
     String mime,
@@ -237,6 +240,13 @@ class ToolTransfer {
     required S s,
     required void Function(String message) onMessage,
   }) async {
+    if (Platform.isWindows) {
+      final saved = await _saveToDownloads(name, bytes);
+      if (saved != null) {
+        onMessage('${s.fileSaved}\n${saved.path}');
+        return;
+      }
+    }
     final file = await _writeFile(name, bytes);
     await SharePlus.instance.share(
       ShareParams(
@@ -251,6 +261,32 @@ class ToolTransfer {
       ),
     );
     onMessage(s.fileSaved);
+  }
+
+  /// Windows: put the file where he expects to find it, and never overwrite a
+  /// file that is already there.
+  static Future<File?> _saveToDownloads(String name, Uint8List bytes) async {
+    try {
+      final home =
+          Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+      if (home == null || home.isEmpty) return null;
+      final dir = Directory('$home/Downloads');
+      if (!await dir.exists()) await dir.create(recursive: true);
+      final clean = _safeName(name);
+      final dot = clean.lastIndexOf('.');
+      final stem = dot > 0 ? clean.substring(0, dot) : clean;
+      final ext = dot > 0 ? clean.substring(dot) : '';
+      var file = File('${dir.path}/$clean');
+      var n = 1;
+      while (await file.exists()) {
+        file = File('${dir.path}/$stem ($n)$ext');
+        n++;
+      }
+      await file.writeAsBytes(bytes, flush: true);
+      return file;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<File> _writeFile(String name, Uint8List bytes) async {
