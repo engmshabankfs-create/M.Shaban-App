@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'main.dart' show AppScope;
+import 'account_page.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'tools_data.dart';
@@ -72,6 +73,22 @@ class _HomePageState extends State<HomePage> {
                   unreadCount: state.unreadCount,
                   onBell: widget.onOpenNotifications,
                 ),
+                // Who is signed in, always in sight while the account is on.
+                if (state.auth.user != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                    child: _AccountRow(
+                      c: c,
+                      name: state.auth.user!.name.isNotEmpty
+                          ? state.auth.user!.name
+                          : state.auth.user!.email,
+                      email: state.auth.user!.email,
+                      photo: state.auth.user!.photo,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const AccountPage()),
+                      ),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: _SearchField(
@@ -177,6 +194,76 @@ class _Header extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The signed-in account: its picture, the name he registered with, and the
+/// email under it. Tapping anywhere on it opens the account screen.
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({
+    required this.c,
+    required this.name,
+    required this.email,
+    required this.photo,
+    required this.onTap,
+  });
+
+  final AppColors c;
+  final String name;
+  final String email;
+  final String? photo;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: c.card,
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
+          child: Row(
+            children: [
+              AccountAvatar(
+                photo: photo,
+                name: name,
+                size: 34,
+                background: c.page,
+                border: c.separator,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: c.text,
+                      ),
+                    ),
+                    Text(
+                      email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: c.secondary),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 20, color: c.secondary),
+            ],
+          ),
+        ),
       ),
     );
   }
