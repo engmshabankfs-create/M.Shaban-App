@@ -72,6 +72,11 @@ class SectionPage extends StatelessWidget {
                                         c: c,
                                         dark: state.dark,
                                         width: width,
+                                        favorite: sub.id != null &&
+                                            state.isFavorite(sub.id!),
+                                        onStar: sub.id == null
+                                            ? null
+                                            : () => state.toggleFavorite(sub.id!),
                                         onTap: () => onOpenSub?.call(sub),
                                       ),
                                   ],
@@ -157,6 +162,8 @@ class _ToolCard extends StatelessWidget {
     required this.dark,
     required this.width,
     required this.onTap,
+    required this.favorite,
+    this.onStar,
   });
 
   final SubTool sub;
@@ -166,6 +173,8 @@ class _ToolCard extends StatelessWidget {
   final bool dark;
   final double width;
   final VoidCallback onTap;
+  final bool favorite;
+  final VoidCallback? onStar;
 
   @override
   Widget build(BuildContext context) {
@@ -210,7 +219,9 @@ class _ToolCard extends StatelessWidget {
             color: Colors.transparent,
             child: InkWell(
               onTap: onTap,
-              child: Padding(
+              child: Stack(
+                children: [
+                  Padding(
                 padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
                 child: Column(
                   children: [
@@ -234,15 +245,18 @@ class _ToolCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
+                    SizedBox(
+                      height: 26,
+                      child: Text(
                       s.ar ? sub.en : sub.ar,
                       textAlign: TextAlign.center,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w500,
                         color: c.secondary,
+                      ),
                       ),
                     ),
                   ],
