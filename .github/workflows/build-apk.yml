@@ -231,7 +231,14 @@ jobs:
 
       - name: Read the app version
         id: version
-        run: echo "value=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')" >> "$GITHUB_OUTPUT"
+        # bash explicitly: on Windows the default shell is PowerShell, where
+        # this line wrote an empty value and the installer got no version.
+        shell: bash
+        run: |
+          set -euo pipefail
+          v=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')
+          [ -n "$v" ] || { echo "::error::no version in pubspec.yaml"; exit 1; }
+          echo "value=$v" >> "$GITHUB_OUTPUT"
 
       - name: Build release APKs
         # One APK per architecture, so a phone downloads roughly 40 MB
@@ -466,10 +473,12 @@ jobs:
           # endings Inno expects.
           sed -i 's/^[[:space:]]*//' installer.iss
           sed -i 's/$/\r/' installer.iss
-          if ! "$iscc" /Qp installer.iss > /tmp/iscc.log 2>&1; then
+          # MSYS_NO_PATHCONV: Git Bash rewrites a bare /Qp into a Windows path,
+          # so ISCC was handed two script filenames and refused both.
+          if ! MSYS_NO_PATHCONV=1 "$iscc" /Qp installer.iss > /tmp/iscc.log 2>&1; then
             echo "::error::ISCC failed to compile the installer"
             tail -40 /tmp/iscc.log || true
-            tail -10 /tmp/iscc.log | while IFS= read -r line; do
+            grep -v '^$' /tmp/iscc.log | tail -25 | while IFS= read -r line; do
               echo "::error title=iscc::$line"
             done
             echo "--- installer.iss head ---"
