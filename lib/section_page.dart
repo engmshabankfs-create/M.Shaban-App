@@ -222,45 +222,61 @@ class _ToolCard extends StatelessWidget {
               child: Stack(
                 children: [
                   Padding(
-                padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
-                child: Column(
-                  children: [
-                    logo,
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 36,
-                      child: Center(
-                        child: Text(
-                          sub.name(s.ar),
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            height: 1.3,
-                            color: dark ? c.text : kNavy,
+                    padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
+                    child: Column(
+                      children: [
+                        logo,
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 36,
+                          child: Center(
+                            child: Text(
+                              sub.name(s.ar),
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.3,
+                                color: dark ? c.text : kNavy,
+                              ),
+                            ),
                           ),
+                        ),
+                        const SizedBox(height: 2),
+                        SizedBox(
+                          height: 26,
+                          child: Text(
+                            s.ar ? sub.en : sub.ar,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w500,
+                              color: c.secondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (onStar != null)
+                    Positioned(
+                      top: 2,
+                      right: 2,
+                      child: IconButton(
+                        onPressed: onStar,
+                        iconSize: 20,
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          favorite ? Icons.star_rounded : Icons.star_border_rounded,
+                          color: favorite ? kAmber : c.secondary,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    SizedBox(
-                      height: 26,
-                      child: Text(
-                      s.ar ? sub.en : sub.ar,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w500,
-                        color: c.secondary,
-                      ),
-                      ),
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
