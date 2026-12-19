@@ -8,7 +8,15 @@ class SubTool {
   final String ar;
   final bool ready;
 
-  const SubTool({required this.en, required this.ar, this.ready = false});
+  /// Which tool this row opens when [ready] is true.
+  final String? id;
+
+  const SubTool({
+    required this.en,
+    required this.ar,
+    this.ready = false,
+    this.id,
+  });
 
   String name(bool arabic) => arabic ? ar : en;
 }
@@ -73,7 +81,12 @@ const List<ToolInfo> kCards = [
     icon: Icons.local_fire_department_rounded,
     color: kRed,
     sub: [
-      SubTool(en: 'Sprinkler Pipe Size', ar: 'أقطار مواسير الرشاشات'),
+      SubTool(
+        en: 'Sprinkler Pipe Size',
+        ar: 'أقطار مواسير الرشاشات',
+        ready: true,
+        id: 'sprinkler',
+      ),
     ],
   ),
   ToolInfo(
