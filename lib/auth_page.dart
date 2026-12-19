@@ -46,6 +46,12 @@ class _AuthPageState extends State<AuthPage> {
       setState(() => _error = ar ? 'اكتب اسمك' : 'Enter your name');
       return;
     }
+    // The mobile is part of the account: it is how he is reached, and it is
+    // shown on the account screen.
+    if (_signUp && _phone.text.trim().isEmpty) {
+      setState(() => _error = ar ? 'اكتب رقم الموبايل' : 'Enter your mobile number');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;

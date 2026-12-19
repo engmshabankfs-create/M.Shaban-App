@@ -69,8 +69,21 @@ class AccountPage extends StatelessWidget {
                 _line(context, Icons.mail_outline_rounded, ar ? 'الإيميل' : 'Email',
                     user?.email ?? '', c),
                 Divider(height: 1, color: c.separator),
-                _line(context, Icons.phone_outlined, ar ? 'الموبايل' : 'Mobile',
-                    user?.phone.isNotEmpty == true ? user!.phone : '—', c),
+                // The mobile can be added or changed here, because a Google
+                // account arrives without one.
+                InkWell(
+                  onTap: () => _editPhone(context, state, ar),
+                  child: _line(
+                    context,
+                    Icons.phone_outlined,
+                    ar ? 'الموبايل' : 'Mobile',
+                    user?.phone.isNotEmpty == true
+                        ? user!.phone
+                        : (ar ? 'أضف رقم' : 'Add a number'),
+                    c,
+                    trailing: Icon(Icons.edit_outlined, size: 16, color: c.secondary),
+                  ),
+                ),
               ],
             ),
           ),
@@ -95,8 +108,54 @@ class AccountPage extends StatelessWidget {
     );
   }
 
+  /// Asks for the mobile number and saves it with the account.
+  Future<void> _editPhone(BuildContext context, AppState state, bool ar) async {
+    final controller =
+        TextEditingController(text: state.auth.user?.phone ?? '');
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          ar ? 'رقم الموبايل' : 'Mobile number',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.phone,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: ar ? '01xxxxxxxxx' : '01xxxxxxxxx',
+            prefixIcon: const Icon(Icons.phone_outlined, size: 19),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(ar ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: Text(ar ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    if (value == null || !context.mounted) return;
+    try {
+      await state.auth.updatePhone(value);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ar ? 'مش قادر أحفظ الرقم' : 'Could not save the number')),
+        );
+      }
+    }
+  }
+
   Widget _line(BuildContext context, IconData icon, String label, String value,
-      AppColors c) {
+      AppColors c, {Widget? trailing}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
       child: Row(
@@ -116,6 +175,10 @@ class AccountPage extends StatelessWidget {
               style: TextStyle(fontSize: 12.5, color: c.text),
             ),
           ),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            trailing,
+          ],
         ],
       ),
     );
