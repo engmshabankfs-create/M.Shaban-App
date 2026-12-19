@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'auth_page.dart';
+import 'auth_service.dart';
 import 'converter_page.dart';
 import 'home_page.dart';
 import 'lock_screen.dart';
@@ -30,6 +32,9 @@ class AppState extends ChangeNotifier {
 
   final LockService lock;
 
+  /// Email and password accounts on Firebase; the account stays with him.
+  final AuthService auth = AuthService();
+
   bool ar = true;
   bool dark = false;
 
@@ -46,6 +51,8 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     await lock.init();
     lock.addListener(notifyListeners);
+    await auth.init();
+    auth.addListener(notifyListeners);
     locked = lock.enabled;
     ready = true;
     dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
@@ -254,6 +261,10 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
     final app = AppScope.of(context);
     final s = S(app.ar);
     if (_splash) return const SplashScreen();
+    // The account comes first: no signed-in account, no app. A stored account
+    // opens it even with no connection, since the tools work offline.
+    if (!app.auth.ready) return const SplashScreen();
+    if (!app.auth.signedIn) return AuthPage(auth: app.auth);
     if (app.locked) {
       return LockScreen(
         s: s,
