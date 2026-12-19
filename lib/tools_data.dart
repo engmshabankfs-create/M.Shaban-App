@@ -66,9 +66,24 @@ const List<ToolInfo> kCards = [
     icon: Icons.ac_unit_rounded,
     color: kBlue,
     sub: [
-      SubTool(en: 'ESP Calculator', ar: 'حاسبة الضغط الإستاتيكي'),
-      SubTool(en: 'HAP Loads Data Entry', ar: 'إدخال بيانات أحمال HAP'),
-      SubTool(en: 'Cooling Loads R. of Thumb', ar: 'أحمال التبريد الاسترشادية'),
+      SubTool(
+        en: 'ESP Calculator',
+        ar: 'حاسبة الضغط الإستاتيكي',
+        ready: true,
+        id: 'esp-pwa',
+      ),
+      SubTool(
+        en: 'HAP Loads Data Entry',
+        ar: 'إدخال بيانات أحمال HAP',
+        ready: true,
+        id: 'hap-loads',
+      ),
+      SubTool(
+        en: 'Cooling Loads R. of Thumb',
+        ar: 'أحمال التبريد الاسترشادية',
+        ready: true,
+        id: 'cooling-loads',
+      ),
     ],
   ),
   ToolInfo(
@@ -113,6 +128,7 @@ const List<ToolInfo> kCards = [
         en: 'Giant Unit Converter',
         ar: 'محوّل الوحدات العملاق',
         ready: true,
+        id: 'units',
       ),
     ],
   ),
@@ -137,7 +153,12 @@ const List<ToolInfo> kCards = [
     icon: Icons.handyman_rounded,
     color: kAmber,
     sub: [
-      SubTool(en: 'Free AI Websites', ar: 'مواقع الذكاء الاصطناعي المجانية'),
+      SubTool(
+        en: 'Free AI Websites',
+        ar: 'مواقع الذكاء الاصطناعي المجانية',
+        ready: true,
+        id: 'ai',
+      ),
     ],
   ),
   ToolInfo(
