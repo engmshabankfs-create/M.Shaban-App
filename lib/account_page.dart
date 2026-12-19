@@ -42,13 +42,32 @@ class AccountPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          Text(
-            (user?.name.isNotEmpty ?? false) ? user!.name : (user?.email ?? ''),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: c.text,
+          // The name is part of the account, so it can be changed here and
+          // follows him to the other devices.
+          InkWell(
+            onTap: () => _editName(context, state, ar),
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    (user?.name.isNotEmpty ?? false)
+                        ? user!.name
+                        : (user?.email ?? ''),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: c.text,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(Icons.edit_outlined, size: 15, color: c.secondary),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 4),
@@ -66,8 +85,17 @@ class AccountPage extends StatelessWidget {
             ),
             child: Column(
               children: [
-                _line(context, Icons.mail_outline_rounded, ar ? 'الإيميل' : 'Email',
-                    user?.email ?? '', c),
+                InkWell(
+                  onTap: () => _editEmail(context, state, ar),
+                  child: _line(
+                    context,
+                    Icons.mail_outline_rounded,
+                    ar ? 'الإيميل' : 'Email',
+                    user?.email ?? '',
+                    c,
+                    trailing: Icon(Icons.edit_outlined, size: 16, color: c.secondary),
+                  ),
+                ),
                 Divider(height: 1, color: c.separator),
                 // The mobile can be added or changed here, because a Google
                 // account arrives without one.
@@ -105,6 +133,135 @@ class AccountPage extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  /// Changes the name on the account.
+  Future<void> _editName(BuildContext context, AppState state, bool ar) async {
+    final controller = TextEditingController(text: state.auth.user?.name ?? '');
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          ar ? 'الاسم' : 'Name',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(
+            hintText: ar ? 'الاسم' : 'Your name',
+            prefixIcon: const Icon(Icons.person_outline_rounded, size: 19),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(ar ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: Text(ar ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    if (value == null || value.isEmpty || !context.mounted) return;
+    try {
+      await state.auth.updateName(value);
+      if (context.mounted) _toast(context, ar ? 'تم تحديث الاسم' : 'Name updated');
+    } on AuthError catch (e) {
+      if (context.mounted) _toast(context, e.message);
+    } catch (_) {
+      if (context.mounted) _toast(context, ar ? 'مش قادر أحدّث الاسم' : 'Could not update the name');
+    }
+  }
+
+  /// Changes the address. The password is asked for because Firebase only
+  /// allows this change right after a sign-in, and the new address gets a
+  /// confirmation link.
+  Future<void> _editEmail(BuildContext context, AppState state, bool ar) async {
+    if (state.auth.googleAccount) {
+      _toast(
+        context,
+        ar
+            ? 'الإيميل مربوط بحساب جوجل — بيتغيّر من حساب جوجل نفسه'
+            : 'The address belongs to your Google account — change it there',
+      );
+      return;
+    }
+    final email = TextEditingController(text: state.auth.user?.email ?? '');
+    final password = TextEditingController();
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          ar ? 'تغيير الإيميل' : 'Change email',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: email,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              decoration: InputDecoration(
+                hintText: 'name@example.com',
+                prefixIcon: const Icon(Icons.mail_outline_rounded, size: 19),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: password,
+              obscureText: true,
+              decoration: InputDecoration(
+                hintText: ar ? 'الباسورد الحالي' : 'Current password',
+                prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(ar ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext)
+                .pop([email.text.trim(), password.text]),
+            child: Text(ar ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    if (result == null || !context.mounted) return;
+    try {
+      await state.auth.updateEmail(newEmail: result[0], password: result[1]);
+      if (context.mounted) {
+        _toast(
+          context,
+          ar
+              ? 'تم تحديث الإيميل — بعتنالك رابط تأكيد على العنوان الجديد'
+              : 'Email updated — a confirmation link is on its way',
+        );
+      }
+    } on AuthError catch (e) {
+      if (context.mounted) _toast(context, e.message);
+    } catch (_) {
+      if (context.mounted) {
+        _toast(context, ar ? 'مش قادر أحدّث الإيميل' : 'Could not update the email');
+      }
+    }
+  }
+
+  void _toast(BuildContext context, String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
     );
   }
 

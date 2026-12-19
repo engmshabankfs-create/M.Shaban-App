@@ -93,6 +93,11 @@ class AuthService extends ChangeNotifier {
 
   bool ready = false;
   AuthUser? user;
+
+  /// True when this account signs in with Google, where the address belongs to
+  /// Google and cannot be changed from here.
+  bool googleAccount = false;
+  static const String _kProvider = 'ms_auth_provider';
   String? _idToken;
 
   bool get signedIn => user != null;
@@ -111,6 +116,7 @@ class AuthService extends ChangeNotifier {
           phone: await _store.read(key: _kPhone) ?? '',
           photo: await _store.read(key: _kPhoto),
         );
+        googleAccount = (await _store.read(key: _kProvider)) == 'google';
         // Best effort: offline keeps him in, online gets a fresh token.
         refreshToken(refresh).catchError((_) {});
       }
@@ -177,6 +183,115 @@ class AuthService extends ChangeNotifier {
     );
     await _save(account, data['refreshToken'] as String?);
     return account;
+  }
+
+  /// A token good enough for an account change: the one in hand, or a fresh
+  /// one from the stored refresh token.
+  Future<String?> _freshToken() async {
+    var token = _idToken;
+    if (token != null && token.isNotEmpty) return token;
+    final refresh = await _store.read(key: _kRefresh);
+    if (refresh == null || refresh.isEmpty) return null;
+    try {
+      await refreshToken(refresh);
+    } catch (_) {
+      return null;
+    }
+    return _idToken;
+  }
+
+  /// Changes the name on the account itself, so it follows him to any device.
+  Future<AuthUser> updateName(String name) async {
+    final account = user;
+    if (account == null) {
+      throw const AuthError('NOT_SIGNED_IN', 'مفيش حساب مسجّل');
+    }
+    final clean = name.trim();
+    if (clean.isEmpty) {
+      throw const AuthError('EMPTY_NAME', 'اكتب الاسم');
+    }
+    final token = await _freshToken();
+    if (token != null) {
+      await _post('$_kUpdate?key=$kFirebaseKey', {
+        'idToken': token,
+        'displayName': clean,
+        'returnSecureToken': false,
+      });
+    }
+    final next = AuthUser(
+      id: account.id,
+      email: account.email,
+      name: clean,
+      phone: account.phone,
+      photo: account.photo,
+    );
+    user = next;
+    notifyListeners();
+    try {
+      await _store.write(key: _kName, value: next.name);
+    } catch (_) {}
+    unawaited(_saveProfileToAccount(next));
+    return next;
+  }
+
+  /// Changes the address. Firebase wants a recent sign-in for this, so the
+  /// current password is checked first, and it sends a verification link to
+  /// the new address afterwards.
+  Future<AuthUser> updateEmail({
+    required String newEmail,
+    required String password,
+  }) async {
+    final account = user;
+    if (account == null) {
+      throw const AuthError('NOT_SIGNED_IN', 'مفيش حساب مسجّل');
+    }
+    if (googleAccount) {
+      throw const AuthError('GOOGLE_ACCOUNT',
+          'الإيميل مربوط بحساب جوجل — بيتغيّر من حساب جوجل نفسه');
+    }
+    final clean = newEmail.trim();
+    if (clean.isEmpty || !clean.contains('@')) {
+      throw const AuthError('INVALID_EMAIL', 'الإيميل مش مظبوط');
+    }
+    final fresh = await _post('$_kSignIn?key=$kFirebaseKey', {
+      'email': account.email,
+      'password': password,
+      'returnSecureToken': true,
+    });
+    final token = fresh['idToken'] as String;
+    _idToken = token;
+    final nextRefresh = fresh['refreshToken'] as String?;
+    if (nextRefresh != null && nextRefresh.isNotEmpty) {
+      try {
+        await _store.write(key: _kRefresh, value: nextRefresh);
+      } catch (_) {}
+    }
+    await _post('$_kUpdate?key=$kFirebaseKey', {
+      'idToken': token,
+      'email': clean,
+      'returnSecureToken': true,
+    });
+    // Firebase mails a confirmation link to the new address.
+    try {
+      await _post('$_kOob?key=$kFirebaseKey', {
+        'requestType': 'VERIFY_EMAIL',
+        'idToken': token,
+      });
+    } catch (_) {}
+    final next = AuthUser(
+      id: account.id,
+      email: clean,
+      name: account.name,
+      phone: account.phone,
+      photo: account.photo,
+    );
+    user = next;
+    notifyListeners();
+    try {
+      await _store.write(key: _kEmail, value: next.email);
+    } catch (_) {}
+    unawaited(_saveProfileToAccount(next));
+    return next;
   }
 
   /// Saves the mobile number with the account.
@@ -466,7 +581,16 @@ class AuthService extends ChangeNotifier {
     user = null;
     _idToken = null;
     notifyListeners();
-    for (final k in [_kEmail, _kName, _kPhone, _kUid, _kRefresh, _kPhoto]) {
+    googleAccount = false;
+    for (final k in [
+      _kEmail,
+      _kName,
+      _kPhone,
+      _kUid,
+      _kRefresh,
+      _kPhoto,
+      _kProvider
+    ]) {
       try {
         await _store.delete(key: k);
       } catch (_) {}
@@ -538,6 +662,16 @@ String authMessageFor(String code) {
   switch (code.split(' : ').first) {
     case 'EMAIL_EXISTS':
       return 'الإيميل ده متسجّل قبل كده — سجّل دخول بدل ما تعمل حساب جديد';
+    case 'EMAIL_EXISTS':
+      return 'الإيميل ده مستخدم بالفعل في حساب تاني';
+    case 'GOOGLE_ACCOUNT':
+      return 'الإيميل مربوط بحساب جوجل — بيتغيّر من حساب جوجل نفسه';
+    case 'REQUIRES_RECENT_LOGIN':
+      return 'محتاج تسجيل دخول جديد قبل التغيير ده';
+    case 'WRONG_PASSWORD':
+      return 'الباسورد غلط';
+    case 'EMPTY_NAME':
+      return 'اكتب الاسم';
     case 'EMAIL_NOT_FOUND':
       return 'مفيش حساب بالإيميل ده';
     case 'INVALID_PASSWORD':
