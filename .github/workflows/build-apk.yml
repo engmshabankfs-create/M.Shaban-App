@@ -110,7 +110,10 @@ jobs:
     # once. For now it only uploads the zip as a build artifact, so the app
     # can be tried on his PC before it goes into the release beside the APK.
     needs: build
-    runs-on: windows-latest
+    # Windows Server 2022 (Visual Studio 17) rather than the newest
+    # image: the webview plugin's C++/WinRT code still uses the
+    # experimental coroutine header, which the newer MSVC rejects.
+    runs-on: windows-2022
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -154,12 +157,17 @@ jobs:
       - name: Generate the Windows project files
         run: flutter create --platforms=windows --org com.mshaban --project-name m_shaban_app .
 
-      - name: Window title and maximised start
-        # The app name as the window title, and the window opens maximised so
-        # the layout uses the whole screen.
+      - name: Window title, maximised start, C++ compatibility
+        # The app name as the window title, the window opens maximised so the
+        # layout uses the whole screen, and the webview plugin's C++/WinRT
+        # code is allowed to use the old coroutine header.
         shell: bash
         run: |
           set -euo pipefail
+          c=windows/CMakeLists.txt
+          grep -q 'include(flutter/generated_plugins.cmake)' "$c" || { echo "CMakeLists: plugins include not found"; exit 1; }
+          grep -q '_SILENCE_EXPERIMENTAL_COROUTINE' "$c" || sed -i 's|^include(flutter/generated_plugins.cmake)|add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)\n\ninclude(flutter/generated_plugins.cmake)|' "$c"
+          grep -n '_SILENCE_EXPERIMENTAL_COROUTINE' "$c" || { echo "CMakeLists: definition not added"; exit 1; }
           f=windows/runner/main.cpp
           sed -i 's/window.Create(L"[^"]*"/window.Create(L"M.Shaban"/' "$f"
           grep -q 'SetQuitOnClose(true);' "$f" || { echo "main.cpp: SetQuitOnClose not found"; exit 1; }
