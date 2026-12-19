@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 
-/// The opening, rebuilt from the intro at the top of his videos.
+/// The opening, taken frame by frame from the intro he made for the videos.
 ///
-/// The lockup is there from the first frame and never moves: the name is the
-/// still part. Inside its circle the MS mark fades out while his photo fades
-/// in and grows from about a third of the circle to fill it, the circle keeps
-/// its thin ring throughout, and at the end a small MS badge appears on the
-/// circle's lower right, over the photo. No words, no spinner.
+/// 0.0s  the MS mark alone, centred, fading in and growing from 85%.
+/// 0.7s  his photo fades in inside the same circle, growing from 45%, and the
+///       mark fades out at the same time.
+/// 1.6s  the name arrives from the circle's right, revealed left to right, and
+///       the whole group re-centres as it grows, so the circle slides left.
+/// 2.5s  the small MS badge settles on the circle's lower right.
+/// 3.6s  it holds, and the app is already loaded behind it.
 ///
-/// The whole thing runs in about three and a half seconds, and the app loads
-/// behind it, so the wait is real only on a cold start.
+/// The circle is the only thing that moves. Everything uses easeInOut, and the
+/// name is not on screen at all in the first second.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -19,34 +21,24 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3600),
-  );
+  static const Duration _total = Duration(milliseconds: 3600);
 
-  // 1.6s: the mark starts to go and the photo starts to come, in the same spot.
-  late final Animation<double> _mark = Tween<double>(begin: 1, end: 0).animate(
-    CurvedAnimation(parent: _c, curve: const Interval(0.44, 0.60)),
-  );
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: _total);
 
-  late final Animation<double> _photo = CurvedAnimation(
-    parent: _c,
-    curve: const Interval(0.44, 0.60),
-  );
-
-  // The photo grows to fill the circle by 2.6s.
-  late final Animation<double> _grow = Tween<double>(begin: 0.35, end: 1).animate(
-    CurvedAnimation(
-      parent: _c,
-      curve: const Interval(0.44, 0.72, curve: Curves.easeOutCubic),
-    ),
-  );
-
-  // 3.1s: the small mark badge settles on the circle's lower right.
-  late final Animation<double> _badge = CurvedAnimation(
-    parent: _c,
-    curve: const Interval(0.86, 0.95, curve: Curves.easeOutCubic),
-  );
+  // Frame-for-frame from the video: 0.7s, 1.6s, 2.5s, 2.9s of 3.6s.
+  late final Animation<double> _markIn =
+      CurvedAnimation(parent: _c, curve: const Interval(0.0, 0.19, curve: Curves.easeInOut));
+  late final Animation<double> _markOut =
+      CurvedAnimation(parent: _c, curve: const Interval(0.19, 0.44, curve: Curves.easeInOut));
+  late final Animation<double> _photoIn =
+      CurvedAnimation(parent: _c, curve: const Interval(0.19, 0.30, curve: Curves.easeInOut));
+  late final Animation<double> _grow =
+      CurvedAnimation(parent: _c, curve: const Interval(0.19, 0.44, curve: Curves.easeInOut));
+  late final Animation<double> _name =
+      CurvedAnimation(parent: _c, curve: const Interval(0.44, 0.69, curve: Curves.easeInOut));
+  late final Animation<double> _badge =
+      CurvedAnimation(parent: _c, curve: const Interval(0.69, 0.81, curve: Curves.easeInOut));
 
   @override
   void initState() {
@@ -63,15 +55,12 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-
-    // Nearly white in light, true black in dark, like the tools' own pages.
-    final background = dark ? const Color(0xFF000000) : const Color(0xFFF8F9FB);
+    final background = dark ? const Color(0xFF000000) : const Color(0xFFFAFAFB);
     final nameAsset =
         dark ? 'assets/intro_name_dark.png' : 'assets/intro_name.png';
     final ring = dark ? const Color(0xFF3A3A3C) : const Color(0xFF0B2D5B);
 
-    // Proportions taken from the lockup itself: the circle is 1.078 of the
-    // name's height, and the gap between them is 0.11 of it.
+    // Proportions measured from the lockup itself.
     const nameHeight = 84.0;
     const circle = nameHeight * 1.078;
     const gap = nameHeight * 0.11;
@@ -80,89 +69,111 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       backgroundColor: background,
       body: Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: circle,
-              height: circle,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.center,
-                children: [
-                  // The mark, in the circle, exactly where the lockup has it.
-                  FadeTransition(
-                    opacity: _mark,
-                    child: ClipOval(
-                      child: Image.asset(
-                        'assets/logo.png',
-                        width: circle,
-                        height: circle,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                  // His photo, growing inside the same circle.
-                  ClipOval(
-                    child: ScaleTransition(
-                      scale: _grow,
-                      child: FadeTransition(
-                        opacity: _photo,
-                        child: Image.asset(
-                          'assets/portrait.jpg',
-                          width: circle,
-                          height: circle,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                  ),
-                  // The ring stays put the whole time.
-                  Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: ring, width: 1.3),
-                    ),
-                  ),
-                  // The small mark on the lower right, over the photo.
-                  Positioned(
-                    right: -badge * 0.22,
-                    bottom: -badge * 0.22,
-                    child: FadeTransition(
-                      opacity: _badge,
-                      child: ScaleTransition(
-                        scale: Tween<double>(begin: 0.6, end: 1).animate(_badge),
-                        child: Container(
-                          width: badge,
-                          height: badge,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.16),
-                                blurRadius: 6,
-                                offset: const Offset(0, 1),
-                              ),
-                            ],
-                          ),
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) {
+            final reveal = _name.value;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: circle,
+                  height: circle,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      // The mark, alone in the middle at first.
+                      Opacity(
+                        opacity: (_markIn.value * (1 - _markOut.value))
+                            .clamp(0.0, 1.0),
+                        child: Transform.scale(
+                          scale: 0.85 + 0.15 * _markIn.value,
                           child: ClipOval(
                             child: Image.asset(
                               'assets/logo.png',
+                              width: circle,
+                              height: circle,
                               fit: BoxFit.cover,
                             ),
                           ),
                         ),
                       ),
+                      // His photo, growing inside the same circle.
+                      Opacity(
+                        opacity: _photoIn.value,
+                        child: Transform.scale(
+                          scale: 0.45 + 0.55 * _grow.value,
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/portrait.jpg',
+                              width: circle,
+                              height: circle,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                      ),
+                      // The ring is there the whole time.
+                      Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: ring, width: 1.3),
+                        ),
+                      ),
+                      // The small mark on the lower right, over the photo.
+                      Positioned(
+                        right: -badge * 0.22,
+                        bottom: -badge * 0.22,
+                        child: Opacity(
+                          opacity: _badge.value,
+                          child: Transform.scale(
+                            scale: 0.6 + 0.4 * _badge.value,
+                            child: Container(
+                              width: badge,
+                              height: badge,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.white,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.16),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ],
+                              ),
+                              child: ClipOval(
+                                child:
+                                    Image.asset('assets/logo.png', fit: BoxFit.cover),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // The name slides out of the circle's edge: the box grows from
+                // nothing to the full name, so the circle slides left with it.
+                ClipRect(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: reveal,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: gap),
+                      child: Image.asset(
+                        nameAsset,
+                        height: nameHeight,
+                        fit: BoxFit.contain,
+                      ),
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(width: gap),
-            Image.asset(nameAsset, height: nameHeight, fit: BoxFit.contain),
-          ],
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
