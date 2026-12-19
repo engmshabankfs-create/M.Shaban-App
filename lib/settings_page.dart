@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'main.dart' show AppScope;
+import 'lock_screen.dart';
+import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
 import 'theme.dart';
 
@@ -68,25 +69,18 @@ class SettingsPage extends StatelessWidget {
                       icon: Icons.fingerprint_rounded,
                       color: kBlue,
                       title: s.fingerprint,
-                      value: state.fingerprintLock,
-                      onChanged: (v) {
-                        state.toggleFingerprint(v);
-                        if (v) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(s.soonToast),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        }
-                      },
+                      value: state.lock.enabled,
+                      onChanged: (v) => v
+                          ? _enableLock(context, state, s)
+                          : _disableLock(context, state, s),
                     ),
                     _Row(
                       c: c,
                       icon: Icons.password_rounded,
                       color: kAmber,
                       title: s.backupPasscode,
-                      onTap: () => _info(context, s, c, s.backupPasscode),
+                      value: state.lock.hasPasscode ? '••••' : s.passcodeNotSet,
+                      onTap: () => _changePasscode(context, state, s),
                     ),
                   ],
                 ),
@@ -138,6 +132,79 @@ class SettingsPage extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+
+  Future<void> _enableLock(BuildContext context, AppState state, S s) async {
+    final lock = state.lock;
+    if (!lock.hasPasscode) {
+      final first = await askPasscode(context, s, title: s.setPasscodeTitle);
+      if (first == null || !context.mounted) return;
+      final second =
+          await askPasscode(context, s, title: s.confirmPasscodeTitle);
+      if (second == null || !context.mounted) return;
+      if (first != second) {
+        _toast(context, s.passcodeMismatch);
+        return;
+      }
+      await lock.setPasscode(first);
+    }
+    if (!lock.biometricsAvailable && context.mounted) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(
+            s.noBiometricsTitle,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          content: Text(
+            s.noBiometricsBody,
+            style: const TextStyle(fontSize: 12.5, height: 1.6),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(s.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(s.confirm),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true || !context.mounted) return;
+    }
+    await lock.enable();
+    if (context.mounted) _toast(context, s.lockOnToast);
+  }
+
+  Future<void> _disableLock(BuildContext context, AppState state, S s) async {
+    await state.lock.disable();
+    state.unlock();
+    if (context.mounted) _toast(context, s.lockOffToast);
+  }
+
+  Future<void> _changePasscode(
+      BuildContext context, AppState state, S s) async {
+    final first = await askPasscode(context, s, title: s.setPasscodeTitle);
+    if (first == null || !context.mounted) return;
+    final second = await askPasscode(context, s, title: s.confirmPasscodeTitle);
+    if (second == null || !context.mounted) return;
+    if (first != second) {
+      _toast(context, s.passcodeMismatch);
+      return;
+    }
+    await state.lock.setPasscode(first);
+    if (context.mounted) _toast(context, s.lockOnToast);
+  }
+
+  void _toast(BuildContext context, String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
     );
   }
 
