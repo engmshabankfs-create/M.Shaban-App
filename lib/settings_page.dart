@@ -1,0 +1,340 @@
+import 'package:flutter/material.dart';
+
+import 'main.dart' show AppScope;
+import 'strings.dart';
+import 'theme.dart';
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key, this.onBack});
+
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final s = S(state.ar);
+    final c = AppColors(state.dark);
+
+    return Container(
+      color: c.page,
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: kHeaderGradient,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
+            ),
+            padding: const EdgeInsets.fromLTRB(8, 6, 16, 18),
+            child: SafeArea(
+              bottom: false,
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+                    icon: Icon(
+                      Directionality.of(context) == TextDirection.rtl
+                          ? Icons.arrow_forward_rounded
+                          : Icons.arrow_back_rounded,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      s.settings,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 40),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+              children: [
+                _GroupLabel(text: s.security, c: c),
+                _Group(
+                  c: c,
+                  children: [
+                    _SwitchRow(
+                      c: c,
+                      icon: Icons.fingerprint_rounded,
+                      color: kBlue,
+                      title: s.fingerprint,
+                      value: state.fingerprintLock,
+                      onChanged: (v) {
+                        state.toggleFingerprint(v);
+                        if (v) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(s.soonToast),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    _Row(
+                      c: c,
+                      icon: Icons.password_rounded,
+                      color: kAmber,
+                      title: s.backupPasscode,
+                      onTap: () => _info(context, s, c, s.backupPasscode),
+                    ),
+                  ],
+                ),
+                _GroupLabel(text: s.general, c: c),
+                _Group(
+                  c: c,
+                  children: [
+                    _Row(
+                      c: c,
+                      icon: Icons.language_rounded,
+                      color: kGreen,
+                      title: s.language,
+                      value: state.ar ? s.languageArabic : s.languageEnglish,
+                      onTap: state.toggleLang,
+                    ),
+                    _SwitchRow(
+                      c: c,
+                      icon: Icons.dark_mode_rounded,
+                      color: const Color(0xFF5856D6),
+                      title: s.darkMode,
+                      value: state.dark,
+                      onChanged: (_) => state.toggleTheme(),
+                    ),
+                  ],
+                ),
+                _GroupLabel(text: s.aboutGroup, c: c),
+                _Group(
+                  c: c,
+                  children: [
+                    _Row(
+                      c: c,
+                      icon: Icons.info_rounded,
+                      color: kBlue,
+                      title: s.aboutApp,
+                      value: s.version,
+                      onTap: () => _info(context, s, c, s.aboutApp),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Center(
+                  child: Text(
+                    s.designedBy,
+                    style: TextStyle(fontSize: 10.5, color: c.secondary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _info(BuildContext context, S s, AppColors c, String title) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: c.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          s.comingSoonBody,
+          style: TextStyle(fontSize: 12.5, height: 1.6, color: c.secondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(s.soon),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupLabel extends StatelessWidget {
+  const _GroupLabel({required this.text, required this.c});
+
+  final String text;
+  final AppColors c;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: c.secondary,
+        ),
+      ),
+    );
+  }
+}
+
+class _Group extends StatelessWidget {
+  const _Group({required this.children, required this.c});
+
+  final List<Widget> children;
+  final AppColors c;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.separator),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            children[i],
+            if (i != children.length - 1)
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: c.separator,
+                indent: 52,
+                endIndent: 12,
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.c,
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.onTap,
+    this.value,
+  });
+
+  final AppColors c;
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String? value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: color),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: c.text,
+                ),
+              ),
+            ),
+            if (value != null)
+              Text(
+                value!,
+                style: TextStyle(fontSize: 11.5, color: c.secondary),
+              ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 18, color: c.secondary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.c,
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final AppColors c;
+  final IconData icon;
+  final Color color;
+  final String title;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 10, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: c.text,
+              ),
+            ),
+          ),
+          Transform.scale(
+            scale: 0.8,
+            child: Switch(
+              value: value,
+              onChanged: onChanged,
+              activeThumbColor: Colors.white,
+              activeTrackColor: kBlue,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
