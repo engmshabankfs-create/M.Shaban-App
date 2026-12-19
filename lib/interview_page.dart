@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
+import 'account_scope.dart';
 import 'interview_data.dart';
 import 'main.dart' show AppScope;
 import 'strings.dart';
@@ -11,8 +10,7 @@ const String _favKey = 'ms_iq_favs';
 
 Future<Set<String>> _loadFavs() async {
   try {
-    final prefs = await SharedPreferences.getInstance();
-    return (prefs.getStringList(_favKey) ?? const []).toSet();
+    return (await AccountScope.getStringList(_favKey) ?? const []).toSet();
   } catch (_) {
     return <String>{};
   }
@@ -20,8 +18,7 @@ Future<Set<String>> _loadFavs() async {
 
 Future<void> _saveFavs(Set<String> favs) async {
   try {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_favKey, favs.toList());
+    await AccountScope.setStringList(_favKey, favs.toList());
   } catch (_) {}
 }
 
