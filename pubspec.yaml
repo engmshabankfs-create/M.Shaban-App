@@ -10,6 +10,7 @@ dependencies:
   crypto: ^3.0.8
   flutter:
     sdk: flutter
+  flutter_inappwebview: ^6.1.5
   flutter_localizations:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
@@ -33,7 +34,16 @@ flutter:
     - assets/icon_hap.png
     - assets/icon_cooling.png
     - assets/photos/
-    - assets/sprinkler/
+    - assets/tools/esp-pwa/
+    - assets/tools/esp-pwa/icons/
+    - assets/tools/sprinkler/
+    - assets/tools/sprinkler/icons/
+    - assets/tools/hap-loads/
+    - assets/tools/hap-loads/icons/
+    - assets/tools/cooling-loads/
+    - assets/tools/cooling-loads/icons/
+    - assets/tools/ai/
+    - assets/tools/ai/icons/
   fonts:
     - family: Cairo
       fonts:
