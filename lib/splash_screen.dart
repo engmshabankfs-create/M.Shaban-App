@@ -99,7 +99,7 @@ class _SplashScreenState extends State<SplashScreen>
                       child: FadeTransition(
                         opacity: _photo,
                         child: Image.asset(
-                          'assets/me.jpg',
+                          'assets/portrait.jpg',
                           width: circle,
                           height: circle,
                           fit: BoxFit.cover,
