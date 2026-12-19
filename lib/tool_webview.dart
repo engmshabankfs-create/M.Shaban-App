@@ -84,7 +84,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   /// where it used to sit. Print output keeps its own logo rules untouched.
   static const String _hideCss =
       '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
-'#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull,'
+      '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull,'
 
       '#refreshBtn,#btnRefresh,'
       '.ios-back,#backBtn,#btnBack,a.back-btn,#homeBtn,#btnHome'
@@ -92,7 +92,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       '@media screen{'
       '.esp-logo,.brand,.profile-pic,'
       'header.page-head,#pageTitle,#title,h1[data-i18n="title"]'
-'{display:none !important;}}'
+      '{display:none !important;}}'
       // The install banner reserves its own height through --swh and the
       // swb-on class on <html>, so it is zeroed: no banner and no gap where
       // it used to be. The tool's own top bar stays as it is.
@@ -145,7 +145,7 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
         if (/dark/.test(cls)) return true;
         if (/light/.test(cls)) return false;
         var bg = getComputedStyle(b || d).backgroundColor || '';
-        var m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        var m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
         if (m) return (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) < 128;
         return false;
       }
