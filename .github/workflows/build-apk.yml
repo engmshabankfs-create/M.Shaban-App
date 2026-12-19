@@ -240,11 +240,6 @@ jobs:
           ls -l M.Shaban.apk M.Shaban-arm32.apk
 
       - name: Keep the APKs as build artifacts
-        # No release is published from here on. The app is already installed on
-        # his phone and its own updater reads the apk-latest release, so any
-        # build published in between would offer him an unfinished version.
-        # Builds are kept as artifacts until the final one is approved, and the
-        # release step comes back only then.
         uses: actions/upload-artifact@v4
         with:
           name: M.Shaban-APKs
@@ -252,6 +247,28 @@ jobs:
             M.Shaban.apk
             M.Shaban-arm32.apk
           if-no-files-found: error
+
+      - name: Publish the APK
+        # The in-app updater reads this release by tag and by the version line
+        # in the notes, and downloads the asset by these exact names, so both
+        # stay as they are. Only the APKs are published from here: the Windows
+        # build is added to the release separately, once its installer works.
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: M.Shaban App - latest build
+          make_latest: true
+          files: |
+            M.Shaban.apk
+            M.Shaban-arm32.apk
+          body: |
+            Latest APK of the M.Shaban engineering tools app.
+            version: ${{ steps.version.outputs.value }}
+
+            Download **M.Shaban.apk** (64-bit ARM, almost every phone) from the
+            assets below and open it on the phone (allow "install unknown apps"
+            when Android asks). **M.Shaban-arm32.apk** is the 32-bit build for
+            older phones.
 
   windows:
     # Runs after the APK job so the two never write to the same release at
