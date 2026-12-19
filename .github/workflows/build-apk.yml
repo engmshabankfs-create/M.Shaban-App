@@ -138,6 +138,19 @@ jobs:
             "$f"
           grep -n 'compileSdk\|proguard-android' "$f"
 
+      - name: Analyse and report problems
+        # A compile error otherwise only says "exit code 1" in a public repo's
+        # annotations. This turns the analyzer's own lines into annotations, so
+        # the failure is readable without the log.
+        run: |
+          set +e
+          out=$(flutter analyze 2>&1)
+          echo "$out" | tail -60
+          echo "$out" | grep -E '(error|warning) •' | head -15 | while IFS= read -r line; do
+            echo "::error title=analyse::$line"
+          done
+          exit 0
+
       - name: Check the bundled tools
         run: flutter test test/tool_assets_test.dart
 
