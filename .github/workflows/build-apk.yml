@@ -104,3 +104,87 @@ jobs:
 
             Download **M.Shaban.apk** from the assets below and open it on the phone
             (allow "install unknown apps" when Android asks).
+
+  windows:
+    # Runs after the APK job so the two never write to the same release at
+    # once. For now it only uploads the zip as a build artifact, so the app
+    # can be tried on his PC before it goes into the release beside the APK.
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Bundle the web tools
+        # Same list and same checks as the Android job. bash explicitly: the
+        # Windows runner's default shell is PowerShell.
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://engmshabankfs-create.github.io/M.Shaban/calculators"
+          count=0
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            mkdir -p "assets/tools/$(dirname "$f")"
+            curl -fsSL --retry 3 --max-time 120 "$BASE/$f" -o "assets/tools/$f"
+            test -s "assets/tools/$f" || { echo "empty file: $f"; exit 1; }
+            case "$f" in
+              *.html) head -c 15 "assets/tools/$f" | grep -qi '<!doctype html>' \
+                || { echo "not an html page: $f"; exit 1; } ;;
+            esac
+            count=$((count + 1))
+          done < tools_manifest.txt
+          echo "bundled $count tool files"
+          sha256sum assets/tools/*/index.html
+
+      - name: Set up NuGet
+        # The Windows webview (WebView2) is restored with NuGet when CMake
+        # configures the build.
+        uses: nuget/setup-nuget@v2
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate the Windows project files
+        run: flutter create --platforms=windows --org com.mshaban --project-name m_shaban_app .
+
+      - name: Window title and maximised start
+        # The app name as the window title, and the window opens maximised so
+        # the layout uses the whole screen.
+        shell: bash
+        run: |
+          set -euo pipefail
+          f=windows/runner/main.cpp
+          sed -i 's/window.Create(L"[^"]*"/window.Create(L"M.Shaban"/' "$f"
+          grep -q 'SetQuitOnClose(true);' "$f" || { echo "main.cpp: SetQuitOnClose not found"; exit 1; }
+          sed -i '/window.SetQuitOnClose(true);/a\  ::ShowWindow(window.GetHandle(), SW_SHOWMAXIMIZED);' "$f"
+          grep -n 'window.Create\|SetQuitOnClose\|ShowWindow' "$f"
+          grep -q 'M.Shaban' "$f" || { echo "window title not patched"; exit 1; }
+          grep -q 'SW_SHOWMAXIMIZED' "$f" || { echo "maximise not patched"; exit 1; }
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Check the bundled tools
+        run: flutter test test/tool_assets_test.dart
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Package the Windows build
+        shell: pwsh
+        run: |
+          $src = "build\windows\x64\runner\Release"
+          if (-not (Test-Path $src)) { Write-Error "no release output at $src"; exit 1 }
+          Compress-Archive -Path "$src\*" -DestinationPath "M.Shaban-Windows-x64.zip" -Force
+          Get-Item "M.Shaban-Windows-x64.zip" | Select-Object Name, Length
+
+      - name: Upload the Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: M.Shaban-Windows-x64
+          path: M.Shaban-Windows-x64.zip
+          if-no-files-found: error
