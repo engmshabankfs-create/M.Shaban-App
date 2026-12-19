@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'converter_page.dart';
+import 'tool_webview.dart';
 import 'main.dart' show AppScope;
 import 'strings.dart';
 import 'theme.dart';
@@ -125,12 +126,24 @@ Future<void> openTool(BuildContext context, ToolInfo tool) async {
                   onTap: () {
                     if (sub.ready) {
                       Navigator.of(sheetContext).pop();
-                      state.markUsed('units');
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const ConverterPage(),
-                        ),
-                      );
+                      if (sub.id == 'sprinkler') {
+                        state.markUsed('sprinkler');
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ToolWebViewPage(
+                              title: sub.name(state.ar),
+                              assetDir: 'assets/sprinkler',
+                            ),
+                          ),
+                        );
+                      } else {
+                        state.markUsed('units');
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const ConverterPage(),
+                          ),
+                        );
+                      }
                     } else {
                       Navigator.of(sheetContext).pop();
                       _comingSoon(context, tool, s);
