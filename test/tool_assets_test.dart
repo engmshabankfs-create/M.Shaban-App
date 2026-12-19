@@ -89,21 +89,17 @@ void main() {
     }
   });
 
-  test('sprinkler index.html is byte-identical to the live site copy', () async {
+  test('sprinkler index.html is the live calculator, not a placeholder', () async {
+    // The page is fetched from his site at build time, so pinning an exact
+    // digest broke the build every time the page was edited. What has to hold
+    // is that the real calculator arrived: a big page, its own top bar, its
+    // own markup, and not an error page.
     final file = File('assets/tools/sprinkler/index.html');
-    final raw = await file.readAsBytes();
-    // A Windows checkout can carry CRLF endings while the page itself is LF,
-    // so this test passed on Android and failed on the Windows job. The digest
-    // is taken over the content, not over the checkout's line endings.
-    final bytes = raw.contains(13)
-        ? utf8.encode(
-            utf8.decode(raw, allowMalformed: true).replaceAll('\r\n', '\n'))
-        : raw;
-    final digest = sha256Hex(bytes);
-    expect(
-      digest,
-      '32e174f5cfb81b6669d41d6ff9f67a804dffcd6196c1dcf27c3097fe5641ec63',
-    );
+    final html = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+    expect(html.length, greaterThan(50000));
+    expect(html, contains('id="appbar"'));
+    expect(html.toLowerCase(), contains('sprinkler'));
+    expect(html.toLowerCase(), isNot(contains('404 not found')));
   });
 }
 
