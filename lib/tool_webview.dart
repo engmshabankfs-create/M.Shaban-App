@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'strings.dart';
 import 'theme.dart';
+import 'tool_transfer.dart';
 
 /// Shows one of his web tools inside the app, offline.
 ///
@@ -55,6 +57,19 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   InAppWebViewController? _controller;
   bool _loading = true;
   String? _error;
+
+  /// Tells him what the app did with a file or a print job.
+  void _say(String message) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(message, style: const TextStyle(fontSize: 13)),
+        duration: const Duration(seconds: 3),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
 
   /// Inside the app the install banner, the force-refresh button and the
   /// update notice mean nothing, so they are hidden. Nothing else is touched.
@@ -142,12 +157,33 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
               allowFileAccessFromFileURLs: false,
               allowUniversalAccessFromFileURLs: false,
               mediaPlaybackRequiresUserGesture: true,
+              useOnDownloadStart: true,
+            ),
+            initialUserScripts: UnmodifiableListView<UserScript>(
+              [ToolTransfer.userScript],
             ),
             shouldInterceptRequest: (controller, request) async {
               return _serve(request);
             },
             onWebViewCreated: (controller) {
               _controller = controller;
+              ToolTransfer.attach(
+                controller,
+                s: const S(true),
+                onMessage: _say,
+              );
+            },
+            onDownloadStartRequest: (controller, request) async {
+              final url = request.url.toString();
+              // A file the page built itself is handed over by the script.
+              if (url.startsWith('blob:') || url.startsWith('data:')) return;
+              await ToolTransfer.downloadUrl(
+                url,
+                suggested: request.suggestedFilename,
+                mime: request.mimeType,
+                s: const S(true),
+                onMessage: _say,
+              );
             },
             onLoadStop: (controller, url) async {
               await controller.evaluateJavascript(source: _hideChrome);
