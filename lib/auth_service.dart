@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:crypto/crypto.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// The Firebase project the app belongs to (mshaban-app).
 ///
@@ -27,6 +31,11 @@ const String _kIdp =
 /// it ships inside the app, like the API key above.
 const String kGoogleServerClientId =
     '324900274889-i41g5r7s4qr2foqkt974gqul4umuce12.apps.googleusercontent.com';
+
+/// The desktop client, for the Windows browser flow. Also public: it only
+/// names the app to Google, and PKCE is what protects the exchange.
+const String kGoogleDesktopClientId =
+    '324900274889-3iadbvahs42il0u943l0rno3c8vpbooj.apps.googleusercontent.com';
 
 /// Who is signed in. Name and phone are his, kept with the account.
 class AuthUser {
@@ -170,13 +179,16 @@ class AuthService extends ChangeNotifier {
     return account;
   }
 
-  /// Signs in with the Google account on the phone.
-  ///
-  /// Google hands back an ID token for this project's web client; Firebase
-  /// trades it for the same session the email sign-in gets, so everything
-  /// after this point (stored account, refresh token, offline start) is the
-  /// same code.
+  /// Signs in with Google. Android uses the phone's own account picker;
+  /// Windows goes through the browser and a loopback port.
   Future<AuthUser> signInWithGoogle() async {
+    if (Platform.isAndroid) return _googleAndroid();
+    return _googleDesktop();
+  }
+
+  /// Android: Google hands back an ID token for this project's web client,
+  /// and Firebase trades it for the same session the email sign-in gets.
+  Future<AuthUser> _googleAndroid() async {
     GoogleSignInAccount? account;
     try {
       final google = GoogleSignIn(
@@ -187,8 +199,8 @@ class AuthService extends ChangeNotifier {
     } catch (e) {
       final text = e.toString();
       if (text.contains('PlatformException') && text.contains('sign_in_failed')) {
-        throw const AuthError(
-            'GOOGLE_FAILED', 'جوجل مش قادر يسجّل الدخول — اتأكد إن التطبيق متثبّت من نفس البيلد');
+        throw const AuthError('GOOGLE_FAILED',
+            'جوجل مش قادر يسجّل الدخول — اتأكد إن التطبيق متثبّت من نفس البيلد');
       }
       throw const AuthError('GOOGLE_FAILED', 'حصلت مشكلة مع جوجل، جرّب تاني');
     }
@@ -204,20 +216,142 @@ class AuthService extends ChangeNotifier {
       'requestUri': 'http://localhost',
       'returnSecureToken': true,
     });
+    return _finishIdp(data, email: account.email, name: account.displayName, photo: account.photoUrl);
+  }
+
+  /// Windows: the browser does the signing in and the app waits on a loopback
+  /// port for the answer. PKCE means no client secret travels inside the app,
+  /// and Firebase is given the access token rather than an ID token, so the
+  /// two OAuth clients never have to agree on an audience.
+  Future<AuthUser> _googleDesktop() async {
+    final verifier = _randomUrlSafe(48);
+    final challenge =
+        base64Url.encode(sha256.convert(utf8.encode(verifier)).bytes).replaceAll('=', '');
+    HttpServer? server;
+    try {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final redirect = 'http://127.0.0.1:${server.port}';
+      final auth = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
+        'client_id': kGoogleDesktopClientId,
+        'redirect_uri': redirect,
+        'response_type': 'code',
+        'scope': 'openid email profile',
+        'code_challenge': challenge,
+        'code_challenge_method': 'S256',
+        'prompt': 'select_account',
+      });
+      final codeFuture = _waitForCode(server);
+      final opened = await launchUrl(auth, mode: LaunchMode.externalApplication);
+      if (!opened) {
+        throw const AuthError('NO_BROWSER', 'مش قادر أفتح المتصفح');
+      }
+      final code = await codeFuture.timeout(
+        const Duration(minutes: 5),
+        onTimeout: () => throw const AuthError('TIMEOUT', 'انتهى الوقت — جرّب تاني'),
+      );
+      final token = await _tokenExchange(code, redirect, verifier);
+      final access = token['access_token'] as String?;
+      if (access == null || access.isEmpty) {
+        throw const AuthError('GOOGLE_FAILED', 'جوجل مبعتش بيانات الدخول، جرّب تاني');
+      }
+      final data = await _post('$_kIdp?key=$kFirebaseKey', {
+        'postBody': 'access_token=$access&providerId=google.com',
+        'requestUri': 'http://localhost',
+        'returnSecureToken': true,
+      });
+      return _finishIdp(data);
+    } on AuthError {
+      rethrow;
+    } catch (_) {
+      throw const AuthError('GOOGLE_FAILED', 'حصلت مشكلة مع جوجل، جرّب تاني');
+    } finally {
+      await server?.close(force: true);
+    }
+  }
+
+  /// Answers the browser's redirect and hands the code back. The page it
+  /// shows is the only thing he sees in the browser, so it says what happened.
+  Future<String> _waitForCode(HttpServer server) {
+    final done = Completer<String>();
+    server.listen((request) async {
+      final params = request.uri.queryParameters;
+      final code = params['code'];
+      request.response.headers.contentType = ContentType.html;
+      request.response.write('<!doctype html><html><head><meta charset="utf-8">'
+          '<title>M.Shaban</title></head>'
+          '<body style="font-family:system-ui,-apple-system,sans-serif;padding:48px;'
+          'text-align:center;color:#1c1c1e">'
+          '<h2 style="font-weight:600">M.Shaban</h2>'
+          '<p>${code != null && code.isNotEmpty ? 'تم تسجيل الدخول — ارجع للتطبيق.' : 'تم إلغاء تسجيل الدخول.'}</p>'
+          '</body></html>');
+      await request.response.close();
+      if (done.isCompleted) return;
+      if (code != null && code.isNotEmpty) {
+        done.complete(code);
+      } else {
+        done.completeError(const AuthError('CANCELLED', ''));
+      }
+    });
+    return done.future;
+  }
+
+  Future<Map<String, dynamic>> _tokenExchange(
+      String code, String redirect, String verifier) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      final request = await client
+          .postUrl(Uri.parse('https://oauth2.googleapis.com/token'));
+      request.headers.contentType =
+          ContentType('application', 'x-www-form-urlencoded');
+      request.write(Uri(queryParameters: {
+        'code': code,
+        'client_id': kGoogleDesktopClientId,
+        'redirect_uri': redirect,
+        'grant_type': 'authorization_code',
+        'code_verifier': verifier,
+      }).query);
+      final response = await request.close();
+      final text = await response.transform(utf8.decoder).join();
+      final data = (jsonDecode(text) as Map).cast<String, dynamic>();
+      if (response.statusCode >= 400) {
+        throw const AuthError('GOOGLE_FAILED', 'جوجل رفض الدخول، جرّب تاني');
+      }
+      return data;
+    } on SocketException {
+      throw const AuthError('NETWORK', 'مفيش نت — جرّب تاني لما النت يرجع');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// A URL-safe random string for PKCE.
+  String _randomUrlSafe(int bytes) {
+    final rnd = Random.secure();
+    final buf = List<int>.generate(bytes, (_) => rnd.nextInt(256));
+    return base64Url.encode(buf).replaceAll('=', '');
+  }
+
+  /// Turns Firebase's answer into the account the app keeps.
+  Future<AuthUser> _finishIdp(
+    Map<String, dynamic> data, {
+    String? email,
+    String? name,
+    String? photo,
+  }) async {
     _idToken = data['idToken'] as String?;
-    final next = AuthUser(
+    final account = AuthUser(
       id: (data['localId'] as String?) ?? '',
-      email: (data['email'] as String?) ?? account.email,
+      email: (data['email'] as String?) ?? email ?? '',
       name: (data['displayName'] as String?)?.isNotEmpty == true
           ? data['displayName'] as String
-          : account.displayName ?? '',
+          : (name ?? await _store.read(key: _kName) ?? ''),
       phone: await _store.read(key: _kPhone) ?? '',
       photo: (data['photoUrl'] as String?)?.isNotEmpty == true
           ? data['photoUrl'] as String
-          : account.photoUrl,
+          : (photo ?? await _store.read(key: _kPhoto)),
     );
-    await _save(next, data['refreshToken'] as String?);
-    return next;
+    await _save(account, data['refreshToken'] as String?);
+    return account;
   }
 
   /// Sends the reset email Firebase writes for a forgotten password. The

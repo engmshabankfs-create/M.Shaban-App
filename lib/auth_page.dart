@@ -1,5 +1,3 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/material.dart';
 
 import 'auth_service.dart';
@@ -253,9 +251,9 @@ class _AuthPageState extends State<AuthPage> {
                           ),
                   ),
                 ),
-                // Google lives on the phone: the Windows build signs in with
-                // the desktop client instead.
-                if (Platform.isAndroid) ...[
+                // Google on both platforms: the phone's own account picker on
+                // Android, the browser and a loopback port on Windows.
+                ...[
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
