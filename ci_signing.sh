@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# Stable signing for the release APK.
+# CI patch for the generated Android project.
 #
-# `flutter create` regenerates android/ on every CI build, so the Gradle signing
-# config is patched here each time. Same key every build => a new APK installs
-# straight over the previous one on the phone instead of being refused.
+# `flutter create` regenerates android/ on every build, so four things are
+# applied here each time:
+#   1. a fixed release signing key, so a new APK installs over the old one;
+#   2. MainActivity as a FlutterFragmentActivity, which local_auth needs to
+#      show the fingerprint prompt;
+#   3. minSdk 24, which flutter_secure_storage needs;
+#   4. the INTERNET permission, which the loopback server that serves the
+#      bundled web tools needs (it only listens on 127.0.0.1).
 set -euo pipefail
 
 GRADLE="android/app/build.gradle.kts"
@@ -17,18 +22,16 @@ import sys
 
 gradle = sys.argv[1]
 src = open(gradle).read()
-if 'mshabanRelease' in src:
-    print('signing already patched')
-    raise SystemExit(0)
 
-props = {}
-for line in open('key.properties'):
-    line = line.strip()
-    if line and not line.startswith('#') and '=' in line:
-        key, value = line.split('=', 1)
-        props[key.strip()] = value.strip()
+if 'mshabanRelease' not in src:
+    props = {}
+    for line in open('key.properties'):
+        line = line.strip()
+        if line and not line.startswith('#') and '=' in line:
+            key, value = line.split('=', 1)
+            props[key.strip()] = value.strip()
 
-block = '''    signingConfigs {
+    block = '''    signingConfigs {
         create("mshabanRelease") {
             storeFile = file("../../android_build_key.jks")
             storePassword = "%s"
@@ -38,17 +41,50 @@ block = '''    signingConfigs {
     }
 ''' % (props['storePassword'], props['keyAlias'], props['keyPassword'])
 
-if '    buildTypes {' not in src:
-    raise SystemExit('buildTypes block not found in ' + gradle)
+    if '    buildTypes {' not in src:
+        raise SystemExit('buildTypes block not found in ' + gradle)
 
-src = src.replace('    buildTypes {', block + '    buildTypes {', 1)
-src, replaced = re.subn(
-    r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
-    'signingConfig = signingConfigs.getByName("mshabanRelease")',
-    src,
-)
-print('debug signing replaced:', replaced)
+    src = src.replace('    buildTypes {', block + '    buildTypes {', 1)
+    src, replaced = re.subn(
+        r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
+        'signingConfig = signingConfigs.getByName("mshabanRelease")',
+        src,
+    )
+    print('debug signing replaced:', replaced)
+
+if 'minSdk = 24' not in src:
+    src, n = re.subn(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', src)
+    print('minSdk set to 24:', n)
+
 open(gradle, 'w').write(src)
 PY
 
-echo "signing ready"
+MANIFEST="android/app/src/main/AndroidManifest.xml"
+python3 - "$MANIFEST" <<'PY'
+import sys
+
+path = sys.argv[1]
+src = open(path).read()
+if 'android.permission.INTERNET' not in src:
+    perm = '    <uses-permission android:name="android.permission.INTERNET"/>\n'
+    i = src.index('>') + 1
+    src = src[:i] + '\n' + perm + src[i:]
+    open(path, 'w').write(src)
+    print('INTERNET permission added')
+PY
+
+MAIN=$(find android -name MainActivity.kt | head -1)
+test -n "$MAIN" || { echo "MainActivity.kt not found"; exit 1; }
+PKG=$(grep -o '^package .*' "$MAIN" | head -1 | awk '{print $2}')
+cat > "$MAIN" <<EOF
+package $PKG
+
+import io.flutter.embedding.android.FlutterFragmentActivity
+
+// FlutterFragmentActivity (not FlutterActivity) is required by local_auth so
+// the fingerprint prompt can be shown.
+class MainActivity : FlutterFragmentActivity()
+EOF
+echo "MainActivity patched at $MAIN (package $PKG)"
+
+echo "android project ready"
