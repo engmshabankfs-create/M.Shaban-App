@@ -3,16 +3,52 @@ class S {
   final bool ar;
   const S(this.ar);
 
-  String get appTitle => ar ? 'أدوات م. شعبان' : 'M.Shaban Tools';
-  String get tagline => ar
-      ? 'كل أدواتك الهندسية في مكان واحد'
-      : 'All your engineering tools in one place';
+  String get appName => 'M. Shaban';
+  String get appSub => ar ? 'أدوات هندسية' : 'Engineering Tools';
+
+  // Hero
+  String get heroTitle =>
+      ar ? 'أدوات هندسية ذكية في متناول يدك' : 'Smart Engineering Tools at Your Fingertips';
+  String get heroSub => ar ? 'احسب  •  صمّم  •  حلّل' : 'Calculate  •  Design  •  Analyze';
+  String get explore => ar ? 'استكشف الأدوات' : 'Explore Tools';
+
+  // Sections
+  String get engineeringTools => ar ? 'الأدوات الهندسية' : 'Engineering Tools';
+  String get viewAll => ar ? 'عرض الكل' : 'View All';
+  String get recentlyUsed => ar ? 'الاستخدام الأخير' : 'Recently Used';
+  String get recentEmpty =>
+      ar ? 'ابدأ بالمحوّل وهتلاقي أدواتك هنا' : 'Start with the converter, your tools show here';
   String get soon => ar ? 'قريباً' : 'Soon';
-  String get soonBody => ar
-      ? 'الأداة دي هتشتغل جوه التطبيق في تحديث جاي.'
-      : 'This tool is coming inside the app in a later update.';
+  String get comingSoonTitle => ar ? 'الأداة دي جاية قريب' : 'This tool is coming soon';
+  String get comingSoonBody => ar
+      ? 'الشكل جاهز، والبرمجة هتتم في تحديث جاي.'
+      : 'The shape is ready; the tool itself arrives in a later update.';
   String get open => ar ? 'فتح' : 'Open';
-  String get designedBy => 'Designed by M. Shaban';
+
+  // Bottom bar
+  String get navHome => ar ? 'الرئيسية' : 'Home';
+  String get navTools => ar ? 'الأدوات' : 'Tools';
+  String get navFavorites => ar ? 'المفضلة' : 'Favorites';
+  String get navSettings => ar ? 'الإعدادات' : 'Settings';
+  String get favoritesEmpty => ar ? 'لسه مفيش أدوات في المفضلة' : 'No favorites yet';
+  String get favoritesHint =>
+      ar ? 'اضغط النجمة جنب أي أداة عشان تظهر هنا.' : 'Tap the star next to a tool to pin it here.';
+  String get allTools => ar ? 'كل الأدوات' : 'All tools';
+
+  // Settings
+  String get settings => ar ? 'الإعدادات' : 'Settings';
+  String get security => ar ? 'الأمان' : 'Security';
+  String get general => ar ? 'اللغة والمظهر' : 'Language & appearance';
+  String get aboutGroup => ar ? 'معلومات' : 'Information';
+  String get fingerprint => ar ? 'قفل التطبيق ببصمة الإصبع' : 'Fingerprint app lock';
+  String get backupPasscode => ar ? 'الرقم السري الاحتياطي' : 'Backup passcode';
+  String get language => ar ? 'اللغة' : 'Language';
+  String get darkMode => ar ? 'الوضع الليلي' : 'Dark mode';
+  String get aboutApp => ar ? 'عن التطبيق' : 'About';
+  String get version => ar ? 'الإصدار 1.0.0' : 'Version 1.0.0';
+  String get soonToast => ar ? 'هيتفعّل في تحديث جاي' : 'Arrives in a later update';
+  String get languageArabic => ar ? 'العربية' : 'Arabic';
+  String get languageEnglish => ar ? 'English' : 'English';
 
   // Converter
   String get converterTitle => ar ? 'محوّل الوحدات العملاق' : 'Giant Unit Converter';
@@ -28,12 +64,6 @@ class S {
   String get invalid => ar ? 'قيمة غير صحيحة' : 'Invalid value';
   String get back => ar ? 'رجوع' : 'Back';
   String get unit => ar ? 'الوحدة' : 'Unit';
-  String get result => ar ? 'النتيجة' : 'Result';
-  String get categoriesCount => ar ? 'فئة' : 'categories';
   String get unitsCount => ar ? 'وحدة' : 'units';
-  String get toolsCount => ar ? '٦ أدوات' : '6 tools';
-
-  String get langButton => ar ? 'EN' : 'ع';
-  String get themeLight => ar ? 'الوضع الفاتح' : 'Light mode';
-  String get themeDark => ar ? 'الوضع الغامق' : 'Dark mode';
+  String get designedBy => 'Designed by M. Shaban';
 }
