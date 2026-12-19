@@ -204,7 +204,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _timer = Timer(const Duration(milliseconds: 3700), () {
+    _timer = Timer(const Duration(milliseconds: 3100), () {
       if (!mounted) return;
       setState(() => _splash = false);
       _promptBiometric();
