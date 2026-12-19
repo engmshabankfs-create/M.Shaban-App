@@ -135,7 +135,7 @@ class _Header extends StatelessWidget {
     // light-on-dark artwork from his own logo set and draws it straight on
     // the page - no white plate behind it.
     final lockup = Image.asset(
-      'assets/header_lockup.png',
+      dark ? 'assets/header_lockup_dark.png' : 'assets/header_lockup.png',
       height: 96,
       fit: BoxFit.contain,
     );
@@ -147,10 +147,10 @@ class _Header extends StatelessWidget {
           Stack(
             children: [
               SizedBox(
-                height: 106,
+                height: 96,
                 width: double.infinity,
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 56),
+                  padding: const EdgeInsets.symmetric(horizontal: 56),
                   child: Center(child: lockup),
                 ),
               ),
@@ -190,7 +190,8 @@ class _Bell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final page = AppColors(AppScope.of(context).dark).page;
+    final dark = AppScope.of(context).dark;
+    final page = AppColors(dark).page;
     return SizedBox(
       width: 44,
       height: 44,
@@ -203,7 +204,7 @@ class _Bell extends StatelessWidget {
               child: Icon(
                 Icons.notifications_none_rounded,
                 size: 25,
-                color: kNavy,
+                color: dark ? const Color(0xFFE6E9EE) : kNavy,
               ),
             ),
           ),
