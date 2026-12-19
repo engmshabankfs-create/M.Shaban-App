@@ -211,23 +211,19 @@ jobs:
           cp "$d/app-armeabi-v7a-release.apk" M.Shaban-arm32.apk
           ls -l M.Shaban.apk M.Shaban-arm32.apk
 
-      - name: Publish the APK
-        uses: softprops/action-gh-release@v2
+      - name: Keep the APKs as build artifacts
+        # No release is published from here on. The app is already installed on
+        # his phone and its own updater reads the apk-latest release, so any
+        # build published in between would offer him an unfinished version.
+        # Builds are kept as artifacts until the final one is approved, and the
+        # release step comes back only then.
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: apk-latest
-          name: M.Shaban App - latest build
-          make_latest: true
-          files: |
+          name: M.Shaban-APKs
+          path: |
             M.Shaban.apk
             M.Shaban-arm32.apk
-          body: |
-            Latest APK of the M.Shaban engineering tools app.
-            version: ${{ steps.version.outputs.value }}
-
-            Download **M.Shaban.apk** (64-bit ARM, almost every phone) from the
-            assets below and open it on the phone (allow "install unknown apps"
-            when Android asks). **M.Shaban-arm32.apk** is the 32-bit build for
-            older phones.
+          if-no-files-found: error
 
   windows:
     # Runs after the APK job so the two never write to the same release at
@@ -398,14 +394,6 @@ jobs:
             M.Shaban-Setup.exe
           if-no-files-found: error
 
-      - name: Publish the Windows build
-        # Adds the zip to the same release the APK lives in. Only the file is
-        # set here: the release name, body and version line belong to the
-        # Android job, which has already run (needs: build), so nothing of it
-        # is overwritten. The job's own steps are unchanged.
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-latest
-          files: |
-            M.Shaban-Windows.zip
-            M.Shaban-Setup.exe
+      # No release from the Windows job either, for the same reason: nothing is
+      # published until the final version is approved. The zip and the
+      # installer stay as the artifacts uploaded just above.
