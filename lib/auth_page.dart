@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 
 import 'auth_service.dart';
@@ -69,6 +71,29 @@ class _AuthPageState extends State<AuthPage> {
     } catch (_) {
       if (mounted) {
         setState(() => _error = ar ? 'حصلت مشكلة، جرّب تاني' : 'Something went wrong');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Google's own account picker, then the same session as any other sign-in.
+  /// A closed picker is not an error: he just changed his mind.
+  Future<void> _google() async {
+    final ar = AppScope.of(context).ar;
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.auth.signInWithGoogle();
+    } on AuthError catch (e) {
+      if (mounted) setState(() => _error = e.message.isEmpty ? null : e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() =>
+            _error = ar ? 'حصلت مشكلة، جرّب تاني' : 'Something went wrong');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -228,6 +253,55 @@ class _AuthPageState extends State<AuthPage> {
                           ),
                   ),
                 ),
+                // Google lives on the phone: the Windows build signs in with
+                // the desktop client instead.
+                if (Platform.isAndroid) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: OutlinedButton(
+                      onPressed: _busy ? null : _google,
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: c.separator),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 20,
+                            height: 20,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF4285F4),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: const Text(
+                              'G',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Text(
+                            ar ? 'الدخول بحساب جوجل' : 'Continue with Google',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 if (!_signUp)
                   TextButton(
                     onPressed: _busy ? null : _forgot,

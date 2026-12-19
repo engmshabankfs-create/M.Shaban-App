@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 /// The Firebase project the app belongs to (mshaban-app).
 ///
@@ -18,6 +19,14 @@ const String _kUpdate =
     'https://identitytoolkit.googleapis.com/v1/accounts:update';
 const String _kRefresh = 'https://securetoken.googleapis.com/v1/token';
 const String _kOob = 'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode';
+const String _kIdp =
+    'https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp';
+
+/// The project's web client ID. A Google ID token is issued for this client,
+/// which is what Firebase checks when it accepts the token. Public by design:
+/// it ships inside the app, like the API key above.
+const String kGoogleServerClientId =
+    '324900274889-i41g5r7s4qr2foqkt974gqul4umuce12.apps.googleusercontent.com';
 
 /// Who is signed in. Name and phone are his, kept with the account.
 class AuthUser {
@@ -159,6 +168,56 @@ class AuthService extends ChangeNotifier {
     );
     await _save(account, data['refreshToken'] as String?);
     return account;
+  }
+
+  /// Signs in with the Google account on the phone.
+  ///
+  /// Google hands back an ID token for this project's web client; Firebase
+  /// trades it for the same session the email sign-in gets, so everything
+  /// after this point (stored account, refresh token, offline start) is the
+  /// same code.
+  Future<AuthUser> signInWithGoogle() async {
+    GoogleSignInAccount? account;
+    try {
+      final google = GoogleSignIn(
+        scopes: const ['email'],
+        serverClientId: kGoogleServerClientId,
+      );
+      account = await google.signIn();
+    } catch (e) {
+      final text = e.toString();
+      if (text.contains('PlatformException') && text.contains('sign_in_failed')) {
+        throw const AuthError(
+            'GOOGLE_FAILED', 'جوجل مش قادر يسجّل الدخول — اتأكد إن التطبيق متثبّت من نفس البيلد');
+      }
+      throw const AuthError('GOOGLE_FAILED', 'حصلت مشكلة مع جوجل، جرّب تاني');
+    }
+    if (account == null) {
+      throw const AuthError('CANCELLED', '');
+    }
+    final idToken = (await account.authentication).idToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw const AuthError('GOOGLE_FAILED', 'جوجل مبعتش بيانات الدخول، جرّب تاني');
+    }
+    final data = await _post('$_kIdp?key=$kFirebaseKey', {
+      'postBody': 'id_token=$idToken&providerId=google.com',
+      'requestUri': 'http://localhost',
+      'returnSecureToken': true,
+    });
+    _idToken = data['idToken'] as String?;
+    final next = AuthUser(
+      id: (data['localId'] as String?) ?? '',
+      email: (data['email'] as String?) ?? account.email,
+      name: (data['displayName'] as String?)?.isNotEmpty == true
+          ? data['displayName'] as String
+          : account.displayName ?? '',
+      phone: await _store.read(key: _kPhone) ?? '',
+      photo: (data['photoUrl'] as String?)?.isNotEmpty == true
+          ? data['photoUrl'] as String
+          : account.photoUrl,
+    );
+    await _save(next, data['refreshToken'] as String?);
+    return next;
   }
 
   /// Sends the reset email Firebase writes for a forgotten password. The
