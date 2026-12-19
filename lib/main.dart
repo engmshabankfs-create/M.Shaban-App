@@ -428,7 +428,9 @@ class _RootShellState extends State<RootShell> {
       ),
       ToolsPage(onOpenTool: (tool) => openTool(context, tool)),
       const FavoritesPage(),
-      const SettingsPage(),
+      // The arrow in the settings header goes back to the home tab: settings
+      // is a tab, not a pushed page, so a plain pop did nothing.
+      SettingsPage(onBack: () => _go(0)),
     ];
 
     // A desktop window has room for a real sidebar, which is the shape he

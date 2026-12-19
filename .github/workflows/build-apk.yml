@@ -249,6 +249,10 @@ jobs:
           if-no-files-found: error
 
       - name: Publish the APK
+        # Off until he approves a build: the app is installed on his phone and
+        # its updater reads this release, so an intermediate build would reach
+        # him. Set to true for the approved release, then leave it on.
+        if: false
         # The in-app updater reads this release by tag and by the version line
         # in the notes, and downloads the asset by these exact names, so both
         # stay as they are. Only the APKs are published from here: the Windows

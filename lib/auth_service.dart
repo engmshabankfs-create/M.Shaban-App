@@ -17,6 +17,7 @@ const String _kSignIn =
 const String _kUpdate =
     'https://identitytoolkit.googleapis.com/v1/accounts:update';
 const String _kRefresh = 'https://securetoken.googleapis.com/v1/token';
+const String _kOob = 'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode';
 
 /// Who is signed in. Name and phone are his, kept with the account.
 class AuthUser {
@@ -158,6 +159,44 @@ class AuthService extends ChangeNotifier {
     );
     await _save(account, data['refreshToken'] as String?);
     return account;
+  }
+
+  /// Sends the reset email Firebase writes for a forgotten password. The
+  /// answer is the same whether or not the address has an account, so this
+  /// never tells a stranger which emails are registered.
+  Future<void> sendPasswordReset(String email) async {
+    await _post('$_kOob?key=$kFirebaseKey', {
+      'requestType': 'PASSWORD_RESET',
+      'email': email.trim(),
+    });
+  }
+
+  /// Changes the password. Firebase wants a recent sign-in, so the current
+  /// password is checked first; a wrong one fails there and nothing changes.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final account = user;
+    if (account == null) {
+      throw const AuthError('NOT_SIGNED_IN', 'مفيش حساب مسجّل');
+    }
+    final fresh = await _post('$_kSignIn?key=$kFirebaseKey', {
+      'email': account.email,
+      'password': currentPassword,
+      'returnSecureToken': true,
+    });
+    final token = fresh['idToken'] as String;
+    _idToken = token;
+    await _post('$_kUpdate?key=$kFirebaseKey', {
+      'idToken': token,
+      'password': newPassword,
+      'returnSecureToken': true,
+    });
+    final next = fresh['refreshToken'] as String?;
+    if (next != null && next.isNotEmpty) {
+      await _store.write(key: _kRefresh, value: next);
+    }
   }
 
   Future<void> signOut() async {

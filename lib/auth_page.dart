@@ -75,6 +75,37 @@ class _AuthPageState extends State<AuthPage> {
     }
   }
 
+  /// Sends the reset email and says so, whatever the answer.
+  Future<void> _forgot() async {
+    final ar = AppScope.of(context).ar;
+    final email = _email.text.trim();
+    if (email.isEmpty) {
+      setState(() => _error = ar ? 'اكتب الإيميل الأول' : 'Enter your email first');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.auth.sendPasswordReset(email);
+      if (mounted) {
+        setState(() => _error = ar
+            ? 'بعتنالك إيميل فيه رابط تغيير الباسورد على $email'
+            : 'A reset link is on its way to $email');
+      }
+    } on AuthError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error =
+            ar ? 'مش قادر أبعت الإيميل دلوقتي' : 'Could not send the email now');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -197,6 +228,14 @@ class _AuthPageState extends State<AuthPage> {
                           ),
                   ),
                 ),
+                if (!_signUp)
+                  TextButton(
+                    onPressed: _busy ? null : _forgot,
+                    child: Text(
+                      ar ? 'نسيت الباسورد؟' : 'Forgot your password?',
+                      style: TextStyle(fontSize: 12, color: c.secondary),
+                    ),
+                  ),
                 const SizedBox(height: 10),
                 TextButton(
                   onPressed: _busy

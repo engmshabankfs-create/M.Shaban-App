@@ -65,7 +65,7 @@ class _HomePageState extends State<HomePage> {
           mainAxisExtent: 128,
         ),
         itemCount: cards.length,
-        itemBuilder: (context, i) => _SectionCard(
+        itemBuilder: (context, i) => ToolCard(
           tool: cards[i],
           s: s,
           dark: state.dark,
@@ -83,10 +83,6 @@ class _HomePageState extends State<HomePage> {
     final s = S(state.ar);
     final c = AppColors(state.dark);
     final cards = _visible;
-    final favs = [
-      for (final t in cards)
-        if (state.isFavorite(t.id)) t,
-    ];
 
     return Container(
       color: c.page,
@@ -129,14 +125,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 10),
                 _Chips(s: s, onOpen: widget.onOpenQuick),
-                // Whatever he starred comes first, on its own row.
-                if (favs.isNotEmpty) ...[
-                  _SectionTitle(
-                    s: s,
-                    label: state.ar ? 'المفضلة' : 'Favourites',
-                  ),
-                  _grid(favs, state, s),
-                ],
+                // Starred tools live in the Favourites screen, not here.
                 _SectionTitle(s: s),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -509,8 +498,8 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
+class ToolCard extends StatelessWidget {
+  const ToolCard({
     required this.tool,
     required this.s,
     required this.dark,
