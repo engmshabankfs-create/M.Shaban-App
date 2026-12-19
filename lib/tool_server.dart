@@ -67,6 +67,25 @@ class ToolServer {
     }
   }
 
+
+  /// The bytes of one asset. The bundle is the first answer; the copy that
+  /// ships next to the exe is the second, because a Windows install can have
+  /// the files on disk while the bundle lookup fails.
+  static Future<List<int>?> _read(String key) async {
+    try {
+      final data = await rootBundle.load(key);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    } catch (_) {}
+    try {
+      final exeDir = File(Platform.resolvedExecutable).parent;
+      final file = File('${exeDir.path}/data/flutter_assets/$key');
+      if (await file.exists()) return await file.readAsBytes();
+      final alt = File('${exeDir.path}/$key');
+      if (await alt.exists()) return await alt.readAsBytes();
+    } catch (_) {}
+    return null;
+  }
+
   /// Where a tool's page is loaded from.
   static Uri startUri(String toolId) =>
       Uri.parse('http://127.0.0.1:$_port/$toolId/index.html');
@@ -117,9 +136,10 @@ class ToolServer {
           }
         }
       }
-      final data = await rootBundle.load(key);
-      final bytes =
-          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      final bytes = await _read(key);
+      if (bytes == null) {
+        throw StateError('not found: $key');
+      }
       request.response.headers.contentType = _typeFor(rest);
       request.response.headers.set('Cache-Control', 'no-store');
       request.response.add(bytes);
