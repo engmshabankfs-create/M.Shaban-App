@@ -62,6 +62,10 @@ class _SplashScreenState extends State<SplashScreen>
   bool _ready = false;
   bool _dark = false;
   ImageProvider _logo = const AssetImage('assets/logo.png');
+
+  /// The badge follows the page it sits on: the light mark on a light page,
+  /// the light-on-dark mark he already has for dark pages.
+  ImageProvider _badgeArt = const AssetImage('assets/logo.png');
   ImageProvider _portrait = const AssetImage('assets/portrait.jpg');
   ImageProvider _nameAsset = const AssetImage('assets/intro_name.png');
 
@@ -71,6 +75,9 @@ class _SplashScreenState extends State<SplashScreen>
     _dark = Theme.of(context).brightness == Brightness.dark;
     _nameAsset = AssetImage(
       _dark ? 'assets/intro_name_dark.png' : 'assets/intro_name.png',
+    );
+    _badgeArt = AssetImage(
+      _dark ? 'assets/logo_dark.png' : 'assets/logo.png',
     );
     if (_prepared) return;
     _prepared = true;
@@ -83,6 +90,7 @@ class _SplashScreenState extends State<SplashScreen>
     try {
       await Future.wait<void>([
         precacheImage(_logo, context),
+        precacheImage(_badgeArt, context),
         precacheImage(_portrait, context),
         precacheImage(_nameAsset, context),
       ]).timeout(const Duration(seconds: 2));
@@ -171,7 +179,9 @@ class _SplashScreenState extends State<SplashScreen>
                     width: _circle,
                     height: _circle,
                     fit: BoxFit.cover,
-                    filterQuality: FilterQuality.low,
+                    // Downscaled from 640px to about ninety: mipmaps keep it
+                    // clean, a bilinear sample is what made it look pixelated.
+                    filterQuality: FilterQuality.medium,
                   ),
                 ),
               ),
@@ -189,7 +199,9 @@ class _SplashScreenState extends State<SplashScreen>
                     width: _circle,
                     height: _circle,
                     fit: BoxFit.cover,
-                    filterQuality: FilterQuality.low,
+                    // Downscaled from 640px to about ninety: mipmaps keep it
+                    // clean, a bilinear sample is what made it look pixelated.
+                    filterQuality: FilterQuality.medium,
                   ),
                 ),
               ),
@@ -215,16 +227,20 @@ class _SplashScreenState extends State<SplashScreen>
                   height: _badge,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white,
+                    color: _dark ? const Color(0xFF1C1C1E) : Colors.white,
                     border: Border.all(
-                      color: Colors.black.withValues(alpha: 0.08),
+                      color: _dark
+                          ? Colors.white.withValues(alpha: 0.16)
+                          : Colors.black.withValues(alpha: 0.08),
                     ),
                   ),
                   child: ClipOval(
                     child: Image(
-                      image: _logo,
+                      image: _badgeArt,
                       fit: BoxFit.cover,
-                      filterQuality: FilterQuality.low,
+                      // A 512px mark drawn at twenty-odd pixels: mipmaps,
+                      // not a plain bilinear sample, or it crawls.
+                      filterQuality: FilterQuality.medium,
                     ),
                   ),
                 ),
@@ -243,7 +259,7 @@ class _SplashScreenState extends State<SplashScreen>
         height: _nameHeight,
         width: _nameWidth,
         fit: BoxFit.contain,
-        filterQuality: FilterQuality.low,
+        filterQuality: FilterQuality.medium,
       ),
     );
   }
