@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -231,6 +231,20 @@ class AppState extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('ms_dark', dark);
     } catch (_) {}
+    // The Windows runner paints the window before Flutter exists, so it needs
+    // the colour in a place it can read without the engine: a small file
+    // beside the window state it keeps itself.
+    if (!kIsWeb && Platform.isWindows) {
+      try {
+        final base = Platform.environment['LOCALAPPDATA'];
+        if (base != null && base.isNotEmpty) {
+          final dir = Directory('$base\\M.Shaban');
+          if (!await dir.exists()) await dir.create(recursive: true);
+          await File('${dir.path}\\theme.txt')
+              .writeAsString(dark ? 'dark' : 'light');
+        }
+      } catch (_) {}
+    }
   }
 
   /// A tool page flipped its own light/dark switch: the app follows, so the
