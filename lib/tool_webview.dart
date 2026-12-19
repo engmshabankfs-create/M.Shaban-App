@@ -461,7 +461,7 @@ window.addEventListener('load', report);
                 await controller.evaluateJavascript(source: _hideChrome);
               } catch (_) {}
               try {
-                await _pushTheme();
+                _pushTheme();
               } catch (_) {}
               try {
                 await _pushFav();

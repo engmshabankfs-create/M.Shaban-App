@@ -515,20 +515,29 @@ class AuthService extends ChangeNotifier {
     server.listen((request) async {
       final params = request.uri.queryParameters;
       final code = params['code'];
+      final googleError = params['error'];
+      final ok = code != null && code.isNotEmpty;
       request.response.headers.contentType = ContentType.html;
       request.response.write('<!doctype html><html><head><meta charset="utf-8">'
           '<title>M.Shaban</title></head>'
           '<body style="font-family:system-ui,-apple-system,sans-serif;padding:48px;'
           'text-align:center;color:#1c1c1e">'
           '<h2 style="font-weight:600">M.Shaban</h2>'
-          '<p>${code != null && code.isNotEmpty ? 'تم تسجيل الدخول — ارجع للتطبيق.' : 'تم إلغاء تسجيل الدخول.'}</p>'
+          '<p>${ok ? 'تم تسجيل الدخول — ارجع للتطبيق.' : 'تم إلغاء تسجيل الدخول — ارجع للتطبيق.'}</p>'
           '</body></html>');
       await request.response.close();
       if (done.isCompleted) return;
-      if (code != null && code.isNotEmpty) {
+      if (ok) {
         done.complete(code);
       } else {
-        done.completeError(const AuthError('CANCELLED', ''));
+        // Google says why (access_denied, redirect_uri_mismatch, ...). Passing
+        // it on is the difference between a dead end and a fixable message.
+        done.completeError(AuthError(
+          'CANCELLED',
+          googleError == null || googleError.isEmpty
+              ? 'تم إلغاء تسجيل الدخول'
+              : 'جوجل رفض الدخول ($googleError)',
+        ));
       }
     });
     return done.future;
@@ -553,7 +562,9 @@ class AuthService extends ChangeNotifier {
       final text = await response.transform(utf8.decoder).join();
       final data = (jsonDecode(text) as Map).cast<String, dynamic>();
       if (response.statusCode >= 400) {
-        throw const AuthError('GOOGLE_FAILED', 'جوجل رفض الدخول، جرّب تاني');
+        final reason =
+            data['error_description'] ?? data['error'] ?? 'HTTP ${response.statusCode}';
+        throw AuthError('GOOGLE_FAILED', 'جوجل رفض الدخول: $reason');
       }
       return data;
     } on SocketException {
