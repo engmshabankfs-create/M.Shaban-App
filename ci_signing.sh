@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # CI patch for the generated Android project.
 #
-# `flutter create` regenerates android/ on every build, so four things are
-# applied here each time:
+# `flutter create` regenerates android/ on every build, so everything the app
+# needs on top of the template is applied here each time:
 #   1. a fixed release signing key, so a new APK installs over the old one;
-#   2. MainActivity as a FlutterFragmentActivity, which local_auth needs to
-#      show the fingerprint prompt;
+#   2. release lint off (AGP 9's lint crashes on this project's JavaDoc);
 #   3. minSdk 24, which flutter_secure_storage needs;
-#   4. the INTERNET permission, which the loopback server that serves the
-#      bundled web tools needs (it only listens on 127.0.0.1).
+#   4. the INTERNET permission, so links inside the tools (his site, GitHub,
+#      the AI sites) can open normally;
+#   5. a network security config that refuses cleartext everywhere: the
+#      bundled web tools are served from an https asset origin inside the app
+#      (see lib/tool_webview.dart), so nothing needs plain http;
+#   6. MainActivity as a FlutterFragmentActivity, which local_auth needs.
 set -euo pipefail
 
 GRADLE="android/app/build.gradle.kts"
+MANIFEST="android/app/src/main/AndroidManifest.xml"
 test -f "$GRADLE" || { echo "missing $GRADLE"; exit 1; }
+test -f "$MANIFEST" || { echo "missing $MANIFEST"; exit 1; }
 test -f "key.properties" || { echo "missing key.properties"; exit 1; }
 test -f "android_build_key.jks" || { echo "missing android_build_key.jks"; exit 1; }
 
@@ -68,18 +73,36 @@ if 'minSdk = 24' not in src:
 open(gradle, 'w').write(src)
 PY
 
-MANIFEST="android/app/src/main/AndroidManifest.xml"
+XML_DIR="android/app/src/main/res/xml"
+mkdir -p "$XML_DIR"
+cat > "$XML_DIR/network_security_config.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
+XML
+
 python3 - "$MANIFEST" <<'PY'
 import sys
 
 path = sys.argv[1]
 src = open(path).read()
+
 if 'android.permission.INTERNET' not in src:
     perm = '    <uses-permission android:name="android.permission.INTERNET"/>\n'
     i = src.index('>') + 1
     src = src[:i] + '\n' + perm + src[i:]
-    open(path, 'w').write(src)
     print('INTERNET permission added')
+
+if 'networkSecurityConfig' not in src:
+    src = src.replace(
+        '<application',
+        '<application\n        android:networkSecurityConfig="@xml/network_security_config"',
+        1,
+    )
+    print('network security config wired in')
+
+open(path, 'w').write(src)
 PY
 
 MAIN=$(find android -name MainActivity.kt | head -1)
