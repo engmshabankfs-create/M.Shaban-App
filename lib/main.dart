@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'auth_page.dart';
 import 'auth_service.dart';
@@ -45,6 +47,37 @@ class AppState extends ChangeNotifier {
   bool locked = false;
   bool ready = false;
 
+  /// Tools he starred. Kept on the device so they survive a restart.
+  final List<String> favorites = [];
+  static const _favKey = 'ms_favorites';
+  final _store = const FlutterSecureStorage();
+
+  bool isFavorite(String id) => favorites.contains(id);
+
+  Future<void> toggleFavorite(String id) async {
+    if (favorites.contains(id)) {
+      favorites.remove(id);
+    } else {
+      favorites.insert(0, id);
+    }
+    notifyListeners();
+    try {
+      await _store.write(key: _favKey, value: jsonEncode(favorites));
+    } catch (_) {}
+  }
+
+  Future<void> _loadFavorites() async {
+    try {
+      final raw = await _store.read(key: _favKey);
+      if (raw == null || raw.isEmpty) return;
+      final list = (jsonDecode(raw) as List).map((e) => '$e').toList();
+      favorites
+        ..clear()
+        ..addAll(list);
+      notifyListeners();
+    } catch (_) {}
+  }
+
   /// Everything the bell counts. It shows a number, and nothing at all when
   /// this is empty: no dot, no zero.
   final List<AppNotice> notices = [];
@@ -57,6 +90,7 @@ class AppState extends ChangeNotifier {
     lock.addListener(notifyListeners);
     await auth.init();
     auth.addListener(notifyListeners);
+    await _loadFavorites();
     locked = lock.enabled;
     ready = true;
     dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
