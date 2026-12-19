@@ -5,6 +5,7 @@ import 'auth_service.dart';
 import 'lock_screen.dart';
 import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
+import 'welcome_page.dart';
 import 'theme.dart';
 import 'update_check.dart';
 
@@ -124,21 +125,20 @@ class SettingsPage extends StatelessWidget {
                 _Group(
                   c: c,
                   children: [
+                    // One door to both choices: the same screen the first run
+                    // showed, so they are set in one place and in the same way.
                     _Row(
                       c: c,
-                      icon: Icons.language_rounded,
-                      color: kGreen,
-                      title: s.language,
-                      value: state.ar ? s.languageArabic : s.languageEnglish,
-                      onTap: state.toggleLang,
-                    ),
-                    _SwitchRow(
-                      c: c,
-                      icon: Icons.dark_mode_rounded,
+                      icon: Icons.tune_rounded,
                       color: const Color(0xFF5856D6),
-                      title: s.darkMode,
-                      value: state.dark,
-                      onChanged: (_) => state.toggleTheme(),
+                      title: state.ar ? 'اللغة والمظهر' : 'Language and appearance',
+                      value: '${state.ar ? 'العربية' : 'English'} · '
+                          '${state.themeMode == 'light' ? (state.ar ? 'فاتح' : 'Light') : state.themeMode == 'dark' ? (state.ar ? 'غامق' : 'Dark') : (state.ar ? 'زي الجهاز' : 'System')}',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const WelcomePage(editing: true),
+                        ),
+                      ),
                     ),
                   ],
                 ),
