@@ -352,26 +352,20 @@ class _PhoneLockupState extends State<_PhoneLockup>
     const double nameH0 = 84;
     final nameW0 = nameH0 * (widget.dark ? 2.599 : 2.645);
     final circle0 = nameH0 * 1.078;
-    final gap0 = nameH0 * 0.11;
+    // The mirrored cut puts the wordmark's last letter against the mark,
+    // so the air between them is wider than the first cut carried.
+    final gap0 = nameH0 * 0.26;
     final f = widget.width / (circle0 + gap0 + nameW0);
     final circle = circle0 * f;
     final gap = gap0 * f;
     final nameH = nameH0 * f;
     final nameW = nameW0 * f;
 
+    // His mirror of Dec 20: the wordmark on the left and the mark on the
+    // right, so the name wipes out towards the other side.
     Widget row(double reveal) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ClipOval(
-              child: Image.asset(
-                widget.dark ? 'assets/logo_dark.png' : 'assets/logo.png',
-                width: circle,
-                height: circle,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.medium,
-              ),
-            ),
-            SizedBox(width: gap),
             ClipRect(
               clipper: _RevealClipper(reveal),
               child: SizedBox(
@@ -384,6 +378,16 @@ class _PhoneLockupState extends State<_PhoneLockup>
                   fit: BoxFit.contain,
                   filterQuality: FilterQuality.medium,
                 ),
+              ),
+            ),
+            SizedBox(width: gap),
+            ClipOval(
+              child: Image.asset(
+                widget.dark ? 'assets/logo_dark.png' : 'assets/logo.png',
+                width: circle,
+                height: circle,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.medium,
               ),
             ),
           ],
@@ -404,16 +408,19 @@ class _PhoneLockupState extends State<_PhoneLockup>
   }
 }
 
-/// The wordmark is wiped out from its own right edge: the clip grows, the
-/// picture does not move, and no layout is asked for while it plays.
+/// The wordmark is wiped out from its inner edge - the edge beside the mark -
+/// so it grows away from the mark, mirrored from the first cut. The picture
+/// does not move, and no layout is asked for while it plays.
 class _RevealClipper extends CustomClipper<Rect> {
   const _RevealClipper(this.reveal);
 
   final double reveal;
 
   @override
-  Rect getClip(Size size) =>
-      Rect.fromLTWH(0, 0, size.width * reveal.clamp(0.0, 1.0), size.height);
+  Rect getClip(Size size) {
+    final w = size.width * reveal.clamp(0.0, 1.0);
+    return Rect.fromLTWH(size.width - w, 0, w, size.height);
+  }
 
   @override
   bool shouldReclip(_RevealClipper oldClipper) => oldClipper.reveal != reveal;

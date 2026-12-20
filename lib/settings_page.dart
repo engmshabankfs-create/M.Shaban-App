@@ -13,9 +13,14 @@ import 'theme.dart';
 import 'update_check.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, this.onBack});
+  const SettingsPage({super.key, this.onBack, this.showLockup = true});
 
   final VoidCallback? onBack;
+
+  /// The phone puts his lockup at the top of this screen. The desktop window
+  /// keeps the header it has: its sidebar already carries the brand, and its
+  /// layout is not to move.
+  final bool showLockup;
 
   @override
   Widget build(BuildContext context) {
@@ -33,32 +38,51 @@ class SettingsPage extends StatelessWidget {
               gradient: kHeaderGradient,
               borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
             ),
-            padding: const EdgeInsets.fromLTRB(8, 6, 16, 18),
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 18),
             child: SafeArea(
               bottom: false,
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  IconButton(
-                    onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-                    icon: Icon(
-                      Directionality.of(context) == TextDirection.rtl
-                          ? Icons.arrow_forward_rounded
-                          : Icons.arrow_back_rounded,
-                      color: Colors.white,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      s.settings,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
+                  // The way back keeps the corner; the lockup and the title
+                  // take the middle, so the two sit on the same axis.
+                  SizedBox(
+                    width: 48,
+                    child: IconButton(
+                      onPressed:
+                          onBack ?? () => Navigator.of(context).maybePop(),
+                      icon: Icon(
+                        Directionality.of(context) == TextDirection.rtl
+                            ? Icons.arrow_forward_rounded
+                            : Icons.arrow_back_rounded,
                         color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 40),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (showLockup) ...[
+                          const SizedBox(height: 2),
+                          _SettingsLockup(dark: state.dark, plate: c.card),
+                          const SizedBox(height: 10),
+                        ] else
+                          const SizedBox(height: 8),
+                        Text(
+                          s.settings,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 48),
                 ],
               ),
             ),
@@ -724,6 +748,60 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
+}
+
+/// His lockup at the top of the Settings screen: the mark and the wordmark,
+/// the same drawing the phone header carries, on a light plate so the brand
+/// blue keeps its contrast against the header's navy.
+class _SettingsLockup extends StatelessWidget {
+  const _SettingsLockup({required this.dark, required this.plate});
+
+  final bool dark;
+  final Color plate;
+
+  @override
+  Widget build(BuildContext context) {
+    const double h = 26;
+    final circle = h * 1.078;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
+      decoration: BoxDecoration(
+        color: plate,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ClipOval(
+            child: Image.asset(
+              dark ? 'assets/logo_dark.png' : 'assets/logo.png',
+              width: circle,
+              height: circle,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: h * (dark ? 2.599 : 2.645),
+            height: h,
+            child: Image.asset(
+              dark ? 'assets/intro_name_dark.png' : 'assets/intro_name.png',
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _GroupLabel extends StatelessWidget {
