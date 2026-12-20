@@ -222,7 +222,8 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       // same 33dp circles, the same 6dp gaps, sitting at the very top.
       '#msbar{position:fixed;top:0;left:0;right:0;z-index:2147483000;'
       'box-sizing:border-box;height:calc(var(--ms-bar,42px) + var(--swh,0px));'
-      'padding:var(--swh,0px) 9px 0;display:flex;align-items:center;gap:6px;'
+      'padding:var(--swh,0px) 8px 0;display:flex;align-items:center;gap:5px;'
+      'justify-content:space-between;'
       'direction:ltr;background:var(--card,#fff);'
       'border-bottom:1px solid var(--separator,#e5e5ea)}'
       '#msbar .ms-b{width:33px;height:33px;flex:none;'
@@ -237,6 +238,9 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       '#msbar .ms-b svg{width:15px;height:15px;display:block;'
       'margin:0;flex:none}'
       '#msbar .ms-b.on{color:#FFB300}'
+      // Two groups: back with undo and redo at the far left, everything else
+      // at the far right, so the bar has the same shape in every tool.
+      '#msbar .ms-grp{display:flex;align-items:center;gap:5px;min-width:0}'
       // The site's own "not installed" notice is for the browser; inside the
       // app the tool is already installed, so it is never shown.
       '#ms-install-note{display:none !important;}';
@@ -304,27 +308,34 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         if (document.getElementById(BAR)) return;
         var bar = document.createElement('div');
         bar.id = BAR;
-        // The nine slots, always in this order. A slot the tool cannot honour
-        // is left out rather than shown dead.
-        bar.appendChild(make('msBackBtn', 'back', 'Back', function () { call('msBack'); }));
-        if (q('#undoBtn')) bar.appendChild(make('msUndoBtn', 'undo', 'Undo', function () { press('#undoBtn'); }));
-        if (q('#redoBtn')) bar.appendChild(make('msRedoBtn', 'redo', 'Redo', function () { press('#redoBtn'); }));
-        bar.appendChild(make('msFavBtn', 'star', 'Favourite', function () { call('msFav'); }));
-        bar.appendChild(make('msHomeBtn', 'home', 'Home', function () { call('msHome'); }));
+        // His layout of Dec 20: back, undo and redo hold the left edge; the
+        // rest hold the right one. A slot the tool cannot honour is left out
+        // rather than shown dead.
+        var left = document.createElement('div');
+        left.className = 'ms-grp';
+        var right = document.createElement('div');
+        right.className = 'ms-grp';
+        left.appendChild(make('msBackBtn', 'back', 'Back', function () { call('msBack'); }));
+        if (q('#undoBtn')) left.appendChild(make('msUndoBtn', 'undo', 'Undo', function () { press('#undoBtn'); }));
+        if (q('#redoBtn')) left.appendChild(make('msRedoBtn', 'redo', 'Redo', function () { press('#redoBtn'); }));
+        right.appendChild(make('msFavBtn', 'star', 'Favourite', function () { call('msFav'); }));
+        right.appendChild(make('msHomeBtn', 'home', 'Home', function () { call('msHome'); }));
         if (q('#videoBtn,#btnVideo,#btnGuide,#guideBtn,#usageBtn')) {
-          bar.appendChild(make('msVideoBtn', 'video', 'Usage guide', function () {
+          right.appendChild(make('msVideoBtn', 'video', 'Usage guide', function () {
             press('#videoBtn,#btnVideo,#btnGuide,#guideBtn,#usageBtn');
           }));
         }
-        bar.appendChild(make('msRefreshBtn', 'refresh', 'Refresh', function () { location.reload(); }));
+        right.appendChild(make('msRefreshBtn', 'refresh', 'Refresh', function () { location.reload(); }));
         if (q('#themeBtn,#btnTheme,#themeToggle,.esp-themebtn')) {
-          bar.appendChild(make('msThemeBtn', 'moon', 'Light / dark', function () {
+          right.appendChild(make('msThemeBtn', 'moon', 'Light / dark', function () {
             press('#themeBtn,#btnTheme,#themeToggle,.esp-themebtn');
           }));
         }
         if (q('#langBtn,#btnLang')) {
-          bar.appendChild(make('msLangBtn', 'globe', 'AR / EN', function () { press('#langBtn,#btnLang'); }));
+          right.appendChild(make('msLangBtn', 'globe', 'AR / EN', function () { press('#langBtn,#btnLang'); }));
         }
+        bar.appendChild(left);
+        bar.appendChild(right);
         (document.body || document.documentElement).appendChild(bar);
         fit();
       }
@@ -337,7 +348,8 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         var n = all.length;
         if (!n) return;
         var pad = 8, gap = 5;
-        var avail = (window.innerWidth || 360) - pad * 2 - gap * (n - 1);
+        var groups = bar.querySelectorAll('.ms-grp').length || 1;
+        var avail = (window.innerWidth || 360) - pad * 2 - gap * Math.max(0, n - groups);
         var d = Math.max(26, Math.min(33, Math.floor(avail / n)));
         bar.style.padding = '0 ' + pad + 'px';
         bar.style.gap = gap + 'px';
