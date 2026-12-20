@@ -653,6 +653,25 @@ jobs:
               // window sitting in the middle of it.
               maximised = true;
             }
+            // A saved position can point at a monitor that is no longer plugged in.
+            // Pull the window back onto the work area Windows would use for it.
+            {
+              const POINT probe = {x + 40, y + 20};
+              const HMONITOR mon = ::MonitorFromPoint(probe, MONITOR_DEFAULTTONEAREST);
+              MONITORINFO mi = {};
+              mi.cbSize = sizeof(mi);
+              if (::GetMonitorInfoW(mon, &mi)) {
+                const RECT area = mi.rcWork;
+                const bool offRight = x > area.right - 120;
+                const bool offBottom = y > area.bottom - 80;
+                const bool offLeft = x + width < area.left + 120;
+                const bool offTop = y + height < area.top + 60;
+                if (offLeft || offRight || offTop || offBottom) {
+                  x = area.left + 40;
+                  y = area.top + 40;
+                }
+              }
+            }
             Win32Window::Point origin(x, y);
             Win32Window::Size size(width, height);
             if (!window.Create(L"M.Shaban", origin, size)) {
@@ -661,8 +680,20 @@ jobs:
             window.SetQuitOnClose(true);
             RECT before = {};
             ::GetWindowRect(window.GetHandle(), &before);
-            ::ShowWindow(window.GetHandle(),
-                         maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+            // ShowWindow alone was not enough: the window came up small and he had
+            // to maximise it by hand every time. SetWindowPlacement sets the
+            // restored rectangle and the show state in the one call Windows
+            // honours, and the ShowWindow after it makes the state stick.
+            WINDOWPLACEMENT place = {};
+            place.length = sizeof(place);
+            place.flags = WPF_SETMINPOSITION;
+            place.showCmd = maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+            place.rcNormalPosition.left = x;
+            place.rcNormalPosition.top = y;
+            place.rcNormalPosition.right = x + width;
+            place.rcNormalPosition.bottom = y + height;
+            ::SetWindowPlacement(window.GetHandle(), &place);
+            ::ShowWindow(window.GetHandle(), place.showCmd);
             RECT after = {};
             ::GetWindowRect(window.GetHandle(), &after);
             WriteWindowDiag(window.GetHandle(), restored, x, y, width, height,
