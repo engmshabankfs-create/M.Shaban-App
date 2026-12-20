@@ -1,7 +1,7 @@
 name: m_shaban_app
 description: M.Shaban engineering tools - native Android app
 publish_to: 'none'
-version: 1.1.63+67
+version: 1.1.64+68
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -16,6 +16,7 @@ dependencies:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
   google_sign_in: ^6.2.1
+  image_picker: ^1.2.4
   local_auth: ^3.0.4
   open_filex: ^5.0.0
   share_plus: ^13.3.1
@@ -45,6 +46,8 @@ flutter:
     - assets/icon_cooling.png
     - assets/header_lockup.png
     - assets/header_lockup_dark.png
+    - assets/playprotect_step1.jpg
+    - assets/playprotect_step2.jpg
     - assets/portrait.jpg
     - assets/intro_name.png
     - assets/intro_name_dark.png

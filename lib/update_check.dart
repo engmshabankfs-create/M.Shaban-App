@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import 'play_protect_guide.dart';
+
 import 'main.dart' show AppScope;
 import 'notices.dart';
 import 'theme.dart';
@@ -390,6 +392,10 @@ Future<void> _downloadAndInstall(
       await Future<void>.delayed(const Duration(milliseconds: 600));
       exit(0);
     }
+    // The two Google screens come before the installer, so he already knows
+    // the taps he is about to make. Nothing opens until he taps OK.
+    if (!await showPlayProtectGuide(context, ar: w.ar)) return;
+    if (!context.mounted) return;
     final result = await OpenFilex.open(
       file.path,
       type: 'application/vnd.android.package-archive',
