@@ -569,7 +569,11 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
 
 /// Home / Tools / Favorites / Settings behind the bottom bar.
 class RootShell extends StatefulWidget {
-  const RootShell({super.key});
+  const RootShell({super.key, this.desktopOverride});
+
+  /// Set by a render test that needs the phone layout on a desktop machine.
+  /// The build never passes it, so the real window is never affected.
+  final bool? desktopOverride;
 
   @override
   State<RootShell> createState() => _RootShellState();
@@ -622,7 +626,8 @@ class _RootShellState extends State<RootShell> {
 
     // A desktop window has room for a real sidebar, which is the shape he
     // picked for the Windows build. The phone keeps its bottom bar.
-    final desktop = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+    final desktop = widget.desktopOverride ??
+        (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS));
 
     final pages = <Widget>[
       HomePage(
@@ -640,7 +645,7 @@ class _RootShellState extends State<RootShell> {
       const FavoritesPage(),
       // The arrow in the settings header goes back to the home tab: settings
       // is a tab, not a pushed page, so a plain pop did nothing.
-      SettingsPage(onBack: () => _go(0)),
+      SettingsPage(onBack: () => _go(0), showLockup: !desktop),
     ];
 
     if (desktop) {

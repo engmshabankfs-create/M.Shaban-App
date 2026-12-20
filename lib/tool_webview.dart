@@ -225,7 +225,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       'padding:var(--swh,0px) 9px 0;display:flex;align-items:center;gap:6px;'
       'direction:ltr;background:var(--card,#fff);'
       'border-bottom:1px solid var(--separator,#e5e5ea)}'
-      '#msbar .ms-b{width:33px;height:33px;min-width:33px;flex:none;'
+      '#msbar .ms-b{width:33px;height:33px;flex:none;'
       'border:0;border-radius:50%;margin:0;padding:0;cursor:pointer;'
       'background:var(--fill,rgba(120,120,128,.12));color:inherit;'
       'display:inline-flex;align-items:center;justify-content:center;'
@@ -236,11 +236,32 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       // can sit off its place - the video icon included.
       '#msbar .ms-b svg{width:15px;height:15px;display:block;'
       'margin:0;flex:none}'
-      '#msbar .ms-b.on{color:#FFB300}';
+      '#msbar .ms-b.on{color:#FFB300}'
+      // The site's own "not installed" notice is for the browser; inside the
+      // app the tool is already installed, so it is never shown.
+      '#ms-install-note{display:none !important;}';
 
-  /// The same rules as a script, so they can run before the page paints.
+  /// The same rules as a JavaScript string, for the script below.
+  static String get _cssJs =>
+      _hideCss.replaceAll(r'\\', r'\\\\').replaceAll("'", r"\'");
+
   static final String _hideChrome = '''
     (function () {
+      // The rules above, put into the page before it paints. They were once
+      // declared and never injected, which is why the tools kept their own
+      // bar and their brand block inside the app.
+      var CSS = '${_cssJs}';
+      function style() {
+        var st = document.getElementById('ms-css');
+        if (!st) {
+          st = document.createElement('style');
+          st.id = 'ms-css';
+          st.textContent = CSS;
+        }
+        var h = document.head || document.documentElement;
+        if (st.parentNode !== h) h.appendChild(st);
+      }
+      style();
       var BAR = 'msbar';
       var ICON = {
         back: '<path d="M15 18l-6-6 6-6"/>',
@@ -305,10 +326,39 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           bar.appendChild(make('msLangBtn', 'globe', 'AR / EN', function () { press('#langBtn,#btnLang'); }));
         }
         (document.body || document.documentElement).appendChild(bar);
+        fit();
+      }
+      // The circles size themselves to the room there is: nine slots still fit
+      // a 320dp screen, and none of them can be pushed off the edge.
+      function fit() {
+        var bar = document.getElementById(BAR);
+        if (!bar) return;
+        var all = bar.querySelectorAll('.ms-b');
+        var n = all.length;
+        if (!n) return;
+        var pad = 8, gap = 5;
+        var avail = (window.innerWidth || 360) - pad * 2 - gap * (n - 1);
+        var d = Math.max(26, Math.min(33, Math.floor(avail / n)));
+        bar.style.padding = '0 ' + pad + 'px';
+        bar.style.gap = gap + 'px';
+        for (var i = 0; i < n; i++) {
+          all[i].style.width = d + 'px';
+          all[i].style.height = d + 'px';
+          all[i].style.minWidth = d + 'px';
+          var ic = all[i].querySelector('svg');
+          if (ic) {
+            var z = Math.round(d * 0.46);
+            ic.style.width = z + 'px';
+            ic.style.height = z + 'px';
+          }
+        }
       }
       build();
-      document.addEventListener('DOMContentLoaded', build);
-      window.addEventListener('load', build);
+      style();
+      document.addEventListener('DOMContentLoaded', function () { style(); build(); fit(); });
+      window.addEventListener('load', function () { style(); build(); fit(); });
+      window.addEventListener('resize', fit);
+      window.addEventListener('orientationchange', fit);
       // Favourites: the app tells the page whether the card is a favourite.
       window.__msSetFav = function (on, isCard) {
         var b = document.getElementById('msFavBtn');
