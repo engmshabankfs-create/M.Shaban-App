@@ -275,7 +275,7 @@ jobs:
         # offers: a visitor never has to know which phone they hold.
         run: |
           set +e
-          out=$(flutter build apk --release --dart-define=APP_VERSION=${{ steps.version.outputs.value }} 2>&1)
+          out=$(flutter build apk --release --target-platform android-arm,android-arm64 --dart-define=APP_VERSION=${{ steps.version.outputs.value }} 2>&1)
           code=$?
           echo "$out" | tail -80
           echo "$out" | grep -iE 'error|failure|exception|what went wrong|Caused by' | head -15 | while IFS= read -r line; do
@@ -284,7 +284,8 @@ jobs:
           exit $code
 
       - name: Check both architectures are inside the universal APK
-        # Proves the file really is universal before it can be published.
+        # Proves the file really is universal, and that no emulator-only
+        # architecture is padding it out, before it can be published.
         run: |
           set -euo pipefail
           f=build/app/outputs/flutter-apk/app-release.apk
@@ -294,6 +295,11 @@ jobs:
             echo "$a: $n native libraries"
             [ "$n" -gt 0 ] || { echo "::error::universal APK has no $a libraries"; exit 1; }
           done
+          if unzip -l "$f" | grep -qE 'lib/(x86|x86_64)/'; then
+            echo "::error::universal APK still carries an emulator architecture"
+            exit 1
+          fi
+          echo "no emulator architecture inside"
 
       - name: Check the merged manifest
         # Proves the install permission, the plugin's FileProvider and the
