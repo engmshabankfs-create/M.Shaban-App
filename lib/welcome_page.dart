@@ -72,7 +72,7 @@ class _WelcomePageState extends State<WelcomePage> {
                         _subtitle(
                           c,
                           ar
-                              ? 'التطبيق هيكلمك باللغة اللي تختارها'
+                              ? 'سيتحدث التطبيق باللغة التي تختارها'
                               : 'The app will speak the language you pick',
                         ),
                         const SizedBox(height: 22),
@@ -103,7 +103,7 @@ class _WelcomePageState extends State<WelcomePage> {
                             state.themeMode == 'system',
                             () => state.setThemeMode('system')),
                       ] else ...[
-                        _title(c, ar ? 'كل حاجة جاهزة' : 'All set'),
+                        _title(c, ar ? 'كل شيء جاهز' : 'All set'),
                         const SizedBox(height: 6),
                         _subtitle(
                           c,

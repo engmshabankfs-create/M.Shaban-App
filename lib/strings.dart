@@ -15,11 +15,11 @@ class S {
   // Home
   String get searchHint => ar ? 'ابحث عن أداة' : 'Search for a tool';
   String get sections => ar ? 'الأقسام' : 'Sections';
-  String get noResults => ar ? 'مفيش نتائج بالاسم ده' : 'Nothing matches that name';
+  String get noResults => ar ? 'لا توجد نتائج بهذا الاسم' : 'Nothing matches that name';
 
   // Notifications
   String get notifications => ar ? 'الإشعارات' : 'Notifications';
-  String get noNotifications => ar ? 'مفيش إشعارات لسه' : 'No notifications yet';
+  String get noNotifications => ar ? 'لا توجد إشعارات بعد' : 'No notifications yet';
   String get noNotificationsBody => ar
       ? 'أي جديد يوصل من الأدوات هيظهر هنا.'
       : 'Anything new from your tools shows up here.';
@@ -29,15 +29,15 @@ class S {
   String get viewAll => ar ? 'عرض الكل' : 'View All';
   String get recentlyUsed => ar ? 'الاستخدام الأخير' : 'Recently Used';
   String get recentEmpty =>
-      ar ? 'ابدأ بالمحوّل وهتلاقي أدواتك هنا' : 'Start with the converter, your tools show here';
+      ar ? 'ابدأ بالمحوّل وستجد أدواتك هنا' : 'Start with the converter, your tools show here';
   String get soon => ar ? 'قريباً' : 'Soon';
-  String get comingSoonTitle => ar ? 'الأداة دي جاية قريب' : 'This tool is coming soon';
+  String get comingSoonTitle => ar ? 'هذه الأداة ستتوفر قريبًا' : 'This tool is coming soon';
   String get comingSoonBody => ar
-      ? 'الشكل جاهز، والبرمجة هتتم في تحديث جاي.'
+      ? 'الشكل جاهز، وستكتمل البرمجة في تحديث قادم.'
       : 'The shape is ready; the tool itself arrives in a later update.';
   String get open => ar ? 'فتح' : 'Open';
   String get sectionSoonBody => ar
-      ? 'أدوات القسم ده هتتضاف في تحديث جاي.'
+      ? 'ستُضاف أدوات هذا القسم في تحديث قادم.'
       : 'The tools in this section arrive in a later update.';
 
   // Bottom bar
@@ -45,19 +45,24 @@ class S {
   String get navTools => ar ? 'الأدوات' : 'Tools';
   String get navFavorites => ar ? 'المفضلة' : 'Favorites';
   String get navSettings => ar ? 'الإعدادات' : 'Settings';
-  String get favoritesEmpty => ar ? 'لسه مفيش أدوات في المفضلة' : 'No favorites yet';
+  String get favoritesEmpty => ar ? 'لا توجد أدوات في المفضلة بعد' : 'No favorites yet';
   String get favoritesHint =>
-      ar ? 'اضغط النجمة جنب أي أداة عشان تظهر هنا.' : 'Tap the star next to a tool to pin it here.';
+      ar ? 'اضغط النجمة بجوار أي أداة لتظهر هنا.' : 'Tap the star next to a tool to pin it here.';
   String get allTools => ar ? 'كل الأدوات' : 'All tools';
 
   // Settings
   String get settings => ar ? 'الإعدادات' : 'Settings';
   String get security => ar ? 'الأمان' : 'Security';
   String get general => ar ? 'اللغة والمظهر' : 'Language & appearance';
+
+  /// The group that now holds language and appearance as two separate rows.
+  String get generalGroup => ar ? 'العام' : 'General';
   String get aboutGroup => ar ? 'معلومات' : 'Information';
   String get fingerprint => ar ? 'قفل التطبيق ببصمة الإصبع' : 'Fingerprint app lock';
   String get backupPasscode => ar ? 'الرقم السري الاحتياطي' : 'Backup passcode';
   String get language => ar ? 'اللغة' : 'Language';
+
+  String get appearance => ar ? 'المظهر' : 'Appearance';
   String get darkMode => ar ? 'الوضع الليلي' : 'Dark mode';
   String get aboutApp => ar ? 'عن التطبيق' : 'About';
   String get version => ar ? 'الإصدار 1.1.0' : 'Version 1.1.0';
@@ -77,11 +82,11 @@ class S {
   String get iqAnswer => ar ? 'إجابة' : 'Answer';
   String get iqHide => ar ? 'إخفاء' : 'Hide';
   String iqCount(int n) => ar ? '$n سؤال' : (n == 1 ? '1 question' : '$n questions');
-  String get iqEmpty => ar ? 'الأسئلة هتتضاف قريب' : 'The questions arrive soon';
+  String get iqEmpty => ar ? 'ستُضاف الأسئلة قريبًا' : 'The questions arrive soon';
   String get iqEmptyBody => ar
       ? 'المحتوى بيتجهز، وهيظهر هنا أول ما يوصل.'
       : 'The content is being prepared and appears here once it lands.';
-  String get iqNoMatch => ar ? 'مفيش سؤال بالكلمة دي' : 'No question matches that';
+  String get iqNoMatch => ar ? 'لا يوجد سؤال بهذه الكلمة' : 'No question matches that';
 
   // Converter
   String get converterTitle => ar ? 'محوّل الوحدات العملاق' : 'Giant Unit Converter';
@@ -110,10 +115,10 @@ class S {
   // Files and printing from inside a tool
   String get fileSaving => ar ? 'بيتحمّل…' : 'Preparing the file…';
   String get fileSaved => ar
-      ? 'الملف جاهز — اختار تحفظه فين أو تطبعه'
+      ? 'الملف جاهز — اختر مكان الحفظ أو اطبع'
       : 'File ready — choose where to save or print it';
-  String get fileFailed => ar ? 'مش قادر أحفظ الملف' : 'Could not save the file';
-  String get printFailed => ar ? 'مش قادر أفتح الطباعة' : 'Could not open printing';
+  String get fileFailed => ar ? 'تعذّر حفظ الملف' : 'Could not save the file';
+  String get printFailed => ar ? 'تعذّر فتح الطباعة' : 'Could not open printing';
 
   // Lock
   String get appLocked => ar ? 'التطبيق مقفول' : 'App locked';
@@ -123,15 +128,18 @@ class S {
   String get usePasscode => ar ? 'استخدم الرقم السري' : 'Use passcode';
   String get passcodeHint => ar ? '٤ إلى ٦ أرقام' : '4 to 6 digits';
   String get cancel => ar ? 'إلغاء' : 'Cancel';
+
+  /// The only button on the About window: it closes, it is not a promise.
+  String get close => ar ? 'إغلاق' : 'Close';
   String get confirm => ar ? 'تأكيد' : 'Confirm';
   String get setPasscodeTitle => ar ? 'عيّن رقم سري احتياطي' : 'Set a backup passcode';
   String get confirmPasscodeTitle => ar ? 'أكد الرقم السري' : 'Confirm the passcode';
   String get enterPasscodeTitle => ar ? 'اكتب الرقم السري' : 'Enter the passcode';
-  String get passcodeMismatch => ar ? 'الرقمين مش متطابقين' : 'The two passcodes do not match';
+  String get passcodeMismatch => ar ? 'الرقمان غير متطابقين' : 'The two passcodes do not match';
   String get wrongPasscode => ar ? 'الرقم السري غلط' : 'Wrong passcode';
   String get passcodeNotSet => ar ? 'لم يتم التعيين' : 'Not set';
   String get noBiometricsTitle =>
-      ar ? 'مفيش بصمة مسجلة على الجهاز' : 'No fingerprint set up on this device';
+      ar ? 'لا توجد بصمة مسجّلة على الجهاز' : 'No fingerprint set up on this device';
   String get noBiometricsBody => ar
       ? 'التطبيق هيتقفل بالرقم السري بس. تقدر تسجل بصمة من إعدادات الجهاز وتفعّلها بعدين.'
       : 'The app will lock with the passcode only. You can add a fingerprint in the phone settings later.';

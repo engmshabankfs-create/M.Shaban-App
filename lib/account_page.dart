@@ -176,7 +176,7 @@ class AccountPage extends StatelessWidget {
     } on AuthError catch (e) {
       if (context.mounted) _toast(context, e.message);
     } catch (_) {
-      if (context.mounted) _toast(context, ar ? 'مش قادر أحدّث الاسم' : 'Could not update the name');
+      if (context.mounted) _toast(context, ar ? 'تعذّر تحديث الاسم' : 'Could not update the name');
     }
   }
 
@@ -254,7 +254,7 @@ class AccountPage extends StatelessWidget {
       if (context.mounted) _toast(context, e.message);
     } catch (_) {
       if (context.mounted) {
-        _toast(context, ar ? 'مش قادر أحدّث الإيميل' : 'Could not update the email');
+        _toast(context, ar ? 'تعذّر تحديث البريد الإلكتروني' : 'Could not update the email');
       }
     }
   }
@@ -305,7 +305,7 @@ class AccountPage extends StatelessWidget {
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ar ? 'مش قادر أحفظ الرقم' : 'Could not save the number')),
+          SnackBar(content: Text(ar ? 'تعذّر حفظ رقم الهاتف' : 'Could not save the number')),
         );
       }
     }
@@ -353,7 +353,7 @@ class AccountPage extends StatelessWidget {
         ),
         content: Text(
           ar
-              ? 'هترجع لشاشة تسجيل الدخول. الأدوات شغالة أوفلاين زي ما هي.'
+              ? 'ستعود إلى شاشة تسجيل الدخول. تبقى الأدوات متاحة دون اتصال كما هي.'
               : 'You will be back at the sign-in screen. The tools still work offline.',
           style: const TextStyle(fontSize: 12.5, height: 1.6),
         ),

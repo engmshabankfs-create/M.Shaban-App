@@ -205,7 +205,7 @@ class AuthService extends ChangeNotifier {
   Future<void> deleteAccount({String? password, bool googleReauth = false}) async {
     final account = user;
     if (account == null) {
-      throw const AuthError('NOT_SIGNED_IN', 'مفيش حساب مسجّل');
+      throw const AuthError('NOT_SIGNED_IN', 'لا يوجد حساب مسجّل');
     }
     String? token;
     if (googleAccount || googleReauth) {
@@ -220,7 +220,7 @@ class AuthService extends ChangeNotifier {
     }
     if (token == null || token.isEmpty) {
       throw const AuthError('REQUIRES_RECENT_LOGIN',
-          'محتاج تسجيل دخول جديد قبل الحذف — سجّل دخول تاني وجرّب');
+          'يلزم تسجيل الدخول من جديد قبل الحذف — سجّل الدخول ثم أعد المحاولة');
     }
     _idToken = token;
     // The profile document first: an account that is gone but leaves its
@@ -267,7 +267,7 @@ class AuthService extends ChangeNotifier {
   Future<AuthUser> updateName(String name) async {
     final account = user;
     if (account == null) {
-      throw const AuthError('NOT_SIGNED_IN', 'مفيش حساب مسجّل');
+      throw const AuthError('NOT_SIGNED_IN', 'لا يوجد حساب مسجّل');
     }
     final clean = name.trim();
     if (clean.isEmpty) {
@@ -306,7 +306,7 @@ class AuthService extends ChangeNotifier {
   }) async {
     final account = user;
     if (account == null) {
-      throw const AuthError('NOT_SIGNED_IN', 'مفيش حساب مسجّل');
+      throw const AuthError('NOT_SIGNED_IN', 'لا يوجد حساب مسجّل');
     }
     if (googleAccount) {
       throw const AuthError('GOOGLE_ACCOUNT',
@@ -314,7 +314,7 @@ class AuthService extends ChangeNotifier {
     }
     final clean = newEmail.trim();
     if (clean.isEmpty || !clean.contains('@')) {
-      throw const AuthError('INVALID_EMAIL', 'الإيميل مش مظبوط');
+      throw const AuthError('INVALID_EMAIL', 'البريد الإلكتروني غير صحيح');
     }
     final fresh = await _post('$_kSignIn?key=$kFirebaseKey', {
       'email': account.email,
@@ -366,7 +366,7 @@ class AuthService extends ChangeNotifier {
   Future<AuthUser> updatePhone(String phone) async {
     final account = user;
     if (account == null) {
-      throw const AuthError('NOT_SIGNED_IN', 'مفيش حساب مسجّل');
+      throw const AuthError('NOT_SIGNED_IN', 'لا يوجد حساب مسجّل');
     }
     final next = AuthUser(
       id: account.id,
@@ -448,16 +448,16 @@ class AuthService extends ChangeNotifier {
       final text = e.toString();
       if (text.contains('PlatformException') && text.contains('sign_in_failed')) {
         throw const AuthError('GOOGLE_FAILED',
-            'جوجل مش قادر يسجّل الدخول — اتأكد إن التطبيق متثبّت من نفس البيلد');
+            'تعذّر تسجيل الدخول عبر Google — تأكد من تثبيت التطبيق من النسخة نفسها');
       }
-      throw const AuthError('GOOGLE_FAILED', 'حصلت مشكلة مع جوجل، جرّب تاني');
+      throw const AuthError('GOOGLE_FAILED', 'حدثت مشكلة مع Google، يُرجى المحاولة مرة أخرى');
     }
     if (account == null) {
       throw const AuthError('CANCELLED', '');
     }
     final idToken = (await account.authentication).idToken;
     if (idToken == null || idToken.isEmpty) {
-      throw const AuthError('GOOGLE_FAILED', 'جوجل مبعتش بيانات الدخول، جرّب تاني');
+      throw const AuthError('GOOGLE_FAILED', 'لم يُرسل Google بيانات الدخول، يُرجى المحاولة مرة أخرى');
     }
     final data = await _post('$_kIdp?key=$kFirebaseKey', {
       'postBody': 'id_token=$idToken&providerId=google.com',
@@ -491,16 +491,16 @@ class AuthService extends ChangeNotifier {
       final codeFuture = _waitForCode(server);
       final opened = await launchUrl(auth, mode: LaunchMode.externalApplication);
       if (!opened) {
-        throw const AuthError('NO_BROWSER', 'مش قادر أفتح المتصفح');
+        throw const AuthError('NO_BROWSER', 'تعذّر فتح المتصفح');
       }
       final code = await codeFuture.timeout(
         const Duration(minutes: 5),
-        onTimeout: () => throw const AuthError('TIMEOUT', 'انتهى الوقت — جرّب تاني'),
+        onTimeout: () => throw const AuthError('TIMEOUT', 'انتهى الوقت — يُرجى المحاولة مرة أخرى'),
       );
       final token = await _tokenExchange(code, redirect, verifier);
       final access = token['access_token'] as String?;
       if (access == null || access.isEmpty) {
-        throw const AuthError('GOOGLE_FAILED', 'جوجل مبعتش بيانات الدخول، جرّب تاني');
+        throw const AuthError('GOOGLE_FAILED', 'لم يُرسل Google بيانات الدخول، يُرجى المحاولة مرة أخرى');
       }
       final data = await _post('$_kIdp?key=$kFirebaseKey', {
         'postBody': 'access_token=$access&providerId=google.com',
@@ -511,7 +511,7 @@ class AuthService extends ChangeNotifier {
     } on AuthError {
       rethrow;
     } catch (_) {
-      throw const AuthError('GOOGLE_FAILED', 'حصلت مشكلة مع جوجل، جرّب تاني');
+      throw const AuthError('GOOGLE_FAILED', 'حدثت مشكلة مع Google، يُرجى المحاولة مرة أخرى');
     } finally {
       await server?.close(force: true);
     }
@@ -560,7 +560,7 @@ class AuthService extends ChangeNotifier {
     if (kGoogleDesktopSecret.isEmpty) {
       throw const AuthError(
         'NO_SECRET',
-        'نسخة التطبيق دي مش شايلة إعدادات جوجل — نزّل آخر نسخة',
+        'لا تحتوي هذه النسخة على إعدادات Google — نزّل أحدث إصدار',
       );
     }
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
@@ -587,7 +587,7 @@ class AuthService extends ChangeNotifier {
       }
       return data;
     } on SocketException {
-      throw const AuthError('NETWORK', 'مفيش نت — جرّب تاني لما النت يرجع');
+      throw const AuthError('NETWORK', 'لا يوجد اتصال بالإنترنت — يُرجى المحاولة عند عودة الاتصال');
     } finally {
       client.close(force: true);
     }
@@ -641,7 +641,7 @@ class AuthService extends ChangeNotifier {
   }) async {
     final account = user;
     if (account == null) {
-      throw const AuthError('NOT_SIGNED_IN', 'مفيش حساب مسجّل');
+      throw const AuthError('NOT_SIGNED_IN', 'لا يوجد حساب مسجّل');
     }
     final fresh = await _post('$_kSignIn?key=$kFirebaseKey', {
       'email': account.email,
@@ -734,7 +734,7 @@ class AuthService extends ChangeNotifier {
       }
       return data;
     } on SocketException {
-      throw const AuthError('NETWORK', 'مفيش نت — جرّب تاني لما النت يرجع');
+      throw const AuthError('NETWORK', 'لا يوجد اتصال بالإنترنت — يُرجى المحاولة عند عودة الاتصال');
     } finally {
       client.close(force: true);
     }
@@ -745,7 +745,7 @@ class AuthService extends ChangeNotifier {
 String authMessageFor(String code) {
   switch (code.split(' : ').first) {
     case 'EMAIL_EXISTS':
-      return 'الإيميل ده متسجّل قبل كده — سجّل دخول بدل ما تعمل حساب جديد';
+      return 'هذا البريد مسجّل من قبل — سجّل الدخول بدلًا من إنشاء حساب جديد';
     case 'API_KEY_INVALID':
     case 'API_KEY_ANDROID_APP_BLOCKED':
     case 'API_KEY_HTTP_REFERRER_BLOCKED':
@@ -753,14 +753,14 @@ String authMessageFor(String code) {
     case 'API_KEY_IP_ADDRESS_BLOCKED':
       return 'مفتاح Firebase مرفوض من الجهاز ده — التطبيق محتاج إذن للمفتاح ($code)';
     case 'OPERATION_NOT_ALLOWED':
-      return 'تسجيل الدخول بالإيميل مش مفعّل على المشروع';
+      return 'تسجيل الدخول بالبريد غير مفعّل في المشروع';
     case 'CONFIGURATION_NOT_FOUND':
-      return 'إعدادات Firebase مش مظبوطة للمشروع ده';
+      return 'إعدادات Firebase غير صحيحة لهذا المشروع';
     case 'INVALID_IDP_RESPONSE':
     case 'INVALID_PROVIDER_ID':
-      return 'جوجل رجّع رد مش مفهوم، جرّب تاني';
+      return 'أعاد Google ردًا غير مفهوم، يُرجى المحاولة مرة أخرى';
     case 'QUOTA_EXCEEDED':
-      return 'طلبات كتير على السيرفر، استنى شوية وجرّب تاني';
+      return 'طلبات كثيرة على الخادم، انتظر قليلًا ثم أعد المحاولة';
     case 'GOOGLE_ACCOUNT':
       return 'الإيميل مربوط بحساب جوجل — بيتغيّر من حساب جوجل نفسه';
     case 'REQUIRES_RECENT_LOGIN':
@@ -768,28 +768,28 @@ String authMessageFor(String code) {
     case 'WRONG_PASSWORD':
       return 'الباسورد غلط';
     case 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN':
-      return 'محتاج تسجيل دخول جديد قبل الحذف — سجّل دخول تاني وجرّب';
+      return 'يلزم تسجيل الدخول من جديد قبل الحذف — سجّل الدخول ثم أعد المحاولة';
     case 'EMPTY_NAME':
       return 'اكتب الاسم';
     case 'EMAIL_NOT_FOUND':
-      return 'مفيش حساب بالإيميل ده';
+      return 'لا يوجد حساب بهذا البريد';
     case 'INVALID_PASSWORD':
     case 'INVALID_LOGIN_CREDENTIALS':
       return 'الباسورد غلط';
     case 'INVALID_EMAIL':
-      return 'الإيميل مش مظبوط';
+      return 'البريد الإلكتروني غير صحيح';
     case 'WEAK_PASSWORD':
       return 'الباسورد لازم ٦ حروف على الأقل';
     case 'MISSING_PASSWORD':
       return 'اكتب الباسورد';
     case 'TOO_MANY_ATTEMPTS_TRY_LATER':
-      return 'محاولات كتير — استنى شوية وجرّب تاني';
+      return 'محاولات كثيرة — انتظر قليلًا ثم أعد المحاولة';
     case 'USER_DISABLED':
       return 'الحساب ده متوقف';
     case 'NETWORK':
-      return 'مفيش نت — جرّب تاني لما النت يرجع';
+      return 'لا يوجد اتصال بالإنترنت — يُرجى المحاولة عند عودة الاتصال';
     default:
       // The raw code is what makes a failure fixable; a vague message is not.
-      return 'حصلت مشكلة ($code) — جرّب تاني';
+      return 'حدثت مشكلة ($code) — يُرجى المحاولة مرة أخرى';
   }
 }
