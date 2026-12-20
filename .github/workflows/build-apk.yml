@@ -145,8 +145,9 @@ jobs:
           set -euo pipefail
           kt=$(find android/app/src/main/kotlin -name MainActivity.kt | head -1)
           test -n "$kt" || { echo "::error::MainActivity.kt not found"; exit 1; }
-          printf '%s\n' 'package com.mshaban.m_shaban_app' '' 'import android.os.Bundle' 'import io.flutter.embedding.android.FlutterFragmentActivity' '' 'class MainActivity : FlutterFragmentActivity() {' '    override fun onCreate(savedInstanceState: Bundle?) {' '        // Which theme the app runs in is written by Flutter before it draws.' '        // Reading it here lets the launch window and Android 12 s own splash' '        // take the same colour, so nothing white appears before the intro.' '        val dark = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)' '            .getBoolean("flutter.ms_dark", false)' '        setTheme(if (dark) R.style.LaunchThemeDark else R.style.LaunchTheme)' '        super.onCreate(savedInstanceState)' '    }' '}' > "$kt"
+          printf '%s\n' 'package com.mshaban.m_shaban_app' '' 'import android.os.Build' 'import android.os.Bundle' 'import io.flutter.embedding.android.FlutterFragmentActivity' 'import io.flutter.embedding.engine.FlutterEngine' 'import io.flutter.plugin.common.MethodChannel' '' 'class MainActivity : FlutterFragmentActivity() {' '    override fun onCreate(savedInstanceState: Bundle?) {' '        // Which theme the app runs in is written by Flutter before it draws.' '        // Reading it here lets the launch window and Android 12 s own splash' '        // take the same colour, so nothing white appears before the intro.' '        val dark = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)' '            .getBoolean("flutter.ms_dark", false)' '        setTheme(if (dark) R.style.LaunchThemeDark else R.style.LaunchTheme)' '        super.onCreate(savedInstanceState)' '    }' '' '    // The app updates itself, and which APK to download depends on what this' '    // phone can run: Build.SUPPORTED_ABIS is Android s own answer, most' '    // preferred first. Read here and handed to Dart, never guessed.' '    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {' '        super.configureFlutterEngine(flutterEngine)' '        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "m.shaban/abi")' '            .setMethodCallHandler { call, result ->' '                if (call.method == "supportedAbis") {' '                    result.success(Build.SUPPORTED_ABIS.toList())' '                } else {' '                    result.notImplemented()' '                }' '            }' '    }' '}' > "$kt"
           grep -q 'LaunchThemeDark' "$kt" || { echo "::error::MainActivity not patched"; exit 1; }
+          grep -q 'SUPPORTED_ABIS' "$kt" || { echo "::error::MainActivity has no ABI channel"; exit 1; }
           for f in values values-night values-v31 values-night-v31; do
             grep -q 'windowBackground' "android/app/src/main/res/$f/styles.xml" || { echo "::error::$f/styles.xml lost the window background"; exit 1; }
           done
@@ -320,18 +321,19 @@ jobs:
           echo "media permissions left: $(grep -c 'READ_MEDIA\|READ_EXTERNAL_STORAGE' "$f" || true)"
 
       - name: Collect the APKs
-        # M.Shaban.apk is now the universal build: it installs on a 64-bit
-        # phone and on a 32-bit one, and every link already in his hands
-        # still downloads a working file. The two single-ABI builds stay
-        # beside it, named for what they are, and the site does not offer
-        # them.
+        # M.Shaban.apk stays the 41 MB arm64 build, so every link already in
+        # his hands keeps downloading exactly what it downloaded before. The
+        # universal file has its own name: it is what the download page offers
+        # for a first install, and what the in-app updater falls back to. The
+        # app takes its own architecture's file on an update, so the big one
+        # is only ever fetched once, by a phone that has nothing installed yet.
         run: |
           set -euo pipefail
           d=build/app/outputs/flutter-apk
-          cp "$d/app-release.apk" M.Shaban.apk
-          cp "$d/app-arm64-v8a-release.apk" M.Shaban-arm64.apk
+          cp "$d/app-arm64-v8a-release.apk" M.Shaban.apk
+          cp "$d/app-release.apk" M.Shaban-universal.apk
           cp "$d/app-armeabi-v7a-release.apk" M.Shaban-arm32.apk
-          ls -l M.Shaban.apk M.Shaban-arm64.apk M.Shaban-arm32.apk
+          ls -l M.Shaban.apk M.Shaban-universal.apk M.Shaban-arm32.apk
 
       - name: Keep the APKs as build artifacts
         uses: actions/upload-artifact@v4
@@ -339,7 +341,7 @@ jobs:
           name: M.Shaban-APKs
           path: |
             M.Shaban.apk
-            M.Shaban-arm64.apk
+            M.Shaban-universal.apk
             M.Shaban-arm32.apk
           if-no-files-found: error
 
@@ -359,18 +361,17 @@ jobs:
           make_latest: true
           files: |
             M.Shaban.apk
-            M.Shaban-arm64.apk
+            M.Shaban-universal.apk
             M.Shaban-arm32.apk
           body: |
             Latest APK of the M.Shaban engineering tools app.
             version: ${{ steps.version.outputs.value }}
 
-            Download **M.Shaban.apk** from the assets below and open it on the
-            phone (allow "install unknown apps" when Android asks). It is the
-            universal build: the same file installs on a 64-bit phone and on a
-            32-bit one. M.Shaban-arm64.apk and M.Shaban-arm32.apk are the
-            single-architecture builds of the same version, kept for anyone
-            who already has one.
+            A first install takes **M.Shaban-universal.apk** (both phone
+            architectures inside, so it installs on any Android phone). From
+            then on the app updates itself and downloads only its own
+            architecture: M.Shaban.apk on a 64-bit phone, M.Shaban-arm32.apk on
+            a 32-bit one, and the universal file only if that one is missing.
 
   windows:
     # Runs after the APK job so the two never write to the same release at

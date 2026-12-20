@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 
 import 'play_protect_guide.dart';
@@ -67,7 +68,8 @@ Future<AppUpdate?> findAppUpdate() async {
     for (final asset in (json['assets'] as List? ?? const [])) {
       if (asset is Map<String, dynamic>) assets.add(asset);
     }
-    final chosen = _pickAsset(assets);
+    final abis = await _deviceAbis() ?? _abisFromDart();
+    final chosen = _pickAsset(assets, abis: abis);
     if (chosen == null) return null;
     final url = chosen['browser_download_url'] as String?;
     if (url == null || url.isEmpty) return null;
@@ -84,21 +86,69 @@ Future<AppUpdate?> findAppUpdate() async {
   }
 }
 
-/// The file that fits this machine. Android phones get the APK for their own
-/// ABI (the plain name is the 64-bit ARM build and also the fallback); a
-/// Windows build is the zipped folder from the same release.
-Map<String, dynamic>? _pickAsset(List<Map<String, dynamic>> assets) {
+/// Android's own answer about this device: Build.SUPPORTED_ABIS, most
+/// preferred first. Null when it cannot be asked (another platform, or a
+/// build without the channel).
+const MethodChannel _abiChannel = MethodChannel('m.shaban/abi');
+
+Future<List<String>?> _deviceAbis() async {
+  if (!_onAndroid) return null;
+  try {
+    final raw = await _abiChannel.invokeMethod<List<Object?>>('supportedAbis');
+    if (raw == null) return null;
+    final out = <String>[];
+    for (final a in raw) {
+      if (a is String && a.isNotEmpty) out.add(a.toLowerCase());
+    }
+    return out.isEmpty ? null : out;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The same question asked of Dart itself, for when the channel is not there.
+List<String> _abisFromDart() {
+  try {
+    switch (Abi.current()) {
+      case Abi.androidArm64:
+        return const ['arm64-v8a'];
+      case Abi.androidArm:
+        return const ['armeabi-v7a'];
+      case Abi.androidX64:
+        return const ['x86_64'];
+      case Abi.androidIA32:
+        return const ['x86'];
+      default:
+        return const [];
+    }
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// The file that fits this machine. A phone gets the build for its own
+/// architecture - the 41 MB arm64 file or the 40 MB arm32 one - and the
+/// 59.5 MB universal file only when that build is missing, so an update never
+/// downloads the big file on a phone that can run the small one. A Windows
+/// build is the installer from the same release.
+Map<String, dynamic>? _pickAsset(
+  List<Map<String, dynamic>> assets, {
+  List<String> abis = const [],
+}) {
   final wanted = <String>[];
   if (_onWindows) {
     // The installer, so the update can open by itself and replace the files.
     wanted.add('m.shaban-setup.exe');
-  } else {
+  } else if (abis.contains('arm64-v8a')) {
     wanted.add('m.shaban.apk');
-    try {
-      if (Abi.current() == Abi.androidArm) {
-        wanted.insert(0, 'm.shaban-arm32.apk');
-      }
-    } catch (_) {}
+    wanted.add('m.shaban-universal.apk');
+  } else if (abis.contains('armeabi-v7a') || abis.contains('armeabi')) {
+    wanted.add('m.shaban-arm32.apk');
+    wanted.add('m.shaban-universal.apk');
+  } else {
+    // Nothing told us what this phone is: take the file that fits any phone.
+    wanted.add('m.shaban-universal.apk');
+    wanted.add('m.shaban.apk');
   }
   for (final name in wanted) {
     for (final asset in assets) {
@@ -247,8 +297,9 @@ class _Words {
   String get update => ar ? 'تحديث' : 'Update';
   String get later => ar ? 'بعدين' : 'Later';
   String get downloading => ar ? 'بينزّل التحديث…' : 'Downloading the update…';
-  String get downloadFailed =>
-      ar ? 'تعذّر تنزيل التحديث، يُرجى المحاولة مرة أخرى' : 'Could not download the update';
+  String get downloadFailed => ar
+      ? 'تعذّر تنزيل التحديث، يُرجى المحاولة مرة أخرى'
+      : 'Could not download the update';
   String get installFailed => ar
       ? 'نُزّل التحديث لكن تعذّر فتح المثبّت'
       : 'Downloaded, but the installer did not open';
@@ -278,7 +329,8 @@ Future<bool> _hasConnection() async {
 /// Called once when the app opens, after the first frame. Offline it does
 /// nothing at all - no check, no spinner, no message - and it only ever
 /// speaks up when a newer build is waiting.
-Future<void> maybeShowAppUpdate(BuildContext context, {required bool ar}) async {
+Future<void> maybeShowAppUpdate(BuildContext context,
+    {required bool ar}) async {
   if (!_onAndroid && !_onWindows) return;
   if (!await _hasConnection()) return;
   final update = await findAppUpdate();
@@ -348,7 +400,8 @@ Future<void> _downloadAndInstall(
                 ),
                 const SizedBox(height: 10),
                 Text('$percent%',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600)),
               ],
             ),
           ),
