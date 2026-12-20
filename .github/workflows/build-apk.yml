@@ -384,9 +384,10 @@ jobs:
           if-no-files-found: error
 
       - name: Publish the APK
-        # On: he approved this release. The app is installed on his phone and
-        # its updater reads this release, so a build that is not approved must
-        # not be published - switch this step off again before pushing one.
+        # Off: this build carries the Windows window fix, which he has to try on
+        # his own PC first, so nothing here reaches his phone. Switch it on for
+        # the release he approves, and off again for the next unapproved build.
+        if: false
         # The in-app updater reads this release by tag and by the version line
         # in the notes, and picks its file by the asset names below, so those
         # names stay exactly as they are. Only the APKs are published from
@@ -559,11 +560,18 @@ jobs:
 
           namespace {
 
+          // Why the last read did or did not produce a usable state. It goes into
+          // the diagnostics file, so "it opened small again" can be answered from
+          // his own machine instead of guessed at.
+          std::wstring g_stateNote = L"none";
+
           // The window he was last looking at, kept beside the theme the app writes, so
           // the next launch opens the same way instead of a small window in the middle.
           bool ReadWindowState(int* x, int* y, int* width, int* height, bool* maximised) {
+            g_stateNote = L"none";
             const std::wstring dir = AppTheme::StateDir();
             if (dir.empty()) {
+              g_stateNote = L"no-state-dir";
               return false;
             }
             const std::wstring path = dir + L"\\window.txt";
@@ -571,11 +579,28 @@ jobs:
             if (_wfopen_s(&file, path.c_str(), L"rb") != 0 || file == nullptr) {
               return false;
             }
+            // The file starts with its own version number. A file written before
+            // that number existed belongs to a build that could save a small
+            // window and then keep opening it that way. It is read once, ignored,
+            // and replaced by a current one the next time the window closes, so a
+            // size saved by an old version cannot follow him into this one.
+            int schema = 0;
+            if (fwscanf_s(file, L"%d", &schema) != 1) {
+              fclose(file);
+              g_stateNote = L"old-file-ignored";
+              return false;
+            }
+            if (schema < 2) {
+              fclose(file);
+              g_stateNote = L"old-file-ignored";
+              return false;
+            }
             int left = 0, top = 0, w = 0, h = 0, maxed = 1;
             const int read =
                 fwscanf_s(file, L"%d %d %d %d %d", &left, &top, &w, &h, &maxed);
             fclose(file);
             if (read != 5 || w < 480 || h < 360) {
+              g_stateNote = L"unreadable-ignored";
               return false;
             }
             *x = left;
@@ -583,6 +608,7 @@ jobs:
             *width = w;
             *height = h;
             *maximised = maxed != 0;
+            g_stateNote = L"restored";
             return true;
           }
 
@@ -604,8 +630,8 @@ jobs:
             if (_wfopen_s(&file, path.c_str(), L"wb") != 0 || file == nullptr) {
               return;
             }
-            fwprintf(file, L"%ld %ld %ld %ld %d\n", r.left, r.top, r.right - r.left,
-                     r.bottom - r.top, maximised);
+            fwprintf(file, L"2 %ld %ld %ld %ld %d\n", r.left, r.top,
+                     r.right - r.left, r.bottom - r.top, maximised);
             fclose(file);
           }
 
@@ -688,6 +714,7 @@ jobs:
             const std::wstring adapter = AdapterName();
             fwprintf(file,
                      L"window_txt_existed=%d\n"
+                     L"state_note=%ls\n"
                      L"saved=%d %d %d %d %d\n"
                      L"bounds_before=%ld,%ld,%ld,%ld\n"
                      L"bounds_after=%ld,%ld,%ld,%ld\n"
@@ -696,7 +723,8 @@ jobs:
                      L"screen=%dx%d\n"
                      L"adapter=%ls\n"
                      L"webview2=%ls\n",
-                     restored ? 1 : 0, sx, sy, sw, sh, smax, before.left,
+                     restored ? 1 : 0, g_stateNote.c_str(), sx, sy, sw, sh, smax,
+                     before.left,
                      before.top, before.right - before.left,
                      before.bottom - before.top, after.left, after.top,
                      after.right - after.left, after.bottom - after.top,
@@ -734,9 +762,23 @@ jobs:
             bool maximised = true;
             const bool restored = ReadWindowState(&x, &y, &width, &height, &maximised);
             if (!restored) {
-              // Nothing saved yet: the first time is the whole screen, never a small
-              // window sitting in the middle of it.
+              // Nothing usable saved: a first run, or a state file from a build
+              // that came before the file carried its own version. Open on the
+              // whole work area of the main screen - never a small window in the
+              // middle - and make the restored rectangle that same work area, so
+              // the window fills the screen without covering the taskbar even if
+              // the maximise call itself does not stick.
               maximised = true;
+              MONITORINFO mi = {};
+              mi.cbSize = sizeof(mi);
+              const HMONITOR primary =
+                  ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+              if (::GetMonitorInfoW(primary, &mi)) {
+                x = mi.rcWork.left;
+                y = mi.rcWork.top;
+                width = mi.rcWork.right - mi.rcWork.left;
+                height = mi.rcWork.bottom - mi.rcWork.top;
+              }
             }
             // A saved position can point at a monitor that is no longer plugged in.
             // Pull the window back onto the work area Windows would use for it.
