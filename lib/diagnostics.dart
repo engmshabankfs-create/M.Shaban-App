@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/scheduler.dart';
@@ -99,23 +100,74 @@ class Diagnostics {
     return null;
   }
 
+  /// What happened when the runner's window facts were looked for. It goes into
+  /// the diagnostics, so a missing file can never again read as "the window did
+  /// not come up maximised".
+  static String windowFactsNote = 'not looked for';
+  static String windowFactsPath = '';
+
   /// Reads what the runner wrote before Flutter started.
   static Future<void> loadWindowFacts() async {
     window = <String, String>{};
+    windowFactsNote = 'not windows';
+    windowFactsPath = '';
     final dir = directory();
     if (dir == null) return;
+    final path = '${dir.path}\\window-diag.txt';
+    windowFactsPath = path;
     try {
-      final file = File('${dir.path}\\window-diag.txt');
-      if (!await file.exists()) return;
-      final text = await file.readAsString();
+      final file = File(path);
+      if (!await file.exists()) {
+        windowFactsNote = 'file missing';
+        return;
+      }
+      final text = _decodeWindowFacts(await file.readAsBytes());
+      if (text == null) {
+        windowFactsNote = 'unreadable: not text in any known encoding';
+        return;
+      }
+      var lines = 0;
       for (final line in text.split('\n')) {
         final i = line.indexOf('=');
         if (i <= 0) continue;
         window[line.substring(0, i).trim()] = line.substring(i + 1).trim();
+        lines++;
       }
-    } catch (_) {
-      // A missing or unreadable file only costs us the window facts.
+      windowFactsNote =
+          lines == 0 ? 'read, but no key=value lines' : 'read $lines lines';
+    } catch (e) {
+      windowFactsNote = 'unreadable: $e';
     }
+  }
+
+  /// The runner writes plain ASCII. A file written by another build could be
+  /// UTF-16, so both are accepted instead of a readable file being ignored.
+  static String? _decodeWindowFacts(List<int> bytes) {
+    if (bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) {
+      return _utf16le(bytes.sublist(2));
+    }
+    if (bytes.length >= 8) {
+      var zeros = 0;
+      var pairs = 0;
+      for (var i = 1; i < bytes.length; i += 2) {
+        pairs++;
+        if (bytes[i] == 0) zeros++;
+      }
+      if (pairs > 0 && zeros >= (pairs * 8) ~/ 10) return _utf16le(bytes);
+    }
+    try {
+      return utf8.decode(bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _utf16le(List<int> bytes) {
+    final units = <int>[];
+    for (var i = 0; i + 1 < bytes.length; i += 2) {
+      units.add(bytes[i] | (bytes[i + 1] << 8));
+    }
+    return String.fromCharCodes(units);
   }
 
   static bool get cameUpMaximised => window['zoomed'] == '1';
@@ -191,6 +243,8 @@ class Diagnostics {
         'platform: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
         'processors: ${Platform.numberOfProcessors}',
         '',
+        'window facts file: ${windowFactsPath.isEmpty ? 'not looked for' : windowFactsPath}',
+        'window facts: $windowFactsNote',
         'window came up maximised: $windowLine',
         'saved window.txt existed: $savedLine',
         'saved window state: ${window['saved'] ?? 'none'}',

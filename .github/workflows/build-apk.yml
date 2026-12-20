@@ -696,7 +696,7 @@ jobs:
           // thinks the window's show state is.
           void WriteWindowDiag(HWND window, bool restored, int sx, int sy, int sw,
                                int sh, int smax, const RECT& before,
-                               const RECT& after) {
+                               const RECT& after, const wchar_t* when) {
             const std::wstring dir = AppTheme::StateDir();
             if (dir.empty()) {
               return;
@@ -713,6 +713,7 @@ jobs:
             const int zoomed = ::IsZoomed(window) ? 1 : 0;
             const std::wstring adapter = AdapterName();
             fwprintf(file,
+                     L"when=%ls\n"
                      L"window_txt_existed=%d\n"
                      L"state_note=%ls\n"
                      L"saved=%d %d %d %d %d\n"
@@ -723,7 +724,8 @@ jobs:
                      L"screen=%dx%d\n"
                      L"adapter=%ls\n"
                      L"webview2=%ls\n",
-                     restored ? 1 : 0, g_stateNote.c_str(), sx, sy, sw, sh, smax,
+                     when, restored ? 1 : 0, g_stateNote.c_str(), sx, sy, sw, sh,
+                     smax,
                      before.left,
                      before.top, before.right - before.left,
                      before.bottom - before.top, after.left, after.top,
@@ -736,6 +738,27 @@ jobs:
           }
 
           }  // namespace
+
+          // Flutter's own runner shows the window with SW_SHOWNORMAL on the first
+          // frame, which silently undoes the maximise the runner asked for before
+          // Flutter started. That is why the window came up the size of the work
+          // area but not maximised. The state the runner wants is kept here and
+          // applied again inside that same first-frame callback, so nothing that
+          // runs afterwards can override it, and the diagnostics are written after
+          // it so the file describes the window he actually sees.
+          int g_showCommand = SW_SHOWNORMAL;
+          static bool g_diagRestored = false;
+          static int g_diagSaved[5] = {0, 0, 0, 0, 0};
+          static RECT g_diagBefore = {};
+
+          void MShabanAfterFirstFrame(HWND hwnd) {
+            ::ShowWindow(hwnd, g_showCommand);
+            RECT after = {};
+            ::GetWindowRect(hwnd, &after);
+            WriteWindowDiag(hwnd, g_diagRestored, g_diagSaved[0], g_diagSaved[1],
+                            g_diagSaved[2], g_diagSaved[3], g_diagSaved[4],
+                            g_diagBefore, after, L"first-frame");
+          }
 
           int APIENTRY wWinMain(HINSTANCE instance,
                                 HINSTANCE prev,
@@ -799,6 +822,13 @@ jobs:
                 }
               }
             }
+            g_showCommand = maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+            g_diagRestored = restored;
+            g_diagSaved[0] = x;
+            g_diagSaved[1] = y;
+            g_diagSaved[2] = width;
+            g_diagSaved[3] = height;
+            g_diagSaved[4] = maximised ? 1 : 0;
             Win32Window::Point origin(x, y);
             Win32Window::Size size(width, height);
             if (!window.Create(L"M.Shaban", origin, size)) {
@@ -823,8 +853,9 @@ jobs:
             ::ShowWindow(window.GetHandle(), place.showCmd);
             RECT after = {};
             ::GetWindowRect(window.GetHandle(), &after);
+            g_diagBefore = before;
             WriteWindowDiag(window.GetHandle(), restored, x, y, width, height,
-                            maximised ? 1 : 0, before, after);
+                            maximised ? 1 : 0, before, after, L"create");
 
             ::MSG msg;
             while (::GetMessage(&msg, nullptr, 0, 0)) {
@@ -864,6 +895,24 @@ jobs:
           print('icon sizes in the exe:', sorted(s for s, _ in sizes))
           PYEOF
           test -s windows/runner/resources/app_icon.ico || { echo "::error::icon not copied"; exit 1; }
+          python - <<'PYEOF'
+          import pathlib
+          p = pathlib.Path("windows/runner/flutter_window.cpp")
+          s = p.read_text()
+          if "MShabanAfterFirstFrame" not in s:
+              s = s.replace('#include "flutter_window.h"',
+                            '#include "flutter_window.h"\n\nextern void MShabanAfterFirstFrame(HWND);', 1)
+              call = "    this->Show();"
+              after = (call + "\n"
+                       "    // Flutter shows the window with SW_SHOWNORMAL here, which undoes the\n"
+                       "    // maximise the runner asked for. Put that state back in this same\n"
+                       "    // callback, so nothing that runs later can override it, and then\n"
+                       "    // record what Windows actually did.\n"
+                       "    ::MShabanAfterFirstFrame(this->GetHandle());")
+              s = s.replace(call, after, 1)
+              p.write_text(s)
+          PYEOF
+          grep -q MShabanAfterFirstFrame windows/runner/flutter_window.cpp || { echo "::error::the first-frame show was not hooked"; exit 1; }
           w=windows/runner/win32_window.cpp
           sed -i '0,/#include "win32_window.h"/s||#include "resource.h"\n#include "win32_window.h"|' "$w"
           sed -i 's|window_class.hIcon = LoadIcon(window_class.hInstance, IDI_APPLICATION);|window_class.hIcon = LoadIcon(window_class.hInstance, IDI_APP_ICON);|' "$w"
