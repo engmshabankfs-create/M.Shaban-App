@@ -204,6 +204,13 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       '#appbar{display:none !important;}'
       '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
       '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull'
+      // Every install prompt a tool can raise, hidden before the first paint:
+      // the cooling tool's welcome sheet and its weekly reminder (#instW), the
+      // banner that carries the install strip (#swb, #swi), the site's own
+      // install notice (#ms-install-note), and the version label that belongs
+      // to them (#swv). Inside the app the tool is installed already, and the
+      // app updates itself, so none of this belongs on screen.
+      '#instW,#instNote,#swb,#swu,#swv,#ms-install-note'
       '{display:none !important;}'
       '@media screen{'
       '.esp-logo,.brand,.profile-pic,'
@@ -275,6 +282,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         home: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/>',
         video: '<rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="M15 10.5l6-3.5v10l-6-3.5"/>',
         refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
+        print: '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/>',
         moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
         globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>'
       };
@@ -325,14 +333,24 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
             press('#videoBtn,#btnVideo,#btnGuide,#guideBtn,#usageBtn');
           }));
         }
+        // Print is a control the cooling tool and the HAP tool really have. The
+        // app turns window.print() into Android's own print dialog, so the
+        // circle prints the page instead of being a dead slot.
+        if (q('#btnPrintBar,#btnPrint,#printBtn,#btnPdf')) {
+          right.appendChild(make('msPrintBtn', 'print', 'Print', function () {
+            press('#btnPrintBar,#btnPrint,#printBtn,#btnPdf');
+          }));
+        }
         right.appendChild(make('msRefreshBtn', 'refresh', 'Refresh', function () { location.reload(); }));
         if (q('#themeBtn,#btnTheme,#themeToggle,.esp-themebtn')) {
           right.appendChild(make('msThemeBtn', 'moon', 'Light / dark', function () {
             press('#themeBtn,#btnTheme,#themeToggle,.esp-themebtn');
           }));
         }
-        if (q('#langBtn,#btnLang')) {
-          right.appendChild(make('msLangBtn', 'globe', 'AR / EN', function () { press('#langBtn,#btnLang'); }));
+        // The language switch answers to three names across the tools: the
+        // sprinkler tool calls it #langToggle, the others #langBtn or #btnLang.
+        if (q('#langBtn,#btnLang,#langToggle')) {
+          right.appendChild(make('msLangBtn', 'globe', 'AR / EN', function () { press('#langBtn,#btnLang,#langToggle'); }));
         }
         bar.appendChild(left);
         bar.appendChild(right);
@@ -350,7 +368,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         var pad = 8, gap = 5;
         var groups = bar.querySelectorAll('.ms-grp').length || 1;
         var avail = (window.innerWidth || 360) - pad * 2 - gap * Math.max(0, n - groups);
-        var d = Math.max(26, Math.min(33, Math.floor(avail / n)));
+        var d = Math.max(22, Math.min(33, Math.floor(avail / n)));
         bar.style.padding = '0 ' + pad + 'px';
         bar.style.gap = gap + 'px';
         for (var i = 0; i < n; i++) {
