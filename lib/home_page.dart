@@ -188,48 +188,46 @@ class _Header extends StatelessWidget {
             // all) sits beside the bell at a legible size, and the account
             // block gets everything that is left, so the name is never cut.
             if (box.maxWidth < _kPhoneBar) {
-              final logoW = _kPhoneLockup
-                  ? 96.0
-                  : 0.0;
-              final gap = logoW > 0 ? 8.0 : 0.0;
-              final chipRoom = box.maxWidth - 44 - (logoW > 0 ? logoW + gap : 0);
+              // Phone row, as he picked it: the bell on the left, the lockup
+              // centred on the bar itself, and the account on the right with
+              // the name under the photo. The lockup is capped so it keeps at
+              // least 8dp of clear space on both sides at any phone width.
+              const double bellW = 44;
+              const double accountW = 76;
+              const double wantW = 120;
+              final freeW = box.maxWidth - bellW - accountW - 2 * _kPhoneClearance;
+              final logoW = freeW.clamp(0.0, wantW);
+              final logoH = logoW * 50 / 120;
               return SizedBox(
                 height: 68,
-                child: Row(
+                child: Stack(
                   children: [
-                    SizedBox(width: 44, child: _Bell(count: unreadCount, onTap: onBell)),
-                    if (logoW > 0) ...[
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: logoW,
-                        height: 40,
-                        child: FittedBox(fit: BoxFit.contain, child: lockup),
+                    if (logoW > 0)
+                      Center(
+                        child: SizedBox(
+                          width: logoW,
+                          height: logoH,
+                          child: FittedBox(fit: BoxFit.contain, child: lockup),
+                        ),
                       ),
-                    ],
-                    if (logoW > 0) SizedBox(width: gap),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: !showAccount || user == null
-                            ? const SizedBox.shrink()
-                            : _AccountChip(
-                                c: c,
-                                rtl: ar,
-                                name: name,
-                                email: user.email,
-                                photo: user.photo,
-                                // His rule from Dec 19: on a phone the header
-                                // carries the photo and the name only. The
-                                // address stays in the desktop sidebar block.
-                                nameWidth: chipRoom - 40,
-                                showEmail: false,
-                                compact: false,
-                                tightEmail: true,
-                                nameSize: 13,
-                                emailSize: 9.5,
-                                onTap: onAccount,
-                              ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        width: bellW,
+                        child: _Bell(count: unreadCount, onTap: onBell),
                       ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: !showAccount || user == null
+                          ? const SizedBox(width: accountW)
+                          : _StackedAccount(
+                              c: c,
+                              name: name,
+                              photo: user.photo,
+                              width: accountW,
+                              onTap: onAccount,
+                            ),
                     ),
                   ],
                 ),
@@ -308,15 +306,70 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// The phone account block: the photo with the name under it. The address is
+/// not here - his rule of Dec 19 keeps the phone header to the photo and the
+/// name, and the address lives in the desktop sidebar block.
+class _StackedAccount extends StatelessWidget {
+  const _StackedAccount({
+    required this.c,
+    required this.name,
+    required this.photo,
+    required this.width,
+    required this.onTap,
+  });
+
+  final AppColors c;
+  final String name;
+  final String? photo;
+  final double width;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final has = photo != null && photo!.isNotEmpty;
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 15,
+              backgroundColor: c.card,
+              backgroundImage: has ? NetworkImage(photo!) : null,
+              child: has ? null : Icon(Icons.person, size: 17, color: c.secondary),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              name,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                height: 1.15,
+                fontWeight: FontWeight.w700,
+                color: c.text,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// What the account block is allowed to take at a given width. The block keeps
 /// its approved shape while the lockup still has room; when it does not, the
 /// address goes, then the name, before the logo is allowed to shrink.
 /// Below this width the bar uses the phone row instead of the desktop one.
 const double _kPhoneBar = 560;
 
-/// Whether the phone row keeps the lockup beside the bell (the option that
-/// keeps the logo) or drops it so the name owns the row.
-const bool _kPhoneLockup = !bool.fromEnvironment('MS_PHONE_NO_LOGO');
+/// The clear space the phone lockup keeps from the bell and from the account
+/// block on either side of it.
+const double _kPhoneClearance = 8;
 
 class _HeaderPlan {
   const _HeaderPlan({
