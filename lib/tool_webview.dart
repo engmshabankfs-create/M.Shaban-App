@@ -206,7 +206,14 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       // and its weekly reminder (#instW), the strip that carries the install
       // button (#swb, #swi), the site's own install notice (#ms-install-note)
       // and the version label that goes with them (#swv).
-      '#instW,#instNote,#swb,#swu,#swv,#ms-install-note'
+      '#instW,#instNote,#swb,#swu,#swv,#ms-install-note,'
+      // The home control is the website's, not the app's: inside a tool the
+      // way back to the hub is the app's own back, so the bar keeps the rest
+      // and loses that one slot with no gap left behind. ESP has no home
+      // control of its own. The doubled id is deliberate: the pages style
+      // their own home button with a longer selector, and only a heavier one
+      // wins without touching their rules.
+      'html body #homeBtn#homeBtn,html body #btnHome#btnHome'
       '{display:none !important;}'
       '@media screen{'
       '.esp-logo,.brand,.profile-pic,'
