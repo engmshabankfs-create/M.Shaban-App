@@ -1,7 +1,7 @@
 name: m_shaban_app
 description: M.Shaban engineering tools - native Android app
 publish_to: 'none'
-version: 1.1.68+72
+version: 1.1.69+73
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -64,14 +64,13 @@ flutter:
     - assets/tools/ai/
     - assets/tools/ai/icons/
   fonts:
-    - family: Cairo
+    # The app's one typeface, Arabic and Latin together. This entry and the
+    # family name in buildTheme (lib/theme.dart) are the whole switch: to go
+    # back to a freely licensed face for a Play Store build, point both at it
+    # again and delete the font file.
+    - family: SFArabic
       fonts:
-        - asset: assets/Cairo-Regular.ttf
-          weight: 400
-        - asset: assets/Cairo-SemiBold.ttf
-          weight: 600
-        - asset: assets/Cairo-Bold.ttf
-          weight: 700
+        - asset: assets/SFArabic-Semibold.ttf
 
 flutter_launcher_icons:
   android: true

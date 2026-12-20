@@ -38,12 +38,15 @@ class AppColors {
   Color get accent => dark ? kBlueDark : kBlue;
 }
 
-ThemeData buildTheme(bool dark) {
+// The app's typeface, set in one place: the pubspec's fonts entry carries the
+// file, this line names it. Reverting for a Play Store build means swapping
+// this one name back to a freely licensed family and changing that entry.
+ThemeData buildTheme(bool dark, {String family = 'SFArabic'}) {
   final c = AppColors(dark);
   return ThemeData(
     useMaterial3: true,
     brightness: dark ? Brightness.dark : Brightness.light,
-    fontFamily: 'Cairo',
+    fontFamily: family,
     scaffoldBackgroundColor: c.page,
     colorScheme: ColorScheme.fromSeed(
       seedColor: c.accent,
@@ -56,7 +59,7 @@ ThemeData buildTheme(bool dark) {
     ),
     dividerColor: c.separator,
     textTheme: Typography.material2021().black.apply(
-          fontFamily: 'Cairo',
+          fontFamily: family,
           bodyColor: c.text,
           displayColor: c.text,
         ),
