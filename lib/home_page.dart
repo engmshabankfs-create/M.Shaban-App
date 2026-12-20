@@ -195,7 +195,7 @@ class _Header extends StatelessWidget {
               // least 8dp of clear space on both sides at any phone width.
               const double bellW = 44;
               const double accountW = 76;
-              const double wantW = 136;
+              const double wantW = 168;
               final freeW = box.maxWidth - bellW - accountW - 2 * _kPhoneClearance;
               final logoW = freeW.clamp(0.0, wantW);
               final logoH = logoW * 50 / 120;

@@ -103,6 +103,7 @@ class AuthService extends ChangeNotifier {
   static const String _kRefresh = 'ms_auth_refresh';
   static const String _kPhoto = 'ms_auth_photo';
   static const String _kAvatar = 'ms_avatar_local';
+  static const String _kAvatarOff = 'ms_avatar_off';
 
   bool ready = false;
   AuthUser? user;
@@ -111,8 +112,20 @@ class AuthService extends ChangeNotifier {
   /// wins over the provider's, so changing it shows at once everywhere.
   String? localAvatar;
 
+  /// True when he removed the picture. Removing it has to stay removed, so the
+  /// account provider's picture is hidden too until he picks one again.
+  bool avatarOff = false;
+
   /// Applies his own picture, when he has picked one, on top of the account's.
   AuthUser _withAvatar(AuthUser u) {
+    if (avatarOff) {
+      return AuthUser(
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        phone: u.phone,
+      );
+    }
     final mine = localAvatar;
     if (mine == null || mine.isEmpty) return u;
     return AuthUser(
@@ -126,24 +139,28 @@ class AuthService extends ChangeNotifier {
 
   /// Stores the picture he picked, or clears it with null, and shows it now.
   Future<void> setAvatar(String? dataUrl) async {
-    localAvatar = (dataUrl == null || dataUrl.isEmpty) ? null : dataUrl;
+    final removing = dataUrl == null || dataUrl.isEmpty;
+    localAvatar = removing ? null : dataUrl;
+    avatarOff = removing;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (localAvatar == null) {
+      if (removing) {
         await prefs.remove(_kAvatar);
+        await prefs.setBool(_kAvatarOff, true);
       } else {
         await prefs.setString(_kAvatar, localAvatar!);
+        await prefs.remove(_kAvatarOff);
       }
     } catch (_) {}
     final u = user;
     if (u != null) {
-      user = AuthUser(
+      user = _withAvatar(AuthUser(
         id: u.id,
         email: u.email,
         name: u.name,
         phone: u.phone,
-        photo: localAvatar ?? u.photo,
-      );
+        photo: u.photo,
+      ));
     }
     notifyListeners();
   }
@@ -163,6 +180,7 @@ class AuthService extends ChangeNotifier {
       try {
         final prefs = await SharedPreferences.getInstance();
         localAvatar = prefs.getString(_kAvatar);
+        avatarOff = prefs.getBool(_kAvatarOff) ?? false;
       } catch (_) {}
       final email = await _store.read(key: _kEmail);
       final refresh = await _store.read(key: _kRefresh);

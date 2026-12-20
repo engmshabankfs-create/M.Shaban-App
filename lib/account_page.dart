@@ -524,9 +524,24 @@ class AccountAvatar extends StatelessWidget {
     );
   }
 
-  Widget _person(double size) => Icon(
-        Icons.person,
-        size: size * 0.62,
-        color: const Color(0xFF9A9A9F),
+  Widget _person(double size) {
+    final n = (name ?? '').trim();
+    if (n.isNotEmpty) {
+      return Center(
+        child: Text(
+          n.substring(0, 1).toUpperCase(),
+          style: TextStyle(
+            fontSize: size * 0.4,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF9A9A9F),
+          ),
+        ),
       );
+    }
+    return Icon(
+      Icons.person,
+      size: size * 0.62,
+      color: const Color(0xFF9A9A9F),
+    );
+  }
 }
