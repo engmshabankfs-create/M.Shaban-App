@@ -316,8 +316,8 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         var right = document.createElement('div');
         right.className = 'ms-grp';
         left.appendChild(make('msBackBtn', 'back', 'Back', function () { call('msBack'); }));
-        if (q('#undoBtn')) left.appendChild(make('msUndoBtn', 'undo', 'Undo', function () { press('#undoBtn'); }));
-        if (q('#redoBtn')) left.appendChild(make('msRedoBtn', 'redo', 'Redo', function () { press('#redoBtn'); }));
+        if (q('#undoBtn,#btnUndo,#undo')) left.appendChild(make('msUndoBtn', 'undo', 'Undo', function () { press('#undoBtn,#btnUndo,#undo'); }));
+        if (q('#redoBtn,#btnRedo,#redo')) left.appendChild(make('msRedoBtn', 'redo', 'Redo', function () { press('#redoBtn,#btnRedo,#redo'); }));
         right.appendChild(make('msFavBtn', 'star', 'Favourite', function () { call('msFav'); }));
         right.appendChild(make('msHomeBtn', 'home', 'Home', function () { call('msHome'); }));
         if (q('#videoBtn,#btnVideo,#btnGuide,#guideBtn,#usageBtn')) {
