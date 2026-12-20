@@ -183,6 +183,58 @@ class _Header extends StatelessWidget {
         children: [
           LayoutBuilder(builder: (context, box) {
             final plan = _HeaderPlan.forWidth(box.maxWidth);
+            // A phone bar has no room for a centred lockup between two equal
+            // corners: the bell keeps its 44, the lockup (when it is kept at
+            // all) sits beside the bell at a legible size, and the account
+            // block gets everything that is left, so the name is never cut.
+            if (box.maxWidth < _kPhoneBar) {
+              final logoW = _kPhoneLockup
+                  ? 96.0
+                  : 0.0;
+              final gap = logoW > 0 ? 8.0 : 0.0;
+              final chipRoom = box.maxWidth - 44 - (logoW > 0 ? logoW + gap : 0);
+              return SizedBox(
+                height: 68,
+                child: Row(
+                  children: [
+                    SizedBox(width: 44, child: _Bell(count: unreadCount, onTap: onBell)),
+                    if (logoW > 0) ...[
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: logoW,
+                        height: 40,
+                        child: FittedBox(fit: BoxFit.contain, child: lockup),
+                      ),
+                    ],
+                    if (logoW > 0) SizedBox(width: gap),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: !showAccount || user == null
+                            ? const SizedBox.shrink()
+                            : _AccountChip(
+                                c: c,
+                                rtl: ar,
+                                name: name,
+                                email: user.email,
+                                photo: user.photo,
+                                // His rule from Dec 19: on a phone the header
+                                // carries the photo and the name only. The
+                                // address stays in the desktop sidebar block.
+                                nameWidth: chipRoom - 40,
+                                showEmail: false,
+                                compact: false,
+                                tightEmail: true,
+                                nameSize: 13,
+                                emailSize: 9.5,
+                                onTap: onAccount,
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
             // Both corners take the same room, so the lockup stays in the
             // middle of the bar and not in the middle of what is left.
             final side = showAccount ? plan.side : 44.0;
@@ -200,13 +252,15 @@ class _Header extends StatelessWidget {
                   ),
                   Expanded(
                     child: Center(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: logoMax > 0 ? logoMax : 0,
-                          maxHeight: 96,
-                        ),
-                        child: lockup,
-                      ),
+                      child: plan.showLockup && logoMax > 0
+                          ? ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: logoMax,
+                                maxHeight: 96,
+                              ),
+                              child: lockup,
+                            )
+                          : const SizedBox.shrink(),
                     ),
                   ),
                   SizedBox(
@@ -257,11 +311,19 @@ class _Header extends StatelessWidget {
 /// What the account block is allowed to take at a given width. The block keeps
 /// its approved shape while the lockup still has room; when it does not, the
 /// address goes, then the name, before the logo is allowed to shrink.
+/// Below this width the bar uses the phone row instead of the desktop one.
+const double _kPhoneBar = 560;
+
+/// Whether the phone row keeps the lockup beside the bell (the option that
+/// keeps the logo) or drops it so the name owns the row.
+const bool _kPhoneLockup = !bool.fromEnvironment('MS_PHONE_NO_LOGO');
+
 class _HeaderPlan {
   const _HeaderPlan({
     required this.nameWidth,
     required this.showEmail,
     required this.compact,
+    required this.showLockup,
     this.tightEmail = false,
   });
 
@@ -288,17 +350,38 @@ class _HeaderPlan {
   /// The room one corner takes, the bell's when the block is narrower.
   double get side => blockWidth > 44 ? blockWidth : 44;
 
+  /// Whether the bar has room for the lockup as well. A lockup squeezed under
+  /// this is not legible, and a legible name matters more than a small logo.
+  final bool showLockup;
+
+  /// The narrowest the lockup may be drawn.
+  static const double legibleLockup = 96;
+
+  /// Picture corner: chip padding plus the picture plus its gaps.
+  static const double _chipFrame = 2 + 26 + 6 + 6;
+
   static _HeaderPlan forWidth(double w) {
-    // The name stays beside the lockup at every width; below 320dp the corner
-    // is the picture alone.
-    if (w >= 320) return _named;
-    return _picture;
+    // Below 320dp the corner is the picture alone.
+    if (w < 320) return _picture;
+    // The name takes what it needs first, up to a share of the bar, so it is
+    // never cut to "Mohamed S...". The lockup then gets what is left.
+    final name = (w * 0.40).clamp(96.0, 180.0);
+    final side = _chipFrame + name;
+    final leftover = w - 2 * side - gap;
+    return _HeaderPlan(
+      nameWidth: name,
+      showEmail: false,
+      compact: false,
+      showLockup: leftover >= legibleLockup,
+    );
   }
 
-  static const _HeaderPlan _named =
-      _HeaderPlan(nameWidth: 64, showEmail: false, compact: false);
-  static const _HeaderPlan _picture =
-      _HeaderPlan(nameWidth: 0, showEmail: false, compact: true);
+  static const _HeaderPlan _picture = _HeaderPlan(
+    nameWidth: 0,
+    showEmail: false,
+    compact: true,
+    showLockup: true,
+  );
 }
 
 /// The account as mock B draws it: a small round picture, the name capped and
@@ -316,6 +399,8 @@ class _AccountChip extends StatelessWidget {
     required this.compact,
     required this.tightEmail,
     required this.onTap,
+    this.nameSize = 10,
+    this.emailSize = 8,
   });
 
   final AppColors c;
@@ -328,6 +413,8 @@ class _AccountChip extends StatelessWidget {
   final bool compact;
   final bool tightEmail;
   final VoidCallback onTap;
+  final double nameSize;
+  final double emailSize;
 
   /// `eng.m.shaban.kfs@gmail.com` becomes `…kfs@gmail.com`: enough to tell
   /// which account it is, not enough to read the whole address.
@@ -385,7 +472,7 @@ class _AccountChip extends StatelessWidget {
                         textDirection: directionOf(name),
                         textAlign: TextAlign.start,
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: nameSize,
                           fontWeight: FontWeight.w700,
                           color: c.text,
                         ),
@@ -397,7 +484,7 @@ class _AccountChip extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           textDirection: TextDirection.ltr,
                           textAlign: TextAlign.start,
-                          style: TextStyle(fontSize: 8, color: c.secondary),
+                          style: TextStyle(fontSize: emailSize, color: c.secondary),
                         ),
                     ],
                   ),
