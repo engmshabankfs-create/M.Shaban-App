@@ -32,23 +32,61 @@ class SettingsPage extends StatelessWidget {
       color: c.page,
       child: Column(
         children: [
-          Container(
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: kHeaderGradient,
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
-            ),
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 18),
-            child: SafeArea(
-              bottom: false,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  // The way back keeps the corner; the lockup and the title
-                  // take the middle, so the two sit on the same axis.
-                  SizedBox(
-                    width: 48,
-                    child: IconButton(
+          // His Settings header, Dec 20: no coloured band and no pill. The
+          // lockup is the top of the screen, on the page's own background,
+          // with الإعدادات under it and the way back as one plain circle.
+          if (showLockup)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 56,
+                      child: Stack(
+                        children: [
+                          Center(child: _SettingsLockup(dark: state.dark)),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: _BackCircle(
+                              c: c,
+                              onTap: onBack ??
+                                  () => Navigator.of(context).maybePop(),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      s.settings,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: c.text,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                ),
+              ),
+            )
+          else
+            Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                gradient: kHeaderGradient,
+                borderRadius:
+                    BorderRadius.vertical(bottom: Radius.circular(26)),
+              ),
+              padding: const EdgeInsets.fromLTRB(8, 6, 16, 18),
+              child: SafeArea(
+                bottom: false,
+                child: Row(
+                  children: [
+                    IconButton(
                       onPressed:
                           onBack ?? () => Navigator.of(context).maybePop(),
                       icon: Icon(
@@ -58,35 +96,22 @@ class SettingsPage extends StatelessWidget {
                         color: Colors.white,
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (showLockup) ...[
-                          const SizedBox(height: 2),
-                          _SettingsLockup(dark: state.dark, plate: c.card),
-                          const SizedBox(height: 10),
-                        ] else
-                          const SizedBox(height: 8),
-                        Text(
-                          s.settings,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
+                    Expanded(
+                      child: Text(
+                        s.settings,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
                         ),
-                        const SizedBox(height: 4),
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
+                    const SizedBox(width: 40),
+                  ],
+                ),
               ),
             ),
-          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
@@ -750,55 +775,53 @@ class SettingsPage extends StatelessWidget {
 
 }
 
-/// His lockup at the top of the Settings screen: the mark and the wordmark,
-/// the same drawing the phone header carries, on a light plate so the brand
-/// blue keeps its contrast against the header's navy.
+/// His lockup as the header itself: the same drawing the phone header
+/// carries, at its natural size on the page's own background - the light art
+/// on the light page, the light-on-dark art on the dark one. No band, no
+/// plate, nothing behind it.
 class _SettingsLockup extends StatelessWidget {
-  const _SettingsLockup({required this.dark, required this.plate});
+  const _SettingsLockup({required this.dark});
 
   final bool dark;
-  final Color plate;
 
   @override
   Widget build(BuildContext context) {
-    const double h = 26;
-    final circle = h * 1.078;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
-      decoration: BoxDecoration(
-        color: plate,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+    return Image.asset(
+      dark ? 'assets/header_lockup_dark.png' : 'assets/header_lockup.png',
+      width: 148,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
+    );
+  }
+}
+
+/// The way back, in the same circle language as the tool bar: one plain
+/// circle on the page, no band behind it.
+class _BackCircle extends StatelessWidget {
+  const _BackCircle({required this.c, required this.onTap});
+
+  final AppColors c;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: c.card,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 38,
+          height: 38,
+          child: Icon(
+            Directionality.of(context) == TextDirection.rtl
+                ? Icons.arrow_forward_rounded
+                : Icons.arrow_back_rounded,
+            size: 20,
+            color: c.text,
           ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipOval(
-            child: Image.asset(
-              dark ? 'assets/logo_dark.png' : 'assets/logo.png',
-              width: circle,
-              height: circle,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.medium,
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: h * (dark ? 2.599 : 2.645),
-            height: h,
-            child: Image.asset(
-              dark ? 'assets/intro_name_dark.png' : 'assets/intro_name.png',
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.medium,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
