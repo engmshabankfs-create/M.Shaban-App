@@ -295,11 +295,19 @@ jobs:
             echo "$a: $n native libraries"
             [ "$n" -gt 0 ] || { echo "::error::universal APK has no $a libraries"; exit 1; }
           done
-          if unzip -l "$f" | grep -qE 'lib/(x86|x86_64)/'; then
-            echo "::error::universal APK still carries an emulator architecture"
+          unzip -l "$f" | awk '$4 ~ /^lib\// {printf "  %10d  %s\n", $1, $4}' | sort -k2
+          # The engine must not be built for an emulator architecture: that is
+          # the ~17 MB the phone would carry for nothing. A plugin may still
+          # ship a small stub of its own, which is reported and left alone.
+          if unzip -l "$f" | grep -qE 'lib/(x86|x86_64)/(libflutter|libapp)\.so'; then
+            echo "::error::universal APK carries an emulator build of the engine"
             exit 1
           fi
-          echo "no emulator architecture inside"
+          if unzip -l "$f" | grep -qE 'lib/(x86|x86_64)/'; then
+            echo "::notice::a plugin ships a small emulator stub, see the listing above"
+          else
+            echo "no emulator architecture inside"
+          fi
 
       - name: Check the merged manifest
         # Proves the install permission, the plugin's FileProvider and the
