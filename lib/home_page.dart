@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'avatar.dart';
 import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
 import 'theme.dart';
@@ -194,7 +195,7 @@ class _Header extends StatelessWidget {
               // least 8dp of clear space on both sides at any phone width.
               const double bellW = 44;
               const double accountW = 76;
-              const double wantW = 120;
+              const double wantW = 136;
               final freeW = box.maxWidth - bellW - accountW - 2 * _kPhoneClearance;
               final logoW = freeW.clamp(0.0, wantW);
               final logoH = logoW * 50 / 120;
@@ -461,7 +462,7 @@ class _StackedAccount extends StatelessWidget {
             CircleAvatar(
               radius: 15,
               backgroundColor: has ? c.card : c.accent.withValues(alpha: 0.14),
-              backgroundImage: has ? NetworkImage(photo!) : null,
+              backgroundImage: has ? avatarImage(photo) : null,
               child: has
                   ? null
                   : Text(
@@ -636,7 +637,7 @@ class _AccountChip extends StatelessWidget {
                 radius: 13,
                 backgroundColor: c.card,
                 backgroundImage: photo != null && photo!.isNotEmpty
-                    ? NetworkImage(photo!)
+                    ? avatarImage(photo)
                     : null,
                 child: photo != null && photo!.isNotEmpty
                     ? null

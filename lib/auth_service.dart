@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:crypto/crypto.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -101,9 +102,51 @@ class AuthService extends ChangeNotifier {
   static const String _kUid = 'ms_auth_uid';
   static const String _kRefresh = 'ms_auth_refresh';
   static const String _kPhoto = 'ms_auth_photo';
+  static const String _kAvatar = 'ms_avatar_local';
 
   bool ready = false;
   AuthUser? user;
+
+  /// His own picture for this device, as a base64 data URL. A picked picture
+  /// wins over the provider's, so changing it shows at once everywhere.
+  String? localAvatar;
+
+  /// Applies his own picture, when he has picked one, on top of the account's.
+  AuthUser _withAvatar(AuthUser u) {
+    final mine = localAvatar;
+    if (mine == null || mine.isEmpty) return u;
+    return AuthUser(
+      id: u.id,
+      email: u.email,
+      name: u.name,
+      phone: u.phone,
+      photo: mine,
+    );
+  }
+
+  /// Stores the picture he picked, or clears it with null, and shows it now.
+  Future<void> setAvatar(String? dataUrl) async {
+    localAvatar = (dataUrl == null || dataUrl.isEmpty) ? null : dataUrl;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (localAvatar == null) {
+        await prefs.remove(_kAvatar);
+      } else {
+        await prefs.setString(_kAvatar, localAvatar!);
+      }
+    } catch (_) {}
+    final u = user;
+    if (u != null) {
+      user = AuthUser(
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        phone: u.phone,
+        photo: localAvatar ?? u.photo,
+      );
+    }
+    notifyListeners();
+  }
 
   /// True when this account signs in with Google, where the address belongs to
   /// Google and cannot be changed from here.
@@ -117,6 +160,10 @@ class AuthService extends ChangeNotifier {
   /// out, not a broken app.
   Future<void> init() async {
     try {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        localAvatar = prefs.getString(_kAvatar);
+      } catch (_) {}
       final email = await _store.read(key: _kEmail);
       final refresh = await _store.read(key: _kRefresh);
       if (email != null && refresh != null && email.isNotEmpty) {
@@ -127,6 +174,7 @@ class AuthService extends ChangeNotifier {
           phone: await _store.read(key: _kPhone) ?? '',
           photo: await _store.read(key: _kPhoto),
         );
+        user = _withAvatar(user!);
         googleAccount = (await _store.read(key: _kProvider)) == 'google';
         // Best effort: offline keeps him in, online gets a fresh token.
         refreshToken(refresh).catchError((_) {});
@@ -288,7 +336,7 @@ class AuthService extends ChangeNotifier {
       phone: account.phone,
       photo: account.photo,
     );
-    user = next;
+    user = _withAvatar(next);
     notifyListeners();
     try {
       await _store.write(key: _kName, value: next.name);
@@ -348,7 +396,7 @@ class AuthService extends ChangeNotifier {
       phone: account.phone,
       photo: account.photo,
     );
-    user = next;
+    user = _withAvatar(next);
     notifyListeners();
     try {
       await _store.write(key: _kEmail, value: next.email);
@@ -375,7 +423,7 @@ class AuthService extends ChangeNotifier {
       phone: phone.trim(),
       photo: account.photo,
     );
-    user = next;
+    user = _withAvatar(next);
     notifyListeners();
     try {
       await _store.write(key: _kPhone, value: next.phone);
@@ -695,7 +743,7 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> _save(AuthUser account, String? refresh) async {
-    user = account;
+    user = _withAvatar(account);
     notifyListeners();
     unawaited(_saveProfileToAccount(account));
     try {

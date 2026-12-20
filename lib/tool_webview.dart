@@ -189,27 +189,23 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   }
 
   /// What the app hides inside every tool page, and why:
-  ///  - the install and update banners: the app installs and updates itself;
-  ///  - the force-refresh button: it reloads the page the app already carries;
-  ///  - the page's own back arrow and home button: the app has its own back
-  ///    control, and there is no site home to reach from inside the app;
-  ///  - the brand block at the top: the logo belongs to the site, and the
-  ///    app's own header already names the tool that is open.
-  /// The brand block is removed with display:none, so no empty band is left
-  /// where it used to sit. Print output keeps its own logo rules untouched.
+  ///  - every install and update prompt: the app installs and updates itself;
+  ///  - the brand block and the page's own heading: the logo and the site's
+  ///    heading belong to the site, and the app's header already names the tool
+  ///    that is open.
+  ///
+  /// The tool's own top bar is deliberately NOT touched. That bar is the one he
+  /// asked for - the site's own bar, with every control the site gives it, in
+  /// the site's order and the site's look - and the app neither hides it, draws
+  /// over it, nor changes the spacing the page reserves for it. That spacing is
+  /// the page's own, so the bar sits exactly where it sits on the site.
   static const String _hideCss =
-      // The tool's own bar is replaced, not restyled: one bar, drawn by the
-      // app, in every tool. Its own buttons keep their functions through the
-      // app's bar, so nothing is lost by hiding it.
-      '#appbar{display:none !important;}'
       '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
-      '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull'
-      // Every install prompt a tool can raise, hidden before the first paint:
-      // the cooling tool's welcome sheet and its weekly reminder (#instW), the
-      // banner that carries the install strip (#swb, #swi), the site's own
-      // install notice (#ms-install-note), and the version label that belongs
-      // to them (#swv). Inside the app the tool is installed already, and the
-      // app updates itself, so none of this belongs on screen.
+      '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull,'
+      // Every install prompt a tool can raise: the cooling tool's welcome sheet
+      // and its weekly reminder (#instW), the strip that carries the install
+      // button (#swb, #swi), the site's own install notice (#ms-install-note)
+      // and the version label that goes with them (#swv).
       '#instW,#instNote,#swb,#swu,#swv,#ms-install-note'
       '{display:none !important;}'
       '@media screen{'
@@ -220,37 +216,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       // swb-on class on <html>, so it is zeroed: no banner and no gap where
       // it used to be.
       'html{--swh:0px !important;}'
-      'html.swb-on body{padding-bottom:0 !important;}'
-      // The bar the app draws: 42dp of bar and 2dp of air, nothing more. The
-      // pages reserved 64px for a 42px bar, and that difference was the empty
-      // band under the bar.
-      '@media screen{body{padding-top:calc(var(--ms-bar,42px) + 2px) !important;}}'
-      // The bar itself: the same nine slots in the same order everywhere, the
-      // same 33dp circles, the same 6dp gaps, sitting at the very top.
-      '#msbar{position:fixed;top:0;left:0;right:0;z-index:2147483000;'
-      'box-sizing:border-box;height:calc(var(--ms-bar,42px) + var(--swh,0px));'
-      'padding:var(--swh,0px) 8px 0;display:flex;align-items:center;gap:5px;'
-      'justify-content:space-between;'
-      'direction:ltr;background:var(--card,#fff);'
-      'border-bottom:1px solid var(--separator,#e5e5ea)}'
-      '#msbar .ms-b{width:33px;height:33px;flex:none;'
-      'border:0;border-radius:50%;margin:0;padding:0;cursor:pointer;'
-      'background:var(--fill,rgba(120,120,128,.12));color:inherit;'
-      'display:inline-flex;align-items:center;justify-content:center;'
-      'line-height:1;-webkit-tap-highlight-color:transparent}'
-      '#msbar .ms-b:active{transform:scale(.94)}'
-      '#msbar .ms-b[hidden]{display:none !important}'
-      // Every icon is the same square inside the same circle, so none of them
-      // can sit off its place - the video icon included.
-      '#msbar .ms-b svg{width:15px;height:15px;display:block;'
-      'margin:0;flex:none}'
-      '#msbar .ms-b.on{color:#FFB300}'
-      // Two groups: back with undo and redo at the far left, everything else
-      // at the far right, so the bar has the same shape in every tool.
-      '#msbar .ms-grp{display:flex;align-items:center;gap:5px;min-width:0}'
-      // The site's own "not installed" notice is for the browser; inside the
-      // app the tool is already installed, so it is never shown.
-      '#ms-install-note{display:none !important;}';
+      'html.swb-on body{padding-bottom:0 !important;}';
 
   /// The same rules as a JavaScript string, for the script below.
   static String get _cssJs =>
@@ -258,9 +224,8 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
 
   static final String _hideChrome = '''
     (function () {
-      // The rules above, put into the page before it paints. They were once
-      // declared and never injected, which is why the tools kept their own
-      // bar and their brand block inside the app.
+      // The rules above, put into the page before it paints, and put back if the
+      // page rebuilds its head.
       var CSS = '${_cssJs}';
       function style() {
         var st = document.getElementById('ms-css');
@@ -273,130 +238,10 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         if (st.parentNode !== h) h.appendChild(st);
       }
       style();
-      var BAR = 'msbar';
-      var ICON = {
-        back: '<path d="M15 18l-6-6 6-6"/>',
-        undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h9a6 6 0 0 1 0 12h-3"/>',
-        redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9h-9a6 6 0 0 0 0 12h3"/>',
-        star: '<path d="M12 3.6l2.6 5.3 5.9.85-4.3 4.15 1.02 5.9L12 17l-5.22 2.8 1.02-5.9L3.5 9.75l5.9-.85z"/>',
-        home: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/>',
-        video: '<rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="M15 10.5l6-3.5v10l-6-3.5"/>',
-        refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
-        print: '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/>',
-        moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
-        globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>'
-      };
-      function q(sel) { try { return document.querySelector(sel); } catch (e) { return null; } }
-      function call(name) {
-        try { window.flutter_inappwebview.callHandler(name); } catch (e) {}
-      }
-      function press(sel) {
-        var b = q(sel);
-        if (!b) return false;
-        b.click();
-        return true;
-      }
-      function make(id, icon, label, fn, on) {
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.id = id;
-        b.className = 'ms-b' + (on ? ' on' : '');
-        b.title = label;
-        b.setAttribute('aria-label', label);
-        b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-          'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON[icon] + '</svg>';
-        b.addEventListener('click', function (e) {
-          e.preventDefault();
-          e.stopPropagation();
-          fn();
-        });
-        return b;
-      }
-      function build() {
-        if (document.getElementById(BAR)) return;
-        var bar = document.createElement('div');
-        bar.id = BAR;
-        // His layout of Dec 20: back, undo and redo hold the left edge; the
-        // rest hold the right one. A slot the tool cannot honour is left out
-        // rather than shown dead.
-        var left = document.createElement('div');
-        left.className = 'ms-grp';
-        var right = document.createElement('div');
-        right.className = 'ms-grp';
-        left.appendChild(make('msBackBtn', 'back', 'Back', function () { call('msBack'); }));
-        if (q('#undoBtn,#btnUndo,#undo')) left.appendChild(make('msUndoBtn', 'undo', 'Undo', function () { press('#undoBtn,#btnUndo,#undo'); }));
-        if (q('#redoBtn,#btnRedo,#redo')) left.appendChild(make('msRedoBtn', 'redo', 'Redo', function () { press('#redoBtn,#btnRedo,#redo'); }));
-        right.appendChild(make('msFavBtn', 'star', 'Favourite', function () { call('msFav'); }));
-        right.appendChild(make('msHomeBtn', 'home', 'Home', function () { call('msHome'); }));
-        if (q('#videoBtn,#btnVideo,#btnGuide,#guideBtn,#usageBtn')) {
-          right.appendChild(make('msVideoBtn', 'video', 'Usage guide', function () {
-            press('#videoBtn,#btnVideo,#btnGuide,#guideBtn,#usageBtn');
-          }));
-        }
-        // Print is a control the cooling tool and the HAP tool really have. The
-        // app turns window.print() into Android's own print dialog, so the
-        // circle prints the page instead of being a dead slot.
-        if (q('#btnPrintBar,#btnPrint,#printBtn,#btnPdf')) {
-          right.appendChild(make('msPrintBtn', 'print', 'Print', function () {
-            press('#btnPrintBar,#btnPrint,#printBtn,#btnPdf');
-          }));
-        }
-        right.appendChild(make('msRefreshBtn', 'refresh', 'Refresh', function () { location.reload(); }));
-        if (q('#themeBtn,#btnTheme,#themeToggle,.esp-themebtn')) {
-          right.appendChild(make('msThemeBtn', 'moon', 'Light / dark', function () {
-            press('#themeBtn,#btnTheme,#themeToggle,.esp-themebtn');
-          }));
-        }
-        // The language switch answers to three names across the tools: the
-        // sprinkler tool calls it #langToggle, the others #langBtn or #btnLang.
-        if (q('#langBtn,#btnLang,#langToggle')) {
-          right.appendChild(make('msLangBtn', 'globe', 'AR / EN', function () { press('#langBtn,#btnLang,#langToggle'); }));
-        }
-        bar.appendChild(left);
-        bar.appendChild(right);
-        (document.body || document.documentElement).appendChild(bar);
-        fit();
-      }
-      // The circles size themselves to the room there is: nine slots still fit
-      // a 320dp screen, and none of them can be pushed off the edge.
-      function fit() {
-        var bar = document.getElementById(BAR);
-        if (!bar) return;
-        var all = bar.querySelectorAll('.ms-b');
-        var n = all.length;
-        if (!n) return;
-        var pad = 8, gap = 5;
-        var groups = bar.querySelectorAll('.ms-grp').length || 1;
-        var avail = (window.innerWidth || 360) - pad * 2 - gap * Math.max(0, n - groups);
-        var d = Math.max(22, Math.min(33, Math.floor(avail / n)));
-        bar.style.padding = '0 ' + pad + 'px';
-        bar.style.gap = gap + 'px';
-        for (var i = 0; i < n; i++) {
-          all[i].style.width = d + 'px';
-          all[i].style.height = d + 'px';
-          all[i].style.minWidth = d + 'px';
-          var ic = all[i].querySelector('svg');
-          if (ic) {
-            var z = Math.round(d * 0.46);
-            ic.style.width = z + 'px';
-            ic.style.height = z + 'px';
-          }
-        }
-      }
-      build();
-      style();
-      document.addEventListener('DOMContentLoaded', function () { style(); build(); fit(); });
-      window.addEventListener('load', function () { style(); build(); fit(); });
-      window.addEventListener('resize', fit);
-      window.addEventListener('orientationchange', fit);
-      // Favourites: the app tells the page whether the card is a favourite.
-      window.__msSetFav = function (on, isCard) {
-        var b = document.getElementById('msFavBtn');
-        if (!b) return;
-        if (!isCard) { b.hidden = true; return; }
-        b.hidden = false;
-        b.classList.toggle('on', !!on);
-      };
+      document.addEventListener('DOMContentLoaded', style);
+      window.addEventListener('load', style);
+      // The page's own back control leaves the tool: the site's bar keeps its
+      // back button, and inside the app that button goes back to the hub.
       if (!window.__msBackWired) {
         window.__msBackWired = true;
         document.addEventListener('click', function (e) {
@@ -406,7 +251,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           if (!t) return;
           e.preventDefault();
           e.stopPropagation();
-          call('msBack');
+          try { window.flutter_inappwebview.callHandler('msBack'); } catch (err) {}
         }, true);
       }
     })();

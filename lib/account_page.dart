@@ -1,11 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'auth_service.dart';
+import 'avatar.dart';
 import 'main.dart' show AppScope, AppState;
 import 'theme.dart';
 
-/// The account screen. Its picture is the one the account provider has, and
-/// when there is none it is the plain person mark: there is no picture picker.
+/// The account screen. Its picture is the one he picked, or the account
+/// provider's, and when there is neither it is the plain person mark. Tapping
+/// the picture changes it.
 class AccountPage extends StatelessWidget {
   const AccountPage({super.key});
 
@@ -33,12 +38,51 @@ class AccountPage extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
         children: [
           Center(
-            child: AccountAvatar(
-              photo: user?.photo,
-              name: user?.name,
-              size: 96,
-              background: c.card,
-              border: c.separator,
+            child: InkWell(
+              onTap: () => _changePhoto(context, state, ar),
+              customBorder: const CircleBorder(),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AccountAvatar(
+                    photo: user?.photo,
+                    name: user?.name,
+                    size: 96,
+                    background: c.card,
+                    border: c.separator,
+                  ),
+                  Positioned(
+                    right: -2,
+                    bottom: -2,
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: kBlue,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.page, width: 2),
+                      ),
+                      child: const Icon(
+                        Icons.photo_camera_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Center(
+            child: TextButton(
+              onPressed: () => _changePhoto(context, state, ar),
+              child: Text(
+                ar ? 'تغيير الصورة' : 'Change picture',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 14),
@@ -375,6 +419,71 @@ class AccountPage extends StatelessWidget {
   }
 }
 
+/// Picks a picture from his device, or removes the one he picked. The picture
+/// is kept on this device and shown at once in the header and here.
+Future<void> _changePhoto(BuildContext context, AppState state, bool ar) async {
+  final picked = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: AppColors(state.dark).card,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+    ),
+    builder: (sheet) {
+      final c = AppColors(state.dark);
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.photo_library_outlined, color: c.text),
+              title: Text(
+                ar ? 'اختيار صورة من الجهاز' : 'Choose a picture',
+                style: TextStyle(color: c.text, fontSize: 14),
+              ),
+              onTap: () => Navigator.of(sheet).pop('pick'),
+            ),
+            ListTile(
+              leading: Icon(Icons.delete_outline, color: c.text),
+              title: Text(
+                ar ? 'إزالة الصورة' : 'Remove picture',
+                style: TextStyle(color: c.text, fontSize: 14),
+              ),
+              onTap: () => Navigator.of(sheet).pop('clear'),
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      );
+    },
+  );
+  if (picked == null) return;
+  if (picked == 'clear') {
+    await state.auth.setAvatar(null);
+    return;
+  }
+  try {
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 640,
+      maxHeight: 640,
+      imageQuality: 85,
+    );
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    final url = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+    await state.auth.setAvatar(url);
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ar ? 'مش قادر أفتح صور الجهاز' : 'Could not open the pictures',
+        ),
+      ),
+    );
+  }
+}
+
 /// The one avatar used everywhere: the provider's picture, or the plain person
 /// mark when the account has none.
 class AccountAvatar extends StatelessWidget {
@@ -406,8 +515,8 @@ class AccountAvatar extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: has
-          ? Image.network(
-              photo!,
+          ? Image(
+              image: avatarImage(photo)!,
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => _person(size),
             )
