@@ -31,6 +31,7 @@ import 'welcome_page.dart';
 import 'tools_data.dart';
 import 'tools_page.dart';
 import 'update_check.dart';
+import 'updates_watch.dart';
 import 'window_icon.dart';
 
 Future<void> main() async {
@@ -59,6 +60,9 @@ Future<void> main() async {
   // What the Windows runner wrote before Flutter started: the window's
   // bounds, whether it came up maximised, and the graphics adapter.
   await Diagnostics.loadWindowFacts();
+  // The background check for a new version or a new tool. Scheduled, not run:
+  // it asks Android to wake the app about every six hours, network permitting.
+  unawaited(startNewsWatch());
   runApp(MSApp(state: state));
   Diagnostics.scheduleStartupWrite();
 }
@@ -587,8 +591,17 @@ class _RootShellState extends State<RootShell> {
     super.initState();
     // One check per app start against his GitHub release. It only speaks up
     // when there is a newer build to install.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) maybeShowAppUpdate(context, ar: AppScope.of(context).ar);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      // On the first launch after the welcome screen, one short line asks for
+      // the notification permission. Nothing else is ever requested.
+      await maybeAskForNotifications(context);
+      if (!mounted) return;
+      // Then the news check, which raises a notification only for something
+      // that was not announced before.
+      unawaited(checkForNews());
+      if (!mounted) return;
+      maybeShowAppUpdate(context, ar: AppScope.of(context).ar);
     });
   }
 

@@ -113,10 +113,13 @@ Future<void> _precache(WidgetTester tester, Finder root) async {
   });
 }
 
+final double _scale =
+    double.tryParse(Platform.environment['SHOT_SCALE'] ?? '') ?? 2.0;
+
 Future<void> _save(WidgetTester tester, Key key, String name) async {
   await tester.pump();
   final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
-  final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 2));
+  final image = await tester.runAsync(() => boundary.toImage(pixelRatio: _scale));
   final data =
       await tester.runAsync(() => image!.toByteData(format: ui.ImageByteFormat.png));
   final dir = Directory('test/font_shots')..createSync(recursive: true);

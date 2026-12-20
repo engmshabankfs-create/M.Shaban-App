@@ -25,3 +25,6 @@ android/key.properties
 
 # OS
 .DS_Store
+
+# Screenshots rendered by the tests, not sources
+test/font_shots/
