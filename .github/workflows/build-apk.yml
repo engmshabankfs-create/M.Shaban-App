@@ -359,19 +359,19 @@ jobs:
           grep -oE 'android.permission.[A-Z_]+' "$f" | sort -u
 
       - name: Collect the APKs
-        # M.Shaban.apk stays the 41 MB arm64 build, so every link already in
-        # his hands keeps downloading exactly what it downloaded before. The
-        # universal file has its own name: it is what the download page offers
-        # for a first install, and what the in-app updater falls back to. The
-        # app takes its own architecture's file on an update, so the big one
-        # is only ever fetched once, by a phone that has nothing installed yet.
+        # M.Shaban.apk is the build with both architectures inside: it is the
+        # one the download page offers for a first install, so the file that
+        # lands on a phone is simply "M.Shaban.apk" - no "universal" in the
+        # name the browser saves. The app then updates itself with the build
+        # for its own architecture, M.Shaban-arm64.apk or M.Shaban-arm32.apk,
+        # and falls back to the big file only when that one is missing.
         run: |
           set -euo pipefail
           d=build/app/outputs/flutter-apk
-          cp "$d/app-arm64-v8a-release.apk" M.Shaban.apk
-          cp "$d/app-release.apk" M.Shaban-universal.apk
+          cp "$d/app-release.apk" M.Shaban.apk
+          cp "$d/app-arm64-v8a-release.apk" M.Shaban-arm64.apk
           cp "$d/app-armeabi-v7a-release.apk" M.Shaban-arm32.apk
-          ls -l M.Shaban.apk M.Shaban-universal.apk M.Shaban-arm32.apk
+          ls -l M.Shaban.apk M.Shaban-arm64.apk M.Shaban-arm32.apk
 
       - name: Keep the APKs as build artifacts
         uses: actions/upload-artifact@v4
@@ -379,19 +379,18 @@ jobs:
           name: M.Shaban-APKs
           path: |
             M.Shaban.apk
-            M.Shaban-universal.apk
+            M.Shaban-arm64.apk
             M.Shaban-arm32.apk
           if-no-files-found: error
 
       - name: Publish the APK
-        # Off until he approves a build: the app is installed on his phone and
-        # its updater reads this release, so an intermediate build would reach
-        # him. Set to true for the approved release, then leave it on.
-        if: false
+        # On: he approved this release. The app is installed on his phone and
+        # its updater reads this release, so a build that is not approved must
+        # not be published - switch this step off again before pushing one.
         # The in-app updater reads this release by tag and by the version line
-        # in the notes, and downloads the asset by these exact names, so both
-        # stay as they are. Only the APKs are published from here: the Windows
-        # build is added to the release separately, once its installer works.
+        # in the notes, and picks its file by the asset names below, so those
+        # names stay exactly as they are. Only the APKs are published from
+        # here: the Windows build goes into the release separately.
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
@@ -399,17 +398,17 @@ jobs:
           make_latest: true
           files: |
             M.Shaban.apk
-            M.Shaban-universal.apk
+            M.Shaban-arm64.apk
             M.Shaban-arm32.apk
           body: |
             Latest APK of the M.Shaban engineering tools app.
             version: ${{ steps.version.outputs.value }}
 
-            A first install takes **M.Shaban-universal.apk** (both phone
-            architectures inside, so it installs on any Android phone). From
-            then on the app updates itself and downloads only its own
-            architecture: M.Shaban.apk on a 64-bit phone, M.Shaban-arm32.apk on
-            a 32-bit one, and the universal file only if that one is missing.
+            A first install takes **M.Shaban.apk** (both phone architectures
+            inside, so it installs on any Android phone). From then on the app
+            updates itself and downloads only its own architecture:
+            M.Shaban-arm64.apk on a 64-bit phone, M.Shaban-arm32.apk on a
+            32-bit one, and M.Shaban.apk only if that one is missing.
 
   windows:
     # Runs after the APK job so the two never write to the same release at

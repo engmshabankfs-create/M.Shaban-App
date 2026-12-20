@@ -128,9 +128,11 @@ List<String> _abisFromDart() {
 
 /// The file that fits this machine. A phone gets the build for its own
 /// architecture - the 41 MB arm64 file or the 40 MB arm32 one - and the
-/// 59.5 MB universal file only when that build is missing, so an update never
-/// downloads the big file on a phone that can run the small one. A Windows
-/// build is the installer from the same release.
+/// 59.5 MB file that carries both only when that build is missing, so an
+/// update never downloads the big file on a phone that can run the small one.
+/// M.Shaban.apk is the both-architectures file: it is what a first install
+/// downloads, and the name is the only one a phone ever sees. A Windows build
+/// is the installer from the same release.
 Map<String, dynamic>? _pickAsset(
   List<Map<String, dynamic>> assets, {
   List<String> abis = const [],
@@ -140,14 +142,13 @@ Map<String, dynamic>? _pickAsset(
     // The installer, so the update can open by itself and replace the files.
     wanted.add('m.shaban-setup.exe');
   } else if (abis.contains('arm64-v8a')) {
+    wanted.add('m.shaban-arm64.apk');
     wanted.add('m.shaban.apk');
-    wanted.add('m.shaban-universal.apk');
   } else if (abis.contains('armeabi-v7a') || abis.contains('armeabi')) {
     wanted.add('m.shaban-arm32.apk');
-    wanted.add('m.shaban-universal.apk');
+    wanted.add('m.shaban.apk');
   } else {
     // Nothing told us what this phone is: take the file that fits any phone.
-    wanted.add('m.shaban-universal.apk');
     wanted.add('m.shaban.apk');
   }
   for (final name in wanted) {
