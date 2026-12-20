@@ -134,8 +134,14 @@ class _SplashScreenState extends State<SplashScreen>
                     // The group slides left as the name appears, so the circle
                     // ends where the lockup has it. A translation, not a new
                     // layout.
+                    // The group is laid out centred as a whole. While the
+                    // name is still hidden the circle sits where the lockup
+                    // puts it, so the slide closes that gap as the name
+                    // arrives - and at the end the whole lockup is centred,
+                    // which is what keeps the picture on screen on a narrow
+                    // phone.
                     return Transform.translate(
-                      offset: Offset(-(nameWidth + _gap) * reveal / 2, 0),
+                      offset: Offset((nameWidth + _gap) * (1 - reveal) / 2, 0),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
