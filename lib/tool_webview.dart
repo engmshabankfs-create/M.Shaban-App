@@ -127,7 +127,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           _serverReady = true;
           if (problem != null) {
             _loading = false;
-            _error = 'الصفحة مش جاية من السيرفر المحلي ($problem)\n'
+            _error = 'الصفحة لا تأتي من الخادم المحلي ($problem)\n'
                 '${ToolServer.startUri(widget.toolId)}';
           }
         });
@@ -136,7 +136,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           setState(() {
             _serverReady = true;
             _loading = false;
-            _error = 'مش قادر أشغّل السيرفر المحلي: $e';
+            _error = 'تعذّر تشغيل الخادم المحلي: $e';
           });
         }
       });
@@ -156,10 +156,10 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       setState(() {
         _loading = false;
         _error = _onWindows
-            ? 'الصفحة مش بتفتح خلال 20 ثانية\n'
+            ? 'الصفحة لا تُفتح خلال 20 ثانية\n'
                 '${ToolServer.startUri(widget.toolId)}\n'
-                'لو WebView2 مش متسطّب، التطبيق مش هيعرض الصفحة.'
-            : 'الصفحة مش بتفتح';
+                'إذا لم يكن WebView2 مثبّتًا فلن يعرض التطبيق الصفحة.'
+            : 'الصفحة لا تُفتح';
       });
     });
   }
@@ -198,10 +198,12 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   /// The brand block is removed with display:none, so no empty band is left
   /// where it used to sit. Print output keeps its own logo rules untouched.
   static const String _hideCss =
+      // The tool's own bar is replaced, not restyled: one bar, drawn by the
+      // app, in every tool. Its own buttons keep their functions through the
+      // app's bar, so nothing is lost by hiding it.
+      '#appbar{display:none !important;}'
       '#btnInstall,#install-icon,#instWrap,#instTip,#installBtn,'
-      '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull,'
-
-      '#refreshBtn,#btnRefresh,#homeBtn,#btnHome'
+      '#msUpd,#msupd-js,#swi,#swi-js,.esp-mobfull'
       '{display:none !important;}'
       '@media screen{'
       '.esp-logo,.brand,.profile-pic,'
@@ -209,55 +211,111 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       '{display:none !important;}}'
       // The install banner reserves its own height through --swh and the
       // swb-on class on <html>, so it is zeroed: no banner and no gap where
-      // it used to be. The tool's own top bar stays as it is.
+      // it used to be.
       'html{--swh:0px !important;}'
       'html.swb-on body{padding-bottom:0 !important;}'
-      // The pages reserve 64px above the content for their own fixed top bar,
-      // which is 42px tall. In the app that difference was an empty band under
-      // the bar, so the content starts just below the bar instead.
-      '@media screen{body{padding-top:calc(var(--ab-h,42px) + 8px) !important;}}';
-
+      // The bar the app draws: 42dp of bar and 2dp of air, nothing more. The
+      // pages reserved 64px for a 42px bar, and that difference was the empty
+      // band under the bar.
+      '@media screen{body{padding-top:calc(var(--ms-bar,42px) + 2px) !important;}}'
+      // The bar itself: the same nine slots in the same order everywhere, the
+      // same 33dp circles, the same 6dp gaps, sitting at the very top.
+      '#msbar{position:fixed;top:0;left:0;right:0;z-index:2147483000;'
+      'box-sizing:border-box;height:calc(var(--ms-bar,42px) + var(--swh,0px));'
+      'padding:var(--swh,0px) 9px 0;display:flex;align-items:center;gap:6px;'
+      'direction:ltr;background:var(--card,#fff);'
+      'border-bottom:1px solid var(--separator,#e5e5ea)}'
+      '#msbar .ms-b{width:33px;height:33px;min-width:33px;flex:none;'
+      'border:0;border-radius:50%;margin:0;padding:0;cursor:pointer;'
+      'background:var(--fill,rgba(120,120,128,.12));color:inherit;'
+      'display:inline-flex;align-items:center;justify-content:center;'
+      'line-height:1;-webkit-tap-highlight-color:transparent}'
+      '#msbar .ms-b:active{transform:scale(.94)}'
+      '#msbar .ms-b[hidden]{display:none !important}'
+      // Every icon is the same square inside the same circle, so none of them
+      // can sit off its place - the video icon included.
+      '#msbar .ms-b svg{width:15px;height:15px;display:block;'
+      'margin:0;flex:none}'
+      '#msbar .ms-b.on{color:#FFB300}';
 
   /// The same rules as a script, so they can run before the page paints.
   static final String _hideChrome = '''
     (function () {
-      var id = 'mshaban-app-hide';
-      function add() {
-        if (document.getElementById(id)) return;
-        var style = document.createElement('style');
-        style.id = id;
-        style.textContent = ${jsonEncode(_hideCss)};
-        (document.head || document.documentElement).appendChild(style);
+      var BAR = 'msbar';
+      var ICON = {
+        back: '<path d="M15 18l-6-6 6-6"/>',
+        undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h9a6 6 0 0 1 0 12h-3"/>',
+        redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9h-9a6 6 0 0 0 0 12h3"/>',
+        star: '<path d="M12 3.6l2.6 5.3 5.9.85-4.3 4.15 1.02 5.9L12 17l-5.22 2.8 1.02-5.9L3.5 9.75l5.9-.85z"/>',
+        home: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/>',
+        video: '<rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="M15 10.5l6-3.5v10l-6-3.5"/>',
+        refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
+        moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
+        globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>'
+      };
+      function q(sel) { try { return document.querySelector(sel); } catch (e) { return null; } }
+      function call(name) {
+        try { window.flutter_inappwebview.callHandler(name); } catch (e) {}
       }
-      add();
-      document.addEventListener('DOMContentLoaded', add);
-      window.addEventListener('load', add);
-      function msFavButton() {
-        var bar = document.querySelector('#appbar .ab-end');
-        if (!bar || document.getElementById('msFavBtn')) return;
+      function press(sel) {
+        var b = q(sel);
+        if (!b) return false;
+        b.click();
+        return true;
+      }
+      function make(id, icon, label, fn, on) {
         var b = document.createElement('button');
         b.type = 'button';
-        b.id = 'msFavBtn';
-        b.className = 'ab-item ab-round';
-        b.style.cssText = 'display:flex;align-items:center;justify-content:center;';
-        b.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.9.85-4.3 4.15 1.02 5.9L12 17l-5.22 2.8 1.02-5.9L3.5 9.75l5.9-.85z"/></svg>';
+        b.id = id;
+        b.className = 'ms-b' + (on ? ' on' : '');
+        b.title = label;
+        b.setAttribute('aria-label', label);
+        b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+          'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON[icon] + '</svg>';
         b.addEventListener('click', function (e) {
           e.preventDefault();
           e.stopPropagation();
-          try { window.flutter_inappwebview.callHandler('msFav'); } catch (err) {}
+          fn();
         });
-        bar.insertBefore(b, bar.firstChild);
+        return b;
       }
-      msFavButton();
-      document.addEventListener('DOMContentLoaded', msFavButton);
-      window.addEventListener('load', msFavButton);
+      function build() {
+        if (document.getElementById(BAR)) return;
+        var bar = document.createElement('div');
+        bar.id = BAR;
+        // The nine slots, always in this order. A slot the tool cannot honour
+        // is left out rather than shown dead.
+        bar.appendChild(make('msBackBtn', 'back', 'Back', function () { call('msBack'); }));
+        if (q('#undoBtn')) bar.appendChild(make('msUndoBtn', 'undo', 'Undo', function () { press('#undoBtn'); }));
+        if (q('#redoBtn')) bar.appendChild(make('msRedoBtn', 'redo', 'Redo', function () { press('#redoBtn'); }));
+        bar.appendChild(make('msFavBtn', 'star', 'Favourite', function () { call('msFav'); }));
+        bar.appendChild(make('msHomeBtn', 'home', 'Home', function () { call('msHome'); }));
+        if (q('#videoBtn,#btnVideo,#btnGuide,#guideBtn,#usageBtn')) {
+          bar.appendChild(make('msVideoBtn', 'video', 'Usage guide', function () {
+            press('#videoBtn,#btnVideo,#btnGuide,#guideBtn,#usageBtn');
+          }));
+        }
+        bar.appendChild(make('msRefreshBtn', 'refresh', 'Refresh', function () { location.reload(); }));
+        if (q('#themeBtn,#btnTheme,#themeToggle,.esp-themebtn')) {
+          bar.appendChild(make('msThemeBtn', 'moon', 'Light / dark', function () {
+            press('#themeBtn,#btnTheme,#themeToggle,.esp-themebtn');
+          }));
+        }
+        if (q('#langBtn,#btnLang')) {
+          bar.appendChild(make('msLangBtn', 'globe', 'AR / EN', function () { press('#langBtn,#btnLang'); }));
+        }
+        (document.body || document.documentElement).appendChild(bar);
+      }
+      build();
+      document.addEventListener('DOMContentLoaded', build);
+      window.addEventListener('load', build);
+      // Favourites: the app tells the page whether the card is a favourite.
       window.__msSetFav = function (on, isCard) {
         var b = document.getElementById('msFavBtn');
         if (!b) return;
-        if (!isCard) { b.style.display = 'none'; return; }
-        var svg = b.querySelector('svg');
-        if (svg) svg.setAttribute('fill', on ? 'currentColor' : 'none');
-        b.style.color = on ? '#FFB300' : '';
+        if (!isCard) { b.hidden = true; return; }
+        b.hidden = false;
+        b.classList.toggle('on', !!on);
       };
       if (!window.__msBackWired) {
         window.__msBackWired = true;
@@ -268,7 +326,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           if (!t) return;
           e.preventDefault();
           e.stopPropagation();
-          try { window.flutter_inappwebview.callHandler('msBack'); } catch (err) {}
+          call('msBack');
         }, true);
       }
     })();
@@ -455,6 +513,16 @@ window.addEventListener('load', report);
                 handlerName: 'msBack',
                 callback: (args) {
                   if (mounted) Navigator.of(context).maybePop();
+                  return null;
+                },
+              );
+              // Home leaves the tool entirely and goes back to the hub, which
+              // is the app's own home; there is no site home inside the app.
+              controller.addJavaScriptHandler(
+                handlerName: 'msHome',
+                callback: (args) {
+                  if (!mounted) return null;
+                  Navigator.of(context).popUntil((route) => route.isFirst);
                   return null;
                 },
               );

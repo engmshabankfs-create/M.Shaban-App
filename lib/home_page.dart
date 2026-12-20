@@ -207,7 +207,7 @@ class _Header extends StatelessWidget {
                         child: SizedBox(
                           width: logoW,
                           height: logoH,
-                          child: FittedBox(fit: BoxFit.contain, child: lockup),
+                          child: _PhoneLockup(dark: dark, width: logoW),
                         ),
                       ),
                     Align(
@@ -306,6 +306,119 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// The phone lockup, animated the way the opening moves its own: the mark is
+/// there from the first frame and only the wordmark comes out from beside it.
+/// It plays once in 3 seconds, then rests for 12, then starts again, so the
+/// header never feels busy. With reduced motion asked for by the system, the
+/// whole lockup is simply there.
+class _PhoneLockup extends StatefulWidget {
+  const _PhoneLockup({required this.dark, required this.width});
+
+  final bool dark;
+  final double width;
+
+  @override
+  State<_PhoneLockup> createState() => _PhoneLockupState();
+}
+
+class _PhoneLockupState extends State<_PhoneLockup>
+    with SingleTickerProviderStateMixin {
+  /// 3s of movement and 12s of rest, as approved.
+  static const Duration _cycle = Duration(seconds: 15);
+
+  /// The wordmark's beat, taken from the opening's own name interval.
+  static const double _from = 1.35;
+  static const double _to = 2.10;
+
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: _cycle);
+
+  @override
+  void initState() {
+    super.initState();
+    _c.repeat();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Proportions measured from the opening's own lockup, scaled to the
+    // header's footprint so the two read as the same drawing.
+    const double nameH0 = 84;
+    final nameW0 = nameH0 * (widget.dark ? 2.599 : 2.645);
+    final circle0 = nameH0 * 1.078;
+    final gap0 = nameH0 * 0.11;
+    final f = widget.width / (circle0 + gap0 + nameW0);
+    final circle = circle0 * f;
+    final gap = gap0 * f;
+    final nameH = nameH0 * f;
+    final nameW = nameW0 * f;
+
+    Widget row(double reveal) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipOval(
+              child: Image.asset(
+                widget.dark ? 'assets/logo_dark.png' : 'assets/logo.png',
+                width: circle,
+                height: circle,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.medium,
+              ),
+            ),
+            SizedBox(width: gap),
+            ClipRect(
+              clipper: _RevealClipper(reveal),
+              child: SizedBox(
+                width: nameW,
+                height: nameH,
+                child: Image.asset(
+                  widget.dark
+                      ? 'assets/intro_name_dark.png'
+                      : 'assets/intro_name.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
+                ),
+              ),
+            ),
+          ],
+        );
+
+    final still = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (still) {
+      return Center(child: row(1));
+    }
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final t = _c.value * _cycle.inMilliseconds / 1000;
+        final p = ((t - _from) / (_to - _from)).clamp(0.0, 1.0);
+        return Center(child: row(Curves.easeInOut.transform(p)));
+      },
+    );
+  }
+}
+
+/// The wordmark is wiped out from its own right edge: the clip grows, the
+/// picture does not move, and no layout is asked for while it plays.
+class _RevealClipper extends CustomClipper<Rect> {
+  const _RevealClipper(this.reveal);
+
+  final double reveal;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * reveal.clamp(0.0, 1.0), size.height);
+
+  @override
+  bool shouldReclip(_RevealClipper oldClipper) => oldClipper.reveal != reveal;
+}
+
 /// The phone account block: the photo with the name under it. The address is
 /// not here - his rule of Dec 19 keeps the phone header to the photo and the
 /// name, and the address lives in the desktop sidebar block.
@@ -327,6 +440,10 @@ class _StackedAccount extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final has = photo != null && photo!.isNotEmpty;
+    // The picture is the signed-in account's own, never a fixed one. An
+    // account without a picture gets the first letter of its name, so the
+    // corner still says who is signed in.
+    final initial = name.trim().isEmpty ? '?' : name.trim().substring(0, 1).toUpperCase();
     return SizedBox(
       width: width,
       child: InkWell(
@@ -337,9 +454,18 @@ class _StackedAccount extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 15,
-              backgroundColor: c.card,
+              backgroundColor: has ? c.card : c.accent.withValues(alpha: 0.14),
               backgroundImage: has ? NetworkImage(photo!) : null,
-              child: has ? null : Icon(Icons.person, size: 17, color: c.secondary),
+              child: has
+                  ? null
+                  : Text(
+                      initial,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: c.accent,
+                      ),
+                    ),
             ),
             const SizedBox(height: 2),
             Text(

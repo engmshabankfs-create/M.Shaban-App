@@ -84,7 +84,7 @@ class _AuthPageState extends State<AuthPage> {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = ar ? 'حصلت مشكلة، جرّب تاني' : 'Something went wrong');
+        setState(() => _error = ar ? 'حدثت مشكلة، يُرجى المحاولة مرة أخرى' : 'Something went wrong');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -107,7 +107,7 @@ class _AuthPageState extends State<AuthPage> {
     } catch (_) {
       if (mounted) {
         setState(() =>
-            _error = ar ? 'حصلت مشكلة، جرّب تاني' : 'Something went wrong');
+            _error = ar ? 'حدثت مشكلة، يُرجى المحاولة مرة أخرى' : 'Something went wrong');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -138,7 +138,7 @@ class _AuthPageState extends State<AuthPage> {
     } catch (_) {
       if (mounted) {
         setState(() => _error =
-            ar ? 'مش قادر أبعت الإيميل دلوقتي' : 'Could not send the email now');
+            ar ? 'تعذّر إرسال البريد الآن' : 'Could not send the email now');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -178,7 +178,7 @@ class _AuthPageState extends State<AuthPage> {
                 Text(
                   _signUp
                       ? (ar
-                          ? 'سجّل حسابك وكل أدواتك هتفضل معاك على أي جهاز'
+                          ? 'سجّل حسابك لتبقى أدواتك معك على أي جهاز'
                           : 'Create your account and your tools stay with you on any device')
                       : (ar ? 'أهلاً بيك تاني' : 'Welcome back'),
                   textAlign: TextAlign.center,

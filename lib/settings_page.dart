@@ -86,7 +86,7 @@ class SettingsPage extends StatelessWidget {
                       c: c,
                       icon: Icons.lock_reset_rounded,
                       color: kAmber,
-                      title: state.ar ? 'تغيير الباسورد' : 'Change password',
+                      title: state.ar ? 'تغيير كلمة المرور' : 'Change password',
                       value: '',
                       onTap: () => _changePassword(context, state),
                     ),
@@ -124,24 +124,27 @@ class SettingsPage extends StatelessWidget {
                     ),
                   ],
                 ),
-                _GroupLabel(text: s.general, c: c),
+                _GroupLabel(text: s.generalGroup, c: c),
                 _Group(
                   c: c,
                   children: [
-                    // One door to both choices: the same screen the first run
-                    // showed, so they are set in one place and in the same way.
+                    // Two separate settings, each on its own row and set by
+                    // its own choice. Nothing is tied to anything else.
                     _Row(
                       c: c,
-                      icon: Icons.tune_rounded,
+                      icon: Icons.language_rounded,
+                      color: kBlue,
+                      title: s.language,
+                      value: state.ar ? s.languageArabic : s.languageEnglish,
+                      onTap: () => _pickLanguage(context, state, s, c),
+                    ),
+                    _Row(
+                      c: c,
+                      icon: Icons.palette_rounded,
                       color: const Color(0xFF5856D6),
-                      title: state.ar ? 'اللغة والمظهر' : 'Language and appearance',
-                      value: '${state.ar ? 'العربية' : 'English'} · '
-                          '${state.themeMode == 'light' ? (state.ar ? 'فاتح' : 'Light') : state.themeMode == 'dark' ? (state.ar ? 'غامق' : 'Dark') : (state.ar ? 'زي الجهاز' : 'System')}',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const WelcomePage(editing: true),
-                        ),
-                      ),
+                      title: s.appearance,
+                      value: _themeName(state, s),
+                      onTap: () => _pickTheme(context, state, s, c),
                     ),
                   ],
                 ),
@@ -222,12 +225,13 @@ class SettingsPage extends StatelessWidget {
     final ar = state.ar;
     final current = TextEditingController();
     final next = TextEditingController();
+    final again = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
-          ar ? 'تغيير الباسورد' : 'Change password',
+          ar ? 'تغيير كلمة المرور' : 'Change password',
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
         content: Column(
@@ -237,7 +241,7 @@ class SettingsPage extends StatelessWidget {
               controller: current,
               obscureText: true,
               decoration: InputDecoration(
-                labelText: ar ? 'الباسورد الحالي' : 'Current password',
+                labelText: ar ? 'كلمة المرور الحالية' : 'Current password',
               ),
             ),
             const SizedBox(height: 10),
@@ -245,7 +249,19 @@ class SettingsPage extends StatelessWidget {
               controller: next,
               obscureText: true,
               decoration: InputDecoration(
-                labelText: ar ? 'الباسورد الجديد' : 'New password',
+                labelText: ar ? 'كلمة المرور الجديدة' : 'New password',
+              ),
+            ),
+            const SizedBox(height: 10),
+            // Typed twice: a mistyped new password locks the account out of
+            // its own sign-in, and there is no way back without the old one.
+            TextField(
+              controller: again,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: ar
+                    ? 'تأكيد كلمة المرور الجديدة'
+                    : 'Confirm the new password',
               ),
             ),
           ],
@@ -257,7 +273,7 @@ class SettingsPage extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(ar ? 'حفظ' : 'Save'),
+            child: Text(ar ? 'تغيير كلمة المرور' : 'Change password'),
           ),
         ],
       ),
@@ -265,7 +281,23 @@ class SettingsPage extends StatelessWidget {
     if (ok != true) return;
     if (next.text.length < 6) {
       if (context.mounted) {
-        _toast(context, ar ? 'الباسورد الجديد لازم ٦ حروف على الأقل' : 'The new password needs 6 characters');
+        _toast(
+          context,
+          ar
+              ? 'كلمة المرور الجديدة يجب ألا تقل عن ٦ أحرف'
+              : 'The new password needs 6 characters',
+        );
+      }
+      return;
+    }
+    if (again.text != next.text) {
+      if (context.mounted) {
+        _toast(
+          context,
+          ar
+              ? 'كلمتا المرور غير متطابقتين'
+              : 'The two passwords do not match',
+        );
       }
       return;
     }
@@ -275,13 +307,13 @@ class SettingsPage extends StatelessWidget {
         newPassword: next.text,
       );
       if (context.mounted) {
-        _toast(context, ar ? 'الباسورد اتغيّر' : 'Password changed');
+        _toast(context, ar ? 'تم تغيير كلمة المرور' : 'Password changed');
       }
     } on AuthError catch (e) {
       if (context.mounted) _toast(context, e.message);
     } catch (_) {
       if (context.mounted) {
-        _toast(context, ar ? 'مش قادر أغيّر الباسورد دلوقتي' : 'Could not change it now');
+        _toast(context, ar ? 'تعذّر تغيير كلمة المرور الآن' : 'Could not change it now');
       }
     }
   }
@@ -312,7 +344,7 @@ class SettingsPage extends StatelessWidget {
         ),
         content: Text(
           ar
-              ? 'هترجع لشاشة تسجيل الدخول. الأدوات شغالة أوفلاين زي ما هي.'
+              ? 'ستعود إلى شاشة تسجيل الدخول. تبقى الأدوات متاحة دون اتصال كما هي.'
               : 'You will be back at the sign-in screen. The tools still work offline.',
           style: const TextStyle(fontSize: 12.5, height: 1.6),
         ),
@@ -421,7 +453,7 @@ class SettingsPage extends StatelessWidget {
         ),
         content: Text(
           ar
-              ? 'هيتمسح حسابك نهائيًا: الاسم والإيميل ورقم الموبايل والمفضلة المرتبطة بالحساب. مش هينفع ترجعه تاني، وهترجع لشاشة تسجيل الدخول.'
+              ? 'سيُحذف حسابك نهائيًا: الاسم والبريد ورقم الهاتف والمفضلة المرتبطة بالحساب. لا يمكن التراجع، وستعود إلى شاشة تسجيل الدخول.'
               : 'Your account goes for good: name, email, mobile and the favourites kept with it. This cannot be undone, and you will be back at the sign-in screen.',
           style: const TextStyle(fontSize: 12.5, height: 1.6),
         ),
@@ -497,7 +529,7 @@ class SettingsPage extends StatelessWidget {
       if (context.mounted) _toast(context, e.message);
     } catch (_) {
       if (context.mounted) {
-        _toast(context, ar ? 'مش قادر أمسح الحساب دلوقتي' : 'Could not delete the account now');
+        _toast(context, ar ? 'تعذّر حذف الحساب الآن' : 'Could not delete the account now');
       }
     }
   }
@@ -515,6 +547,86 @@ class SettingsPage extends StatelessWidget {
               : 'The diagnostics file is written on Windows only')
           : (state.ar ? 'اتكتب في: $path' : 'Written to: $path'),
     );
+  }
+
+  String _themeName(AppState state, S s) {
+    switch (state.themeMode) {
+      case 'light':
+        return s.ar ? 'فاتح' : 'Light';
+      case 'dark':
+        return s.ar ? 'غامق' : 'Dark';
+      default:
+        return s.ar ? 'زي الجهاز' : 'System';
+    }
+  }
+
+  /// One setting, one choice: the options with the current one marked.
+  Future<int?> _choose(
+    BuildContext context,
+    String title,
+    List<String> options,
+    int current,
+    AppColors c,
+  ) {
+    return showDialog<int>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        backgroundColor: c.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          title,
+          style:
+              TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c.text),
+        ),
+        children: [
+          for (var i = 0; i < options.length; i++)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(dialogContext).pop(i),
+              child: Row(
+                children: [
+                  Icon(
+                    i == current
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 18,
+                    color: i == current ? c.accent : c.secondary,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(options[i],
+                      style: TextStyle(fontSize: 13.5, color: c.text)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickLanguage(
+      BuildContext context, AppState state, S s, AppColors c) async {
+    final picked = await _choose(
+      context,
+      s.language,
+      [s.languageArabic, s.languageEnglish],
+      state.ar ? 0 : 1,
+      c,
+    );
+    if (picked == null) return;
+    await state.setLang(picked == 0);
+  }
+
+  Future<void> _pickTheme(
+      BuildContext context, AppState state, S s, AppColors c) async {
+    const modes = ['system', 'light', 'dark'];
+    final picked = await _choose(
+      context,
+      s.appearance,
+      [s.ar ? 'زي الجهاز' : 'System', s.ar ? 'فاتح' : 'Light', s.ar ? 'غامق' : 'Dark'],
+      modes.indexOf(state.themeMode).clamp(0, 2),
+      c,
+    );
+    if (picked == null) return;
+    await state.setThemeMode(modes[picked]);
   }
 
   void _toast(BuildContext context, String text) {
@@ -605,7 +717,7 @@ class SettingsPage extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(s.soon),
+            child: Text(s.close),
           ),
         ],
       ),

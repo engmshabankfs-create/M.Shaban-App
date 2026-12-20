@@ -238,7 +238,7 @@ class _Words {
               'opens by itself; finish the steps and the app reopens.';
     }
     return ar
-        ? 'فيه نسخة أحدث من الأبليكيشن ($v). تحب تحدّث دلوقتي؟'
+        ? 'يوجد إصدار أحدث ($v). هل تريد التحديث الآن؟'
         : 'A newer version ($v) is available. Update now?';
   }
 
@@ -246,12 +246,12 @@ class _Words {
   String get later => ar ? 'بعدين' : 'Later';
   String get downloading => ar ? 'بينزّل التحديث…' : 'Downloading the update…';
   String get downloadFailed =>
-      ar ? 'مش قادر أنزّل التحديث، جرّب تاني' : 'Could not download the update';
+      ar ? 'تعذّر تنزيل التحديث، يُرجى المحاولة مرة أخرى' : 'Could not download the update';
   String get installFailed => ar
-      ? 'التحديث نزل بس مش قادر أفتح المثبت'
+      ? 'نُزّل التحديث لكن تعذّر فتح المثبّت'
       : 'Downloaded, but the installer did not open';
   String get badFile => ar
-      ? 'ملف التحديث مش مطابق للمنشور، اتحذف ومش هيتثبت'
+      ? 'ملف التحديث غير مطابق للمنشور، وقد حُذف ولن يُثبّت'
       : 'The downloaded file did not match the release; it was deleted';
   String get opening => ar ? 'بيفتح المثبت…' : 'Opening the installer…';
 }
