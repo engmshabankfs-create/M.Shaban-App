@@ -86,6 +86,37 @@ jobs:
       - name: Generate the Android project files
         run: flutter create --platforms=android --org com.mshaban --project-name m_shaban_app .
 
+      - name: Compile SDK and Java desugaring for the notification plugins
+        # flutter_local_notifications compiles against Android SDK 37 and
+        # brings androidx.core 1.19.0, which AGP refuses to link into an app
+        # built with anything lower; it also needs Java library desugaring,
+        # which the generated project leaves off. Both are set here, on the
+        # project files the step above generated. Nothing else in the build
+        # changes: targetSdk stays as Flutter sets it, so the app's runtime
+        # behaviour on the phone is exactly what it was.
+        run: |
+          set -euo pipefail
+          f=android/app/build.gradle.kts
+          test -s "$f" || { echo "::error::$f not found"; exit 1; }
+          python3 - "$f" <<'PYEOF'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          s = s.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 37")
+          s = s.replace("    compileOptions {\n",
+                        "    compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n", 1)
+          if "coreLibraryDesugaring(" not in s:
+              s = s.replace(
+                  "flutter {\n",
+                  'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")\n}\n\nflutter {\n',
+                  1)
+          p.write_text(s)
+          PYEOF
+          grep -q 'compileSdk = 37' "$f" || { echo "::error::compileSdk was not raised to 37"; exit 1; }
+          grep -q 'isCoreLibraryDesugaringEnabled = true' "$f" || { echo "::error::desugaring was not enabled"; exit 1; }
+          grep -q 'desugar_jdk_libs:2.1.5' "$f" || { echo "::error::the desugar library was not added"; exit 1; }
+          sed -n '1,45p' "$f"
+
       - name: App name, install permission and template cleanup
         run: |
           set -euo pipefail
@@ -319,6 +350,13 @@ jobs:
           grep -o 'android.permission.REQUEST_INSTALL_PACKAGES' "$f" | head -1
           grep -o 'com.crazecoder.openfile.FileProvider' "$f" | head -1
           echo "media permissions left: $(grep -c 'READ_MEDIA\|READ_EXTERNAL_STORAGE' "$f" || true)"
+          # The news check needs the notification permission; every permission
+          # the app ends up asking for is printed here, so the list is checked
+          # rather than assumed.
+          grep -q 'android.permission.POST_NOTIFICATIONS' "$f" \
+            || { echo "::error::POST_NOTIFICATIONS is missing from the merged manifest"; exit 1; }
+          echo "--- permissions the app declares ---"
+          grep -oE 'android.permission.[A-Z_]+' "$f" | sort -u
 
       - name: Collect the APKs
         # M.Shaban.apk stays the 41 MB arm64 build, so every link already in
