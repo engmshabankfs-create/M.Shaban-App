@@ -408,19 +408,18 @@ class _PhoneLockupState extends State<_PhoneLockup>
   }
 }
 
-/// The wordmark is wiped out from its inner edge - the edge beside the mark -
-/// so it grows away from the mark, mirrored from the first cut. The picture
-/// does not move, and no layout is asked for while it plays.
+/// The wordmark is wiped out from its edge beside the mark, so it comes out of
+/// the air next to the mark and grows away from it - the opening's own wipe,
+/// not its reflection. The picture does not move, and no layout is asked for
+/// while it plays.
 class _RevealClipper extends CustomClipper<Rect> {
   const _RevealClipper(this.reveal);
 
   final double reveal;
 
   @override
-  Rect getClip(Size size) {
-    final w = size.width * reveal.clamp(0.0, 1.0);
-    return Rect.fromLTWH(size.width - w, 0, w, size.height);
-  }
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * reveal.clamp(0.0, 1.0), size.height);
 
   @override
   bool shouldReclip(_RevealClipper oldClipper) => oldClipper.reveal != reveal;
