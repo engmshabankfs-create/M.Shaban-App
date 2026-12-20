@@ -255,10 +255,10 @@ jobs:
           echo "value=$v" >> "$GITHUB_OUTPUT"
 
       - name: Build release APKs
-        # One APK per architecture, so a phone downloads roughly 40 MB
-        # instead of the 73 MB fat APK. The output is captured so the real
-        # reason of a failure reaches the annotations, which is all a public
-        # repo shows without the log.
+        # One APK per architecture for the two single-ABI files, then the
+        # universal APK. The output is captured so the real reason of a
+        # failure reaches the annotations, which is all a public repo shows
+        # without the log.
         run: |
           set +e
           out=$(flutter build apk --release --split-per-abi --dart-define=APP_VERSION=${{ steps.version.outputs.value }} 2>&1)
@@ -268,6 +268,32 @@ jobs:
             echo "::error title=apk-build::$line"
           done
           exit $code
+
+      - name: Build the universal APK
+        # Carries both arm64-v8a and armeabi-v7a, so one file installs on a
+        # 64-bit phone and on a 32-bit one. This is the only build the site
+        # offers: a visitor never has to know which phone they hold.
+        run: |
+          set +e
+          out=$(flutter build apk --release --dart-define=APP_VERSION=${{ steps.version.outputs.value }} 2>&1)
+          code=$?
+          echo "$out" | tail -80
+          echo "$out" | grep -iE 'error|failure|exception|what went wrong|Caused by' | head -15 | while IFS= read -r line; do
+            echo "::error title=apk-universal::$line"
+          done
+          exit $code
+
+      - name: Check both architectures are inside the universal APK
+        # Proves the file really is universal before it can be published.
+        run: |
+          set -euo pipefail
+          f=build/app/outputs/flutter-apk/app-release.apk
+          ls -l "$f"
+          for a in lib/arm64-v8a lib/armeabi-v7a; do
+            n=$(unzip -l "$f" | grep -c "$a/.*\.so" || true)
+            echo "$a: $n native libraries"
+            [ "$n" -gt 0 ] || { echo "::error::universal APK has no $a libraries"; exit 1; }
+          done
 
       - name: Check the merged manifest
         # Proves the install permission, the plugin's FileProvider and the
@@ -280,15 +306,18 @@ jobs:
           echo "media permissions left: $(grep -c 'READ_MEDIA\|READ_EXTERNAL_STORAGE' "$f" || true)"
 
       - name: Collect the APKs
-        # The 64-bit APK keeps the old asset name, so every link already in
-        # his hands still downloads a working file; the 32-bit one is added
-        # beside it and the in-app updater picks by the phone's own ABI.
+        # M.Shaban.apk is now the universal build: it installs on a 64-bit
+        # phone and on a 32-bit one, and every link already in his hands
+        # still downloads a working file. The two single-ABI builds stay
+        # beside it, named for what they are, and the site does not offer
+        # them.
         run: |
           set -euo pipefail
           d=build/app/outputs/flutter-apk
-          cp "$d/app-arm64-v8a-release.apk" M.Shaban.apk
+          cp "$d/app-release.apk" M.Shaban.apk
+          cp "$d/app-arm64-v8a-release.apk" M.Shaban-arm64.apk
           cp "$d/app-armeabi-v7a-release.apk" M.Shaban-arm32.apk
-          ls -l M.Shaban.apk M.Shaban-arm32.apk
+          ls -l M.Shaban.apk M.Shaban-arm64.apk M.Shaban-arm32.apk
 
       - name: Keep the APKs as build artifacts
         uses: actions/upload-artifact@v4
@@ -296,6 +325,7 @@ jobs:
           name: M.Shaban-APKs
           path: |
             M.Shaban.apk
+            M.Shaban-arm64.apk
             M.Shaban-arm32.apk
           if-no-files-found: error
 
@@ -315,15 +345,18 @@ jobs:
           make_latest: true
           files: |
             M.Shaban.apk
+            M.Shaban-arm64.apk
             M.Shaban-arm32.apk
           body: |
             Latest APK of the M.Shaban engineering tools app.
             version: ${{ steps.version.outputs.value }}
 
-            Download **M.Shaban.apk** (64-bit ARM, almost every phone) from the
-            assets below and open it on the phone (allow "install unknown apps"
-            when Android asks). **M.Shaban-arm32.apk** is the 32-bit build for
-            older phones.
+            Download **M.Shaban.apk** from the assets below and open it on the
+            phone (allow "install unknown apps" when Android asks). It is the
+            universal build: the same file installs on a 64-bit phone and on a
+            32-bit one. M.Shaban-arm64.apk and M.Shaban-arm32.apk are the
+            single-architecture builds of the same version, kept for anyone
+            who already has one.
 
   windows:
     # Runs after the APK job so the two never write to the same release at
