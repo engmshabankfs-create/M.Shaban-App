@@ -1077,6 +1077,34 @@ jobs:
             M.Shaban-Setup.exe
           if-no-files-found: warn
 
-      # No release from the Windows job either, for the same reason: nothing is
-      # published until the final version is approved. The zip and the
-      # installer stay as the artifacts uploaded just above.
+      - name: Put the Windows files on the release
+        # The two files the download page points at, under their fixed names,
+        # uploaded by the same run that built them: after this there is nothing
+        # for a person to do after a release. --clobber replaces the file of the
+        # same name, so the page's URLs always serve the newest build.
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view apk-latest --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "no apk-latest release in this run; nothing to publish"
+            exit 0
+          fi
+          files=""
+          if [ -f M.Shaban-Windows.zip ]; then
+            cp -f M.Shaban-Windows.zip M.Shaban-Windows-x64.zip
+            files="$files M.Shaban-Windows-x64.zip"
+          fi
+          if [ -f M.Shaban-Setup.exe ]; then
+            files="$files M.Shaban-Setup.exe"
+          fi
+          if [ -z "$files" ]; then
+            echo "::warning::no Windows file was produced, so the release keeps the previous one"
+            exit 0
+          fi
+          # shellcheck disable=SC2086
+          gh release upload apk-latest $files --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view apk-latest --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | "\(.name) \(.size)"'
