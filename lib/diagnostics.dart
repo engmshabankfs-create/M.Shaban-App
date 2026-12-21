@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 
 import 'tool_server.dart';
 import 'update_check.dart' show kAppVersion;
@@ -89,6 +92,35 @@ class Diagnostics {
         session.add(t);
       }
     });
+  }
+
+  /// Captures the app's own surface a few seconds after it opens and writes it
+  /// beside the diagnostics as `first-frame.png`.
+  ///
+  /// Windows only, once per run, and silent on any failure. It exists because
+  /// a black window has two very different causes - the app painting black, or
+  /// the app painting correctly onto a surface Windows never shows - and this
+  /// file settles which one it is on the machine where it happens.
+  static Future<void> captureWindowLater(GlobalKey key) async {
+    if (Platform.isWindows == false) return;
+    await Future<void>.delayed(const Duration(seconds: 4));
+    try {
+      final ctx = key.currentContext;
+      if (ctx == null) return;
+      final boundary = ctx.findRenderObject();
+      if (boundary is! RenderRepaintBoundary) return;
+      final image = await boundary.toImage(pixelRatio: 1.0);
+      final data = await image.toByteData(format: ImageByteFormat.png);
+      image.dispose();
+      if (data == null) return;
+      final dir = directory();
+      if (dir == null) return;
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      File('${dir.path}\\first-frame.png')
+          .writeAsBytesSync(data.buffer.asUint8List(), flush: true);
+    } catch (_) {
+      // A picture that cannot be taken is not worth a failure.
+    }
   }
 
   /// Writes one line about a failure to `crash.txt` beside the diagnostics.

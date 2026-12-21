@@ -451,6 +451,11 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (!_state.ready) _state.init();
+    if (!kIsWeb && Platform.isWindows) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Diagnostics.captureWindowLater(_rootKey);
+      });
+    }
   }
 
   @override
@@ -468,11 +473,19 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
     );
   }
 
+  /// The whole app, captured once on Windows a couple of seconds after it
+  /// opens. A window that shows nothing while the app believes it is drawing
+  /// is either a paint problem or a present problem, and this file is what
+  /// tells the two apart without a debugger.
+  final GlobalKey _rootKey = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     return AppScope(
       state: _state,
-      child: AnimatedBuilder(
+      child: RepaintBoundary(
+        key: _rootKey,
+        child: AnimatedBuilder(
         animation: _state,
         builder: (context, _) {
           return MaterialApp(
@@ -491,6 +504,7 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
             home: const AppGate(),
           );
         },
+        ),
       ),
     );
   }
