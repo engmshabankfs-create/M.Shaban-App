@@ -753,14 +753,40 @@ jobs:
           static int g_diagSaved[5] = {0, 0, 0, 0, 0};
           static RECT g_diagBefore = {};
 
+          // The one thing ever seen to make this window draw on his PC: he
+          // grabbed it and moved it. That is Windows recomposing the window and
+          // presenting the frame Flutter had already painted. This does the
+          // same thing once, invisibly: one pixel to the right and straight
+          // back, same size, same place, then a forced redraw of the window and
+          // everything in it. Nothing moves on screen and nothing is sized.
+          void MShabanNudge(HWND hwnd) {
+            RECT r = {};
+            ::GetWindowRect(hwnd, &r);
+            const int x = r.left;
+            const int y = r.top;
+            ::SetWindowPos(hwnd, nullptr, x + 1, y, 0, 0,
+                           SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            ::SetWindowPos(hwnd, nullptr, x, y, 0, 0,
+                           SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            ::RedrawWindow(hwnd, nullptr, nullptr,
+                           RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+          }
+
           void MShabanAfterFirstFrame(HWND hwnd) {
-            // Diagnostics only. Flutter's own Show() is the one that puts the
-            // window on screen, in the normal state.
+            // Flutter's own Show() is the one that puts the window on screen,
+            // in the normal state. This runs immediately after it.
             RECT after = {};
             ::GetWindowRect(hwnd, &after);
             WriteWindowDiag(hwnd, g_diagRestored, g_diagSaved[0], g_diagSaved[1],
                             g_diagSaved[2], g_diagSaved[3], g_diagSaved[4],
                             g_diagBefore, after, L"first-frame");
+            MShabanNudge(hwnd);
+            // Once more shortly after, in case the first one lands while
+            // Windows is still composing the window and gets dropped.
+            std::thread([hwnd]() {
+              ::Sleep(900);
+              MShabanNudge(hwnd);
+            }).detach();
           }
 
 
