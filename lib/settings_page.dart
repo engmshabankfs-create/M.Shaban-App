@@ -746,8 +746,8 @@ class SettingsPage extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               s.ar
-                  ? 'أدوات هندسية — HVAC، حريق، سباكة، تحويل وحدات'
-                  : 'Engineering tools — HVAC, fire, plumbing, unit conversion',
+                  ? 'تطبيق أدوات هندسية — أدواتك في مكان واحد.'
+                  : 'An engineering tools app — your tools in one place.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, height: 1.6, color: c.secondary),
             ),
@@ -762,12 +762,6 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 8),
-            Text(
-              '${s.ar ? 'كرت الشاشة' : 'Graphics'}: ${Diagnostics.renderer}',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 10.5, height: 1.5, color: c.secondary),
-            ),
             if (Diagnostics.window.isNotEmpty)
               Text(
                 s.ar

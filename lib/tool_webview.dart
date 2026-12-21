@@ -215,19 +215,23 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       // wins without touching their rules.
       'html body #homeBtn#homeBtn,html body #btnHome#btnHome'
       '{display:none !important;}'
-      // Not under @media screen any more: the same block was printing. What
-      // the app hides on the screen it hides on paper too, so a print carries
-      // the tool's own report and nothing the app put there.
+      // Screen only. The site prints its own heading - the AI page's title is
+      // on the reference print - so the app must print it too; hiding it on
+      // paper made the app's print differ from the site's.
+      '@media screen{'
       '.esp-logo,.brand,.profile-pic,'
       'header.page-head,#pageTitle,#title,h1[data-i18n="title"]'
       '{display:none !important;}'
+      '}'
       // Paper is narrower than the tool's board on purpose: the board is built
       // to scroll on screen, so it declares min-width: max-content and runs off
       // an A4 portrait page, which is what printed as overlapping columns. In
       // print it is allowed to shrink, with fixed columns and smaller type, so
       // every section and every column lands inside the page.
       '@media print{'
-      '@page{size:A4 portrait;margin:8mm;}'
+      // No paper size and no margin from the app: the page owns its own @page
+      // rules, and the print dialog owns the rest. Adding one here made the
+      // app's paper differ from the site's.
       // Shrink to the paper, do not force a layout: the tool's own columns
       // keep their proportions, they just fit whatever width the page is.
       '.esp-board,.esp-table{min-width:0 !important;width:100% !important;}'
