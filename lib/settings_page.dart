@@ -3,14 +3,12 @@ import 'package:flutter/material.dart';
 import 'brand_icon.dart';
 
 import 'account_page.dart';
-import 'diagnostics.dart';
 import 'auth_service.dart';
 import 'lock_screen.dart';
 import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
 import 'subscriptions.dart';
 import 'welcome_page.dart';
-import 'support.dart';
 import 'theme.dart';
 import 'update_check.dart';
 
@@ -239,22 +237,6 @@ class SettingsPage extends StatelessWidget {
                           : 'Check for updates',
                       value: '',
                       onTap: () => _checkUpdate(context, state),
-                    ),
-                    _Row(
-                      c: c,
-                      icon: Icons.bug_report_rounded,
-                      color: kAmber,
-                      title: state.ar ? 'ملف التشخيص' : 'Diagnostics file',
-                      value: '',
-                      onTap: () => _writeDiag(context, state),
-                    ),
-                    _Row(
-                      c: c,
-                      icon: Icons.support_agent_rounded,
-                      color: kBlue,
-                      title: state.ar ? 'الدعم' : 'Support',
-                      value: '',
-                      onTap: () => SupportReport.showSupport(context),
                     ),
                   ],
                 ),
@@ -612,21 +594,6 @@ class SettingsPage extends StatelessWidget {
     }
   }
 
-  /// Writes the diagnostics file on demand, so he can send it without
-  /// restarting the app.
-  Future<void> _writeDiag(BuildContext context, AppState state) async {
-    final path = await Diagnostics.write(reason: 'manual');
-    if (!context.mounted) return;
-    _toast(
-      context,
-      path == null
-          ? (state.ar
-              ? 'ملف التشخيص بيتكتب على ويندوز بس'
-              : 'The diagnostics file is written on Windows only')
-          : (state.ar ? 'اتكتب في: $path' : 'Written to: $path'),
-    );
-  }
-
   String _themeName(AppState state, S s) {
     switch (state.themeMode) {
       case 'light':
@@ -771,19 +738,6 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
             ],
-            if (Diagnostics.window.isNotEmpty)
-              Text(
-                s.ar
-                    ? (Diagnostics.cameUpMaximised
-                        ? 'النافذة فتحت مكبّرة'
-                        : 'النافذة فتحت صغيرة')
-                    : (Diagnostics.cameUpMaximised
-                        ? 'Window opened maximised'
-                        : 'Window opened small'),
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontSize: 10.5, height: 1.5, color: c.secondary),
-              ),
           ],
         ),
         actions: [

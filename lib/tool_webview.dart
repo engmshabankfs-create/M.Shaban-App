@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
-import 'diagnostics.dart';
 import 'main.dart' show AppScope;
 import 'strings.dart';
 import 'theme.dart';
@@ -113,12 +112,10 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
             final dir = Directory('$base\\M.Shaban\\webview');
             if (!await dir.exists()) await dir.create(recursive: true);
             _dataFolder = dir.path;
-            Diagnostics.webViewFolder = _dataFolder;
             _environment = await WebViewEnvironment.create(
               settings: WebViewEnvironmentSettings(userDataFolder: _dataFolder),
             );
           } catch (e) {
-            Diagnostics.webViewError = '$e';
             problem = 'WebView2: $e';
           }
         }
