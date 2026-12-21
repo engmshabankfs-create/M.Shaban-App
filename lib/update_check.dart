@@ -11,6 +11,7 @@ import 'play_protect_guide.dart';
 
 import 'main.dart' show AppScope;
 import 'notices.dart';
+import 'installed_package.dart';
 import 'theme.dart';
 
 /// The version this build was made from. CI passes the pubspec version with
@@ -127,34 +128,17 @@ List<String> _abisFromDart() {
 }
 
 /// The file that fits this machine. A phone gets the build for its own
-/// architecture - the 41 MB arm64 file or the 40 MB arm32 one - and the
-/// 59.5 MB file that carries both only when that build is missing, so an
-/// update never downloads the big file on a phone that can run the small one.
-/// M.Shaban.apk is the both-architectures file: it is what a first install
-/// downloads, and the name is the only one a phone ever sees. A Windows build
-/// is the installer from the same release.
+/// The one file every phone installs: M.Shaban.apk carries both arm64-v8a and
+/// armeabi-v7a, so there is nothing to choose and nothing to infer. It used to
+/// prefer the per-architecture files and fall back to this one, and that branch
+/// is what left his phone on a build the universal file could not replace.
 Map<String, dynamic>? _pickAsset(
   List<Map<String, dynamic>> assets, {
   List<String> abis = const [],
 }) {
-  final wanted = <String>[];
-  if (_onWindows) {
-    // The installer, so the update can open by itself and replace the files.
-    wanted.add('m.shaban-setup.exe');
-  } else if (abis.contains('arm64-v8a')) {
-    wanted.add('m.shaban-arm64.apk');
-    wanted.add('m.shaban.apk');
-  } else if (abis.contains('armeabi-v7a') || abis.contains('armeabi')) {
-    wanted.add('m.shaban-arm32.apk');
-    wanted.add('m.shaban.apk');
-  } else {
-    // Nothing told us what this phone is: take the file that fits any phone.
-    wanted.add('m.shaban.apk');
-  }
-  for (final name in wanted) {
-    for (final asset in assets) {
-      if ((asset['name'] as String? ?? '').toLowerCase() == name) return asset;
-    }
+  final wanted = _onWindows ? 'm.shaban-setup.exe' : 'm.shaban.apk';
+  for (final asset in assets) {
+    if ((asset['name'] as String? ?? '').toLowerCase() == wanted) return asset;
   }
   if (_onWindows) return null;
   for (final asset in assets) {
@@ -468,6 +452,16 @@ Future<void> _downloadAndInstall(
       await Future<void>.delayed(const Duration(milliseconds: 600));
       exit(0);
     }
+    // A phone that installed the old split build cannot take one universal
+    // APK over it, whatever the version code says. Saying so is the difference
+    // between a plain instruction and the installer's generic failure.
+    final splits = await installedSplits();
+    if (splits.isNotEmpty) {
+      if (!context.mounted) return;
+      await showSplitReinstall(context, ar: w.ar);
+      return;
+    }
+    if (!context.mounted) return;
     // The two Google screens come before the installer, so he already knows
     // the taps he is about to make. Nothing opens until he taps OK.
     if (!await showPlayProtectGuide(context, ar: w.ar)) return;

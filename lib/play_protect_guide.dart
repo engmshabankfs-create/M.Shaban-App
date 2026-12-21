@@ -170,3 +170,46 @@ class _PlayProtectGuideState extends State<_PlayProtectGuide> {
     );
   }
 }
+
+/// The one-time reinstall a phone needs when its app was installed from the
+/// old split files: a single universal APK cannot replace that install, so the
+/// app says so plainly instead of letting the installer's generic "app not
+/// installed" be the answer. Nothing is deleted by the app itself.
+Future<void> showSplitReinstall(
+  BuildContext context, {
+  required bool ar,
+}) async {
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      final c = AppColors(Theme.of(dialogContext).brightness == Brightness.dark);
+      return AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          ar ? 'التحديث ده محتاج تنزيل من جديد' : 'This update needs a reinstall',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          ar
+              ? 'النسخة اللي على الموبايل اتركبت من ملفات مقسّمة، والنسخة الجديدة '
+                  'ملف واحد، فالمثبت بيرفضها. الحل مرة واحدة بس: شيل التطبيق من '
+                  'إعدادات الموبايل، ونزّل النسخة الجديدة من صفحة التحميل. بعد كده '
+                  'كل التحديثات هتشتغل عادي من جوه التطبيق.'
+              : 'The copy on this phone was installed from split files, and the '
+                  'new one is a single file, so the installer refuses it. Once: '
+                  'uninstall the app from the phone settings, then install the '
+                  'new version from the download page. After that, every update '
+                  'works from inside the app.',
+          style: TextStyle(fontSize: 12.5, color: c.text, height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(ar ? 'تم' : 'OK',
+                style: TextStyle(fontSize: 12.5, color: c.secondary)),
+          ),
+        ],
+      );
+    },
+  );
+}
