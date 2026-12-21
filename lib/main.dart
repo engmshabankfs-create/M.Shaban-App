@@ -13,6 +13,7 @@ import 'auth_page.dart';
 import 'account_page.dart';
 import 'auth_service.dart';
 import 'brand_icon.dart';
+import 'dart_log.dart';
 import 'converter_page.dart';
 import 'home_page.dart';
 import 'lock_screen.dart';
@@ -35,8 +36,25 @@ import 'updates_watch.dart';
 import 'window_icon.dart';
 
 Future<void> main() async {
+  runZonedGuarded(() async {
+    await _start();
+  }, (error, stack) {
+    DartLog.line('dart: UNCAUGHT $error');
+    DartLog.line('dart: stack $stack');
+  });
+}
+
+/// The whole startup, one logged step at a time.
+Future<void> _start() async {
+  DartLog.line('dart: main entered');
+  FlutterError.onError = (details) {
+    DartLog.line('dart: FRAMEWORK ERROR ${details.exceptionAsString()}');
+    FlutterError.presentError(details);
+  };
   WidgetsFlutterBinding.ensureInitialized();
+  DartLog.line('dart: binding initialised');
   final state = AppState();
+  DartLog.line('dart: app state created');
   // The first frame does not wait for storage. It used to: the account, the
   // lock, the favourites and the notifications were all read before runApp,
   // so the window sat empty - up to four seconds on his PC - and the opening
@@ -47,18 +65,24 @@ Future<void> main() async {
   state.dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
       Brightness.dark;
   appDark.value = state.dark;
+  DartLog.line('dart: calling runApp');
   runApp(MSApp(state: state));
+  DartLog.line('dart: runApp returned');
   // Read in the background, in the order the app needs it. A failure here
   // marks the state usable rather than leaving the app on the opening.
   unawaited(() async {
     try {
+      DartLog.line('dart: state.init started');
       await state.init().timeout(const Duration(seconds: 8));
-    } catch (_) {
+      DartLog.line('dart: state.init finished');
+    } catch (e) {
+      DartLog.line('dart: state.init threw $e');
       state.markReady();
     }
   }());
   // The background check for a new version or a new tool. Scheduled, not run:
   // it asks Android to wake the app about every six hours, network permitting.
+  DartLog.line('dart: starting the news watch');
   unawaited(startNewsWatch());
 }
 
@@ -212,27 +236,39 @@ class AppState extends ChangeNotifier {
   final List<String> recent = [];
 
   Future<void> init() async {
+    DartLog.line('dart: lock.init started');
     await lock.init();
+    DartLog.line('dart: lock.init finished');
     lock.addListener(notifyListeners);
+    DartLog.line('dart: auth.init started');
     await auth.init();
+    DartLog.line('dart: auth.init finished');
     // Whose data this is decides where every setting is read from and written
     // to. The device-level data older builds left behind is handed to whoever
     // is signed in now, once.
+    DartLog.line('dart: account scope started');
     try {
       await AccountScope.use(auth.user?.id);
       _scopeUid = AccountScope.uid;
       await AccountScope.migrateLegacyOnce();
-    } catch (_) {
+      DartLog.line('dart: account scope ready');
+    } catch (e) {
+      DartLog.line('dart: account scope threw $e');
       // A storage that is not ready only costs the scoping, never the start.
     }
     auth.addListener(_onAccountChanged);
     auth.addListener(notifyListeners);
+    DartLog.line('dart: favourites started');
     await _loadFavorites();
+    DartLog.line('dart: sections started');
     await _announceSections();
+    DartLog.line('dart: tool check started');
     await _checkNewTools();
+    DartLog.line('dart: startup reads finished');
     locked = lock.enabled;
     // What he chose last time comes back before the first frame: language,
     // look, and whether the welcome screen has already been answered.
+    DartLog.line('dart: settings read started');
     try {
       final prefs = await SharedPreferences.getInstance();
       ar = await AccountScope.getBool('ms_lang_ar') ?? true;
@@ -249,7 +285,9 @@ class AppState extends ChangeNotifier {
             Brightness.dark
         : themeMode == 'dark';
     appDark.value = dark;
+    DartLog.line('dart: settings read finished');
     await _rememberTheme();
+    DartLog.line('dart: theme remembered');
     toolDark.addListener(_followTool);
     notifyListeners();
   }
