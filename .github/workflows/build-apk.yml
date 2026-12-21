@@ -464,10 +464,10 @@ jobs:
       - name: Generate the Windows project files
         run: flutter create --platforms=windows --org com.mshaban --project-name m_shaban_app .
 
-      - name: Window title, maximised start, C++ compatibility
-        # The app name as the window title, the window opens maximised so the
-        # layout uses the whole screen, and the webview plugin's C++/WinRT
-        # code is allowed to use the old coroutine header.
+      - name: Window title, normal-size start, C++ compatibility
+        # The app name as the window title, the window opening at its normal
+        # size in the normal state, and the webview plugin's C++/WinRT code
+        # allowed to use the old coroutine header.
         shell: bash
         run: |
           set -euo pipefail
@@ -757,7 +757,8 @@ jobs:
           static RECT g_diagBefore = {};
 
           void MShabanAfterFirstFrame(HWND hwnd) {
-            ::ShowWindow(hwnd, g_showCommand);
+            // Diagnostics only. Flutter's own Show() is the one that puts the
+            // window on screen, in the normal state.
             RECT after = {};
             ::GetWindowRect(hwnd, &after);
             WriteWindowDiag(hwnd, g_diagRestored, g_diagSaved[0], g_diagSaved[1],
@@ -929,85 +930,29 @@ jobs:
             project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
             FlutterWindow window(project);
-            int x = 80, y = 60, width = 1280, height = 820;
-            bool maximised = true;
-            const bool restored = ReadWindowState(&x, &y, &width, &height, &maximised);
-            if (!restored) {
-              // Nothing usable saved: a first run, or a state file from a build
-              // that came before the file carried its own version. Open on the
-              // whole work area of the main screen - never a small window in the
-              // middle - and make the restored rectangle that same work area, so
-              // the window fills the screen without covering the taskbar even if
-              // the maximise call itself does not stick.
-              maximised = true;
-              MONITORINFO mi = {};
-              mi.cbSize = sizeof(mi);
-              const HMONITOR primary =
-                  ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
-              if (::GetMonitorInfoW(primary, &mi)) {
-                x = mi.rcWork.left;
-                y = mi.rcWork.top;
-                width = mi.rcWork.right - mi.rcWork.left;
-                height = mi.rcWork.bottom - mi.rcWork.top;
-              }
-            }
-            // A saved position can point at a monitor that is no longer plugged in.
-            // Pull the window back onto the work area Windows would use for it.
-            {
-              const POINT probe = {x + 40, y + 20};
-              const HMONITOR mon = ::MonitorFromPoint(probe, MONITOR_DEFAULTTONEAREST);
-              MONITORINFO mi = {};
-              mi.cbSize = sizeof(mi);
-              if (::GetMonitorInfoW(mon, &mi)) {
-                const RECT area = mi.rcWork;
-                const bool offRight = x > area.right - 120;
-                const bool offBottom = y > area.bottom - 80;
-                const bool offLeft = x + width < area.left + 120;
-                const bool offTop = y + height < area.top + 60;
-                if (offLeft || offRight || offTop || offBottom) {
-                  x = area.left + 40;
-                  y = area.top + 40;
-                }
-              }
-            }
-            g_showCommand = maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
-            g_diagRestored = restored;
-            g_diagSaved[0] = x;
-            g_diagSaved[1] = y;
-            g_diagSaved[2] = width;
-            g_diagSaved[3] = height;
-            g_diagSaved[4] = maximised ? 1 : 0;
-            Win32Window::Point origin(x, y);
-            Win32Window::Size size(width, height);
+            // The window opens at its normal size and in the normal state, and
+            // he maximises it himself. The maximised-at-start code that used to
+            // be here is gone: it is what came before the black window, and it
+            // bought nothing he wants to keep. No saved rectangle is applied
+            // either - a window saved while maximised would come back huge.
+            Win32Window::Point origin(80, 60);
+            Win32Window::Size size(1280, 820);
+            g_diagRestored = false;
+            g_showCommand = SW_SHOWNORMAL;
+            g_diagSaved[0] = 80;
+            g_diagSaved[1] = 60;
+            g_diagSaved[2] = 1280;
+            g_diagSaved[3] = 820;
+            g_diagSaved[4] = 0;
             if (!window.Create(L"M.Shaban", origin, size)) {
               return EXIT_FAILURE;
             }
             window.SetQuitOnClose(true);
             RECT before = {};
             ::GetWindowRect(window.GetHandle(), &before);
-            // ShowWindow alone was not enough: the window came up small and he had
-            // to maximise it by hand every time. SetWindowPlacement sets the
-            // restored rectangle and the show state in the one call Windows
-            // honours, and the ShowWindow after it makes the state stick.
-            WINDOWPLACEMENT place = {};
-            place.length = sizeof(place);
-            place.flags = WPF_SETMINPOSITION;
-            place.rcNormalPosition.left = x;
-            place.rcNormalPosition.top = y;
-            place.rcNormalPosition.right = x + width;
-            place.rcNormalPosition.bottom = y + height;
-            // Placed, but not shown. The window first appears in the
-            // first-frame callback, with Flutter's frame already in it. Showing
-            // it before that is what left an empty window on screen, and on
-            // some adapters Windows kept compositing the empty surface until
-            // the window was moved.
-            place.showCmd = SW_HIDE;
-            ::SetWindowPlacement(window.GetHandle(), &place);
-            RECT after = {};
-            ::GetWindowRect(window.GetHandle(), &after);
-            g_diagBefore = before;
-            WriteWindowDiag(window.GetHandle(), restored, x, y, width, height,
-                            maximised ? 1 : 0, before, after, L"create");
+            RECT after = before;
+            WriteWindowDiag(window.GetHandle(), false, 80, 60, 1280, 820, 0,
+                            before, after, L"create");
 
             MShabanStartWatchdog(window.GetHandle());
 
@@ -1059,9 +1004,9 @@ jobs:
               s = s.replace('#include "flutter_window.h"',
                             '#include "flutter_window.h"\n\nextern void MShabanAfterFirstFrame(HWND);', 1)
               call = "    this->Show();"
-              after = ("    // Flutter's template shows the window here, before it has a frame to\n"
-                       "    // put in it. Wait for the first frame instead: the window is created\n"
-                       "    // hidden and first appears already painted, at its final size.\n"
+              after = (call + "\n"
+                       "    // After the template has shown the window, record when the\n"
+                       "    // first frame was painted, so a black window has evidence.\n"
                        "    flutter_controller_->engine()->SetNextFrameCallback([this]() {\n"
                        "      ::MShabanAfterFirstFrame(this->GetHandle());\n"
                        "    });")
@@ -1070,10 +1015,6 @@ jobs:
           PYEOF
           grep -q MShabanAfterFirstFrame windows/runner/flutter_window.cpp || { echo "::error::the first-frame show was not hooked"; exit 1; }
           w=windows/runner/win32_window.cpp
-          # The template creates the window visible, so it would already be on
-          # screen - empty - before the first frame. Create it hidden instead.
-          sed -i 's/WS_OVERLAPPEDWINDOW | WS_VISIBLE/WS_OVERLAPPEDWINDOW/' "$w"
-          grep -q 'WS_OVERLAPPEDWINDOW | WS_VISIBLE' "$w" && { echo "::error::window still created visible"; exit 1; }
           sed -i '0,/#include "win32_window.h"/s||#include "resource.h"\n#include "win32_window.h"|' "$w"
           sed -i 's|window_class.hIcon = LoadIcon(window_class.hInstance, IDI_APPLICATION);|window_class.hIcon = LoadIcon(window_class.hInstance, IDI_APP_ICON);|' "$w"
           grep -q 'IDI_APP_ICON' "$w" || { echo "::error::window icon not patched"; exit 1; }
