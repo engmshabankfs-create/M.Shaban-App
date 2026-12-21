@@ -998,16 +998,19 @@ jobs:
             // written on close but never used to size the window - restoring it
             // gave him a window that was neither what he had saved nor the whole
             // screen, and that is the thing he asked to stop.
-            // Two rectangles matter: the one the window shows at, and the
-            // "normal" rectangle Windows restores down to. Both used to be the
-            // work area, so restoring down landed on a window the size of the
-            // screen and looked like nothing had been restored. The normal
-            // rectangle is a real window now - 1280x820, centred - and it is
-            // never allowed within a margin of the work area, so restore-down
-            // always shrinks and maximise always fills the screen.
+            // He wants the window to open the way the app he compared it to
+            // does: a medium window, centred, not the whole screen - and the
+            // same window when he restores down. So the size is 70% of the work
+            // area, centred, never smaller than 1100x700 and never within a
+            // margin of the work area, and that rectangle is also the normal
+            // rectangle Windows restores to. A saved rectangle is used only if
+            // it passes the same test; anything else falls back to the default.
+            int sx = 0, sy = 0, sw = 0, sh = 0;
+            bool savedMax = false;
+            const bool haveSaved = ReadWindowState(&sx, &sy, &sw, &sh, &savedMax);
             int x = 80, y = 60, width = 1280, height = 820;
-            bool maximised = true;
-            const bool restored = false;
+            const bool maximised = false;
+            bool restored = false;
             {
               MONITORINFO mi = {};
               mi.cbSize = sizeof(mi);
@@ -1017,18 +1020,38 @@ jobs:
                 const RECT area = mi.rcWork;
                 const int areaW = area.right - area.left;
                 const int areaH = area.bottom - area.top;
-                int maxW = areaW - 160;
-                int maxH = areaH - 120;
-                if (maxW < 480) maxW = areaW > 200 ? areaW - 80 : areaW;
-                if (maxH < 360) maxH = areaH > 160 ? areaH - 80 : areaH;
-                width = 1280 < maxW ? 1280 : maxW;
-                height = 820 < maxH ? 820 : maxH;
-                if (width < 320) width = 320;
-                if (height < 240) height = 240;
-                x = area.left + (areaW - width) / 2;
-                y = area.top + (areaH - height) / 2;
+                int w = static_cast<int>(static_cast<long long>(areaW) * 70 / 100);
+                int h = static_cast<int>(static_cast<long long>(areaH) * 70 / 100);
+                if (w < 1100) w = 1100;
+                if (h < 700) h = 700;
+                if (w > areaW - 160) w = areaW - 160;
+                if (h > areaH - 120) h = areaH - 120;
+                if (w < 320) w = 320;
+                if (h < 240) h = 240;
+                x = area.left + (areaW - w) / 2;
+                y = area.top + (areaH - h) / 2;
+                width = w;
+                height = h;
+                // A saved rectangle counts only when it is a window he could
+                // have meant: at least the minimum, and clear of the work
+                // area's edges so restore-down can never look like a no-op.
+                if (haveSaved && sw >= 1100 && sh >= 700 && sw <= areaW - 160 &&
+                    sh <= areaH - 120 && sx >= area.left - 40 &&
+                    sy >= area.top - 40 && sx + sw <= area.right + 40 &&
+                    sy + sh <= area.bottom + 40) {
+                  x = sx;
+                  y = sy;
+                  width = sw;
+                  height = sh;
+                  restored = true;
+                }
               }
             }
+            MShabanLogf(L"saved rectangle: %s  %d,%d %dx%d  maximised=%d",
+                        haveSaved ? L"yes" : L"no", sx, sy, sw, sh,
+                        savedMax ? 1 : 0);
+            MShabanLogf(L"opening at %d,%d  size %dx%d  maximised=%d", x, y,
+                        width, height, maximised ? 1 : 0);
             g_showCommand = maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
             g_diagRestored = restored;
             g_diagSaved[0] = x;
