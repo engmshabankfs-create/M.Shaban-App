@@ -756,29 +756,8 @@ jobs:
           static int g_diagSaved[5] = {0, 0, 0, 0, 0};
           static RECT g_diagBefore = {};
 
-          // A window created maximised, before Flutter's view exists, can hold
-          // its first frames: the swapchain is made for the pre-maximise size
-          // and nothing tells Windows to composite the new surface until the
-          // window itself changes. Moving the window one pixel and back is the
-          // smallest event that forces that recomposite, and it is invisible:
-          // no flicker, no change of the maximised state, no change of size.
-          void MShabanNudge(HWND hwnd) {
-            RECT r = {};
-            if (!::GetWindowRect(hwnd, &r)) return;
-            ::SetWindowPos(hwnd, nullptr, r.left + 1, r.top, 0, 0,
-                           SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
-            ::SetWindowPos(hwnd, nullptr, r.left, r.top, 0, 0,
-                           SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
-            ::RedrawWindow(hwnd, nullptr, nullptr,
-                           RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
-          }
-
           void MShabanAfterFirstFrame(HWND hwnd) {
             ::ShowWindow(hwnd, g_showCommand);
-            // Twice: once straight away, and once on a short timer, because a
-            // slow adapter can drop the first present even after the nudge.
-            MShabanNudge(hwnd);
-            ::SetTimer(hwnd, 0x4D53, 180, nullptr);
             RECT after = {};
             ::GetWindowRect(hwnd, &after);
             WriteWindowDiag(hwnd, g_diagRestored, g_diagSaved[0], g_diagSaved[1],
@@ -1030,11 +1009,6 @@ jobs:
 
             ::MSG msg;
             while (::GetMessage(&msg, nullptr, 0, 0)) {
-              if (msg.message == WM_TIMER && msg.wParam == 0x4D53) {
-                ::KillTimer(window.GetHandle(), 0x4D53);
-                MShabanNudge(window.GetHandle());
-                continue;
-              }
               if (msg.message == WM_CLOSE && msg.hwnd == window.GetHandle()) {
                 SaveWindowState(msg.hwnd);
               }
@@ -1054,7 +1028,6 @@ jobs:
           grep -q 'SaveWindowState' windows/runner/main.cpp || { echo "::error::window state not saved"; exit 1; }
           grep -q 'M.Shaban' windows/runner/main.cpp || { echo "::error::window title not set"; exit 1; }
           grep -q 'MShabanStartWatchdog' windows/runner/main.cpp || { echo "::error::support watchdog missing"; exit 1; }
-          grep -q 'MShabanNudge' windows/runner/main.cpp || { echo "::error::first-frame nudge missing"; exit 1; }
           grep -q '01094517814' windows/runner/main.cpp || { echo "::error::support number missing"; exit 1; }
           # His own icon instead of Flutter's: the exe icon comes from the
           # resource file, and the window and taskbar take the same one.
