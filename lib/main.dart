@@ -243,7 +243,10 @@ class AppState extends ChangeNotifier {
   bool _initStarted = false;
 
   Future<void> init() async {
-    if (_initStarted) return;
+    if (_initStarted) {
+      DartLog.line('dart: init called again, ignored');
+      return;
+    }
     _initStarted = true;
     DartLog.line('dart: lock.init started');
     await lock.init();
