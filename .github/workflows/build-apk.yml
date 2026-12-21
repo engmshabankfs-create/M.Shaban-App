@@ -549,6 +549,7 @@ jobs:
           #include <dxgi.h>
 
           #pragma comment(lib, "dxgi.lib")
+          #pragma comment(lib, "psapi.lib")
 
           #include <cstdarg>
           #include <cstdio>
@@ -558,6 +559,7 @@ jobs:
           #include <vector>
 
           #include "app_theme.h"
+          #include <psapi.h>
           #include <shellapi.h>
           #include <stdlib.h>
           #include <thread>
@@ -605,14 +607,80 @@ jobs:
             MShabanLog(buffer);
           }
 
-          // A crash still leaves its reason behind: the exception code and
-          // where it happened, written before Windows takes the process away.
+          // Which loaded module contains an address. This is the line that
+          // names the DLL that threw, which is the difference between "it
+          // crashed" and knowing what to look at.
+          void MShabanLogModuleFor(const wchar_t* label, const void* address) {
+            HMODULE modules[1024] = {};
+            DWORD needed = 0;
+            if (!::EnumProcessModules(::GetCurrentProcess(), modules,
+                                      sizeof(modules), &needed)) {
+              MShabanLogf(L"%s: could not list modules", label);
+              return;
+            }
+            const DWORD count = needed / sizeof(HMODULE);
+            for (DWORD i = 0; i < count; ++i) {
+              MODULEINFO info = {};
+              if (!::GetModuleInformation(::GetCurrentProcess(), modules[i],
+                                          &info, sizeof(info))) {
+                continue;
+              }
+              const BYTE* base = static_cast<const BYTE*>(info.lpBaseOfDll);
+              const BYTE* p = static_cast<const BYTE*>(address);
+              if (p >= base && p < base + info.SizeOfImage) {
+                wchar_t name[MAX_PATH] = {};
+                ::GetModuleFileNameExW(::GetCurrentProcess(), modules[i], name,
+                                       MAX_PATH);
+                MShabanLogf(L"%s: %p is inside %s (base %p, offset 0x%llX)",
+                            label, address, name, base,
+                            static_cast<unsigned long long>(p - base));
+                return;
+              }
+            }
+            MShabanLogf(L"%s: %p is not inside any loaded module", label,
+                        address);
+          }
+
+          // The whole list, written at startup, so a crash leaves us the map
+          // even if the filter itself cannot run.
+          void MShabanLogModules() {
+            HMODULE modules[1024] = {};
+            DWORD needed = 0;
+            if (!::EnumProcessModules(::GetCurrentProcess(), modules,
+                                      sizeof(modules), &needed)) {
+              MShabanLog(L"modules: could not list them");
+              return;
+            }
+            const DWORD count = needed / sizeof(HMODULE);
+            MShabanLogf(L"modules: %lu loaded", count);
+            for (DWORD i = 0; i < count; ++i) {
+              MODULEINFO info = {};
+              if (!::GetModuleInformation(::GetCurrentProcess(), modules[i],
+                                          &info, sizeof(info))) {
+                continue;
+              }
+              wchar_t name[MAX_PATH] = {};
+              ::GetModuleFileNameExW(::GetCurrentProcess(), modules[i], name,
+                                     MAX_PATH);
+              MShabanLogf(L"  module %p  %s", info.lpBaseOfDll, name);
+            }
+          }
+
+          // A crash still leaves its reason behind: the exception code, where
+          // it happened, and the module it happened in, written before Windows
+          // takes the process away.
           LONG WINAPI MShabanCrashFilter(EXCEPTION_POINTERS* info) {
             if (info != nullptr && info->ExceptionRecord != nullptr) {
               MShabanLogf(L"FATAL exception 0x%08lX at %p",
                           static_cast<unsigned long>(
                               info->ExceptionRecord->ExceptionCode),
                           info->ExceptionRecord->ExceptionAddress);
+              MShabanLogModuleFor(L"FATAL where",
+                                  info->ExceptionRecord->ExceptionAddress);
+              // A C++ throw (0xE06D7363) carries its type information in
+              // ExceptionInformation[0]; reading the name out of that needs the
+              // MSVC RTTI layout, which is not worth risking inside a crash
+              // filter. The module above is the answer we need.
             } else {
               MShabanLog(L"FATAL exception with no record");
             }
@@ -834,6 +902,7 @@ jobs:
             std::set_terminate([]() { MShabanLog(L"FATAL std::terminate"); });
             MShabanLogf(L"start  version=%s  pid=%lu", kMShabanVersion,
                         ::GetCurrentProcessId());
+            MShabanLogModules();
 
             // Initialize COM, so that it is available for use in the library and/or
             // plugins.
