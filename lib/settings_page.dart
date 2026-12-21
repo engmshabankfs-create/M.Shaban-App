@@ -10,6 +10,7 @@ import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
 import 'subscriptions.dart';
 import 'welcome_page.dart';
+import 'support.dart';
 import 'theme.dart';
 import 'update_check.dart';
 
@@ -246,6 +247,14 @@ class SettingsPage extends StatelessWidget {
                       title: state.ar ? 'ملف التشخيص' : 'Diagnostics file',
                       value: '',
                       onTap: () => _writeDiag(context, state),
+                    ),
+                    _Row(
+                      c: c,
+                      icon: Icons.support_agent_rounded,
+                      color: kBlue,
+                      title: state.ar ? 'الدعم' : 'Support',
+                      value: '',
+                      onTap: () => SupportReport.showSupport(context),
                     ),
                   ],
                 ),

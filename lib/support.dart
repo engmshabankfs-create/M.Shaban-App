@@ -130,6 +130,65 @@ class SupportReport {
     }
   }
 
+  /// Builds the report and tells the person, in the app, where it went.
+  ///
+  /// On Windows the file is revealed in Explorer with the file selected, so
+  /// one press leaves them holding the file and the number to send it to.
+  static Future<void> showSupport(BuildContext context) async {
+    final files = await build();
+    if (!context.mounted) return;
+    final ar = Directionality.of(context) == TextDirection.rtl;
+    if (files.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(ar ? 'تعذّر تجهيز الملف' : 'Could not build the file'),
+          content: Text(ar
+              ? 'ابعت رسالة على الواتساب على $kSupportPhone وقول إيه اللي حصل.'
+              : 'Message $kSupportPhone on WhatsApp and say what happened.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(ar ? 'تمام' : 'OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final path = files.first.path;
+    if (Platform.isWindows) {
+      try {
+        await Process.run('explorer.exe', ['/select,$path']);
+      } catch (_) {}
+    }
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ar ? 'ملف المشكلة جاهز' : 'Your report is ready'),
+        content: Text(
+          ar
+              ? 'الملف اتجهّز واتفتح مكانه في الجهاز. ابعته على الواتساب على $kSupportPhone.'
+              : 'The file is ready and its folder is open. Send it on WhatsApp to $kSupportPhone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              openWhatsApp();
+            },
+            child: Text(ar ? 'افتح الواتساب' : 'Open WhatsApp'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(ar ? 'تمام' : 'OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Opens his WhatsApp chat, so the person can send the file there.
   static Future<void> openWhatsApp() async {
     final uri = Uri.parse('https://wa.me/$kSupportPhoneIntl');
