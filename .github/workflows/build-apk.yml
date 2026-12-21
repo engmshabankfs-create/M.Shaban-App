@@ -876,14 +876,28 @@ jobs:
           static RECT g_diagBefore = {};
 
           void MShabanAfterFirstFrame(HWND hwnd) {
-            // Flutter's own Show() is the one that puts the window on screen,
-            // in the normal state. This runs immediately after it.
             MShabanLog(L"Flutter reported its first frame");
+            // Flutter's own Show() has just run with SW_SHOWNORMAL, which
+            // undoes the maximise the runner asked for, so the state is put
+            // back the way 1.1.74 did it.
+            ::ShowWindow(hwnd, g_showCommand);
             RECT after = {};
             ::GetWindowRect(hwnd, &after);
             WriteWindowDiag(hwnd, g_diagRestored, g_diagSaved[0], g_diagSaved[1],
                             g_diagSaved[2], g_diagSaved[3], g_diagSaved[4],
                             g_diagBefore, after, L"first-frame");
+            // The defect itself, forced once and only from here: the surface
+            // the engine created is not being presented, which is why the
+            // window stays black until something makes Windows recompose it.
+            // A frame change on the same size and position makes the window
+            // recompute its surface and invalidate everything inside it, in one
+            // call, with nothing moved on screen and no timer.
+            ::SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                           SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
+                               SWP_NOZORDER | SWP_NOACTIVATE);
+            ::RedrawWindow(hwnd, nullptr, nullptr,
+                           RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+            MShabanLog(L"surface forced once after the first frame");
           }
 
 
@@ -915,34 +929,83 @@ jobs:
             project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
             FlutterWindow window(project);
-            // The window opens at its normal size and in the normal state, and
-            // he maximises it himself. The maximised-at-start code that used to
-            // be here is gone: it is what came before the black window, and it
-            // bought nothing he wants to keep. No saved rectangle is applied
-            // either - a window saved while maximised would come back huge.
-            Win32Window::Point origin(80, 60);
-            Win32Window::Size size(1280, 820);
-            MShabanLogf(L"creating the window at %d,%d  size %dx%d", 80, 60, 1280,
-                        820);
-            g_diagRestored = false;
-            g_showCommand = SW_SHOWNORMAL;
-            g_diagSaved[0] = 80;
-            g_diagSaved[1] = 60;
-            g_diagSaved[2] = 1280;
-            g_diagSaved[3] = 820;
-            g_diagSaved[4] = 0;
+            // The window 1.1.74 opened: a real rectangle from the saved state,
+            // placed and shown before Flutter's view exists, so the engine's
+            // surface comes up on a window that is already on screen and sized.
+            int x = 80, y = 60, width = 1280, height = 820;
+            bool maximised = true;
+            const bool restored =
+                ReadWindowState(&x, &y, &width, &height, &maximised);
+            if (!restored) {
+              maximised = true;
+              MONITORINFO mi = {};
+              mi.cbSize = sizeof(mi);
+              const HMONITOR primary =
+                  ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+              if (::GetMonitorInfoW(primary, &mi)) {
+                x = mi.rcWork.left;
+                y = mi.rcWork.top;
+                width = mi.rcWork.right - mi.rcWork.left;
+                height = mi.rcWork.bottom - mi.rcWork.top;
+              }
+            }
+            // A saved position can point at a monitor that is no longer there.
+            {
+              const POINT probe = {x + 40, y + 20};
+              const HMONITOR mon =
+                  ::MonitorFromPoint(probe, MONITOR_DEFAULTTONEAREST);
+              MONITORINFO mi = {};
+              mi.cbSize = sizeof(mi);
+              if (::GetMonitorInfoW(mon, &mi)) {
+                const RECT area = mi.rcWork;
+                const bool offRight = x > area.right - 120;
+                const bool offBottom = y > area.bottom - 80;
+                const bool offLeft = x + width < area.left + 120;
+                const bool offTop = y + height < area.top + 60;
+                if (offLeft || offRight || offTop || offBottom) {
+                  x = area.left + 40;
+                  y = area.top + 40;
+                }
+              }
+            }
+            g_showCommand = maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+            g_diagRestored = restored;
+            g_diagSaved[0] = x;
+            g_diagSaved[1] = y;
+            g_diagSaved[2] = width;
+            g_diagSaved[3] = height;
+            g_diagSaved[4] = maximised ? 1 : 0;
+            Win32Window::Point origin(x, y);
+            Win32Window::Size size(width, height);
+            MShabanLogf(L"creating the window at %d,%d  size %dx%d", x, y, width,
+                        height);
             if (!window.Create(L"M.Shaban", origin, size)) {
+              MShabanLog(L"window.Create failed");
               return EXIT_FAILURE;
             }
             window.SetQuitOnClose(true);
             MShabanLogf(L"window created  hwnd=%p", window.GetHandle());
-            // Nothing here shows the window. Flutter's own template does it,
-            // in its first-frame callback, exactly as it does for any app.
             RECT before = {};
             ::GetWindowRect(window.GetHandle(), &before);
-            RECT after = before;
-            WriteWindowDiag(window.GetHandle(), false, 80, 60, 1280, 820, 0,
-                            before, after, L"create");
+            // Placed and shown here, before Flutter's view exists: this is the
+            // state 1.1.74 opened in, and the only one we have seen on his PC
+            // that could at least be rescued by moving the window.
+            WINDOWPLACEMENT place = {};
+            place.length = sizeof(place);
+            place.flags = WPF_SETMINPOSITION;
+            place.showCmd = maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+            place.rcNormalPosition.left = x;
+            place.rcNormalPosition.top = y;
+            place.rcNormalPosition.right = x + width;
+            place.rcNormalPosition.bottom = y + height;
+            ::SetWindowPlacement(window.GetHandle(), &place);
+            ::ShowWindow(window.GetHandle(), place.showCmd);
+            MShabanLogf(L"window placed and shown  show_cmd=%d", place.showCmd);
+            RECT after = {};
+            ::GetWindowRect(window.GetHandle(), &after);
+            g_diagBefore = before;
+            WriteWindowDiag(window.GetHandle(), restored, x, y, width, height,
+                            maximised ? 1 : 0, before, after, L"create");
 
             MShabanLog(L"runner is running its message loop");
             ::MSG msg;
