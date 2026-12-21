@@ -39,31 +39,33 @@ Future<void> main() async {
   // Frame times are collected from the first paint, so the opening can be
   // measured on his machine instead of guessed at.
   Diagnostics.hook();
-  // Everything the first frame depends on is read before the app starts
-  // drawing: the theme in particular, because a first frame painted in the
-  // default light theme is the flash he sees when the app is dark. The
-  // system's own launch window covers this wait, and it is already the right
-  // colour.
   final state = AppState();
-  try {
-    await state.init().timeout(const Duration(seconds: 4));
-  } catch (_) {
-    // A slow or broken storage read must not keep the app shut: the theme
-    // falls back to the phone's own setting, and the rest arrives as it can.
-  }
-  if (!state.ready) {
-    state.dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-        Brightness.dark;
-    appDark.value = state.dark;
-    state.ready = true;
-  }
+  // The first frame does not wait for storage. It used to: the account, the
+  // lock, the favourites and the notifications were all read before runApp,
+  // so the window sat empty - up to four seconds on his PC - and the opening
+  // played afterwards. Now the opening is the first thing painted and it
+  // covers that load. Until the reads land the app follows the system's own
+  // light/dark setting, which is the colour the launch window was already
+  // painted in.
+  state.dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+      Brightness.dark;
+  appDark.value = state.dark;
+  runApp(MSApp(state: state));
+  // Read in the background, in the order the app needs it. A failure here
+  // marks the state usable rather than leaving the app on the opening.
+  unawaited(() async {
+    try {
+      await state.init().timeout(const Duration(seconds: 8));
+    } catch (_) {
+      state.markReady();
+    }
+  }());
   // What the Windows runner wrote before Flutter started: the window's
   // bounds, whether it came up maximised, and the graphics adapter.
-  await Diagnostics.loadWindowFacts();
+  unawaited(Diagnostics.loadWindowFacts());
   // The background check for a new version or a new tool. Scheduled, not run:
   // it asks Android to wake the app about every six hours, network permitting.
   unawaited(startNewsWatch());
-  runApp(MSApp(state: state));
   Diagnostics.scheduleStartupWrite();
 }
 
@@ -94,6 +96,14 @@ class AppState extends ChangeNotifier {
   bool themePinned = false;
   bool locked = false;
   bool ready = false;
+
+  /// Marks the state usable after a storage read failed, so a broken read can
+  /// never leave the app sitting on the opening.
+  void markReady() {
+    if (ready) return;
+    ready = true;
+    notifyListeners();
+  }
 
   /// Tools he starred. Kept on the device so they survive a restart.
   final List<String> favorites = [];
@@ -495,11 +505,11 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _timer = Timer(const Duration(milliseconds: 3100), () {
-      if (!mounted) return;
-      setState(() => _splash = false);
-      _promptBiometric();
-    });
+    // The opening ends when its own animation ends, not on a stopwatch: on a
+    // cold start the pictures take a moment to decode, and a fixed cut landed
+    // before the name and the badge had appeared, so the opening looked like
+    // it was not there at all. This timer is only the safety cap.
+    _timer = Timer(const Duration(seconds: 6), _introFinished);
   }
 
   @override
@@ -518,6 +528,13 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed && app.locked) {
       _promptBiometric();
     }
+  }
+
+  /// The opening has finished playing (or waited long enough): show the app.
+  void _introFinished() {
+    if (!mounted || !_splash) return;
+    setState(() => _splash = false);
+    _promptBiometric();
   }
 
   Future<void> _promptBiometric() async {
@@ -551,13 +568,13 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final s = S(app.ar);
-    if (_splash) return const SplashScreen();
+    if (_splash) return SplashScreen(onDone: _introFinished);
     // A fresh install answers two questions before it sees the app: the
     // language it speaks and the way it looks.
     if (!app.onboarded) return const WelcomePage();
     // The account comes first: no signed-in account, no app. A stored account
     // opens it even with no connection, since the tools work offline.
-    if (!app.auth.ready) return const SplashScreen();
+    if (!app.auth.ready) return SplashScreen(onDone: _introFinished);
     if (!app.auth.signedIn) return AuthPage(auth: app.auth);
     if (app.locked) {
       return LockScreen(

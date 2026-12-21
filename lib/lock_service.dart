@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -128,7 +129,16 @@ class LockService extends ChangeNotifier {
     } catch (_) {
       enabled = false;
     }
-    biometricsAvailable = await _biometrics.isAvailable();
+    // Outside a guard this was the one call that could stop the whole start:
+    // Windows Hello failing, or a phone with no reader, threw, the rest of
+    // init() never ran, and the app waited on the opening forever. No
+    // biometrics simply means the passcode.
+    try {
+      biometricsAvailable =
+          await _biometrics.isAvailable().timeout(const Duration(seconds: 1));
+    } catch (_) {
+      biometricsAvailable = false;
+    }
     notifyListeners();
   }
 

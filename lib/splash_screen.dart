@@ -17,7 +17,11 @@ import 'package:flutter/material.dart';
 /// frames. Nothing is painted at all until those pictures are ready, which is
 /// what keeps a half-drawn opening from appearing.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({super.key, this.onDone});
+
+  /// Called when the opening has played to its end, so the screen behind it is
+  /// shown at the right moment instead of on a fixed timer.
+  final VoidCallback? onDone;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -68,6 +72,14 @@ class _SplashScreenState extends State<SplashScreen>
   ImageProvider _badgeArt = const AssetImage('assets/logo.png');
   ImageProvider _portrait = const AssetImage('assets/portrait.jpg');
   ImageProvider _nameAsset = const AssetImage('assets/intro_name.png');
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addStatusListener((status) {
+      if (status == AnimationStatus.completed) widget.onDone?.call();
+    });
+  }
 
   @override
   void didChangeDependencies() {
