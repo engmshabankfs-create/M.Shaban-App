@@ -8,7 +8,7 @@ import 'package:workmanager/workmanager.dart';
 
 import 'notify.dart';
 import 'theme.dart';
-import 'update_check.dart' show kAppVersion;
+import 'update_check.dart' show kAppVersion, latestReleaseVersion;
 
 /// The small file the site carries: the newest published version and the ids
 /// of the tools it ships. It is written by the same step that publishes a
@@ -99,13 +99,31 @@ const Map<String, String> _toolNames = {
   'interview': 'أسئلة إنترفيو',
 };
 
+/// The version to announce: the newer of the site's feed and the release notes.
+/// A blank or unreadable number never wins, so a stale or missing feed can
+/// never silence a real release.
+String newestVersion(String feedVersion, String? published) {
+  if (published == null || published.trim().isEmpty) return feedVersion;
+  if (feedVersion.trim().isEmpty) return published;
+  return _isNewer(published, feedVersion) ? published : feedVersion;
+}
+
 /// One check: read the feed, and raise at most one notification for a newer
 /// version and at most one for tools that were not there before. Everything
 /// already announced is remembered, so the same news never repeats.
-Future<void> checkForNews() async {
+Future<void> checkForNews({bool foreground = false}) async {
   if (!Platform.isAndroid) return;
   final feed = await _fetchFeed();
-  if (feed == null) return;
+
+  // The release notes on GitHub are the authority on what was published; the
+  // site's version.json is only a convenience and can lag behind a release.
+  // Whichever number is newer is the one announced, so the notification can
+  // never be silenced by a file nobody edited - and a missing feed no longer
+  // stops the check either.
+  final published = await latestReleaseVersion();
+  if (feed == null && published == null) return;
+  final latest = newestVersion(feed?.version ?? '', published);
+  final tools = feed?.tools ?? const <String>[];
   final prefs = await SharedPreferences.getInstance();
 
   final seenVersion = prefs.getString(_seenVersion);
@@ -113,23 +131,32 @@ Future<void> checkForNews() async {
 
   // First run on this phone: remember what is already there, say nothing.
   if (seenVersion == null) {
-    await prefs.setString(_seenVersion, feed.version);
-    await prefs.setStringList(_seenTools, feed.tools);
+    await prefs.setString(_seenVersion, latest);
+    await prefs.setStringList(_seenTools, tools);
     return;
   }
 
-  if (_isNewer(feed.version, kAppVersion) && feed.version != seenVersion) {
+  if (_isNewer(latest, kAppVersion) && latest != seenVersion) {
+    // The moment there is real news is the moment to ask, if the phone has
+    // never allowed notifications. Asked once per version, and only from the
+    // open app - Android ignores the prompt from a background task.
+    // Notifications are always on in the app; the only gate is Android's own
+    // permission. When there is real news and the phone has never allowed it,
+    // ask the OS right then - the OS itself decides how many times it shows.
+    if (foreground && !await notificationsAllowed()) {
+      await askNotifications();
+    }
     await showNews(
       id: 1001,
       title: 'نسخة جديدة من M.Shaban',
-      body: 'الإصدار ${feed.version} نزل. اضغط لتحديث التطبيق.',
+      body: 'الإصدار $latest نزل. اضغط لتحديث التطبيق.',
       payload: 'update',
     );
-    await prefs.setString(_seenVersion, feed.version);
+    await prefs.setString(_seenVersion, latest);
   }
 
   final known = (seenTools ?? const <String>[]).toSet();
-  final added = feed.tools.where((t) => !known.contains(t)).toList();
+  final added = tools.where((t) => !known.contains(t)).toList();
   if (known.isNotEmpty && added.isNotEmpty) {
     final names = added.map((t) => _toolNames[t] ?? t).join('، ');
     await showNews(
@@ -140,7 +167,7 @@ Future<void> checkForNews() async {
     );
   }
   if (added.isNotEmpty) {
-    await prefs.setStringList(_seenTools, {...known, ...feed.tools}.toList());
+    await prefs.setStringList(_seenTools, {...known, ...tools}.toList());
   }
 }
 

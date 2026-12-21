@@ -526,6 +526,8 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       app.lockNow();
+      // Locked again: the next return may offer the fingerprint once more.
+      _biometricOffered = false;
     } else if (state == AppLifecycleState.resumed && app.locked) {
       _promptBiometric();
     }
@@ -538,14 +540,38 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
     _promptBiometric();
   }
 
+  /// True while a fingerprint sheet is on screen, and true once it has been
+  /// offered for this lock.
+  bool _biometricBusy = false;
+  bool _biometricOffered = false;
+
+  /// The fingerprint, once per lock, with the passcode as the way through.
+  ///
+  /// The sheet itself makes the app go inactive and then resume, so asking on
+  /// every resume meant a cancelled fingerprint came straight back up - the
+  /// student could never reach the passcode. Now a cancel, a refusal or a
+  /// system lockout lands on the passcode screen instead, and the sheet only
+  /// comes back when the app locks again or he asks for it.
   Future<void> _promptBiometric() async {
     final app = AppScope.of(context);
     if (!app.locked || !app.lock.biometricsAvailable) return;
-    final s = S(app.ar);
-    final ok = await app.lock.tryBiometric(s.unlockFingerprint);
-    if (ok && mounted) {
-      setState(app.unlock);
+    if (_biometricBusy || _biometricOffered) return;
+    _biometricBusy = true;
+    _biometricOffered = true;
+    var ok = false;
+    try {
+      ok = await app.lock.tryBiometric(S(app.ar).unlockFingerprint);
+    } catch (_) {
+      ok = false;
+    } finally {
+      _biometricBusy = false;
     }
+    if (!mounted) return;
+    if (ok) {
+      setState(app.unlock);
+      return;
+    }
+    if (app.lock.hasPasscode) _passcode();
   }
 
   Future<void> _passcode() async {
@@ -581,7 +607,11 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
       return LockScreen(
         s: s,
         biometricsAvailable: app.lock.biometricsAvailable,
-        onBiometric: _promptBiometric,
+        // A deliberate tap always gets another try, even after a cancel.
+        onBiometric: () {
+          _biometricOffered = false;
+          _promptBiometric();
+        },
         onPasscode: _passcode,
       );
     }
@@ -617,7 +647,7 @@ class _RootShellState extends State<RootShell> {
       if (!mounted) return;
       // Then the news check, which raises a notification only for something
       // that was not announced before.
-      unawaited(checkForNews());
+      unawaited(checkForNews(foreground: true));
       if (!mounted) return;
       maybeShowAppUpdate(context, ar: AppScope.of(context).ar);
     });

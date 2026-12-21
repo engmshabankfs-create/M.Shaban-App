@@ -215,10 +215,29 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       // wins without touching their rules.
       'html body #homeBtn#homeBtn,html body #btnHome#btnHome'
       '{display:none !important;}'
-      '@media screen{'
+      // Not under @media screen any more: the same block was printing. What
+      // the app hides on the screen it hides on paper too, so a print carries
+      // the tool's own report and nothing the app put there.
       '.esp-logo,.brand,.profile-pic,'
       'header.page-head,#pageTitle,#title,h1[data-i18n="title"]'
-      '{display:none !important;}}'
+      '{display:none !important;}'
+      // Paper is narrower than the tool's board on purpose: the board is built
+      // to scroll on screen, so it declares min-width: max-content and runs off
+      // an A4 portrait page, which is what printed as overlapping columns. In
+      // print it is allowed to shrink, with fixed columns and smaller type, so
+      // every section and every column lands inside the page.
+      '@media print{'
+      '@page{size:A4 portrait;margin:8mm;}'
+      // Shrink to the paper, do not force a layout: the tool's own columns
+      // keep their proportions, they just fit whatever width the page is.
+      '.esp-board,.esp-table{min-width:0 !important;width:100% !important;}'
+      '.esp-board th,.esp-board td,.esp-table th,.esp-table td'
+      '{padding:3px 2px !important;}'
+      '.esp-board-wrap,.esp-scroll{max-height:none !important;'
+      'overflow:visible !important;}'
+      'table{max-width:100% !important;}'
+      'body{overflow:visible !important;}'
+      '}'
       // The install banner reserves its own height through --swh and the
       // swb-on class on <html>, so it is zeroed: no banner and no gap where
       // it used to be.
@@ -283,18 +302,39 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       if (window.__msTheme) return;
       window.__msTheme = true;
       var BTN = '#themeBtn,#btnTheme,#themeToggle,.esp-themebtn';
+      // Where a tool writes its theme, in the order tools actually do it: the
+      // page element first, then the wrapper the ESP page themes itself
+      // (.esp-root[data-theme]), then a class, and only as a last resort the
+      // background colour. Reading the wrong element is what makes a working
+      // button look dead: the app would see "no change" and flip it again.
+      function attrDark(el) {
+        if (!el || !el.getAttribute) return null;
+        var v = (el.getAttribute('data-theme') || '').toLowerCase();
+        if (v === 'dark') return true;
+        if (v === 'light') return false;
+        return null;
+      }
       function isDark() {
         var d = document.documentElement;
         var b = document.body;
-        var v = (d.getAttribute('data-theme') || (b && b.getAttribute('data-theme')) || '');
-        if (v) return v.toLowerCase() === 'dark';
+        var v = attrDark(d);
+        if (v !== null) return v;
+        v = attrDark(b);
+        if (v !== null) return v;
+        var roots = document.querySelectorAll('[data-theme]');
+        for (var i = 0; i < roots.length; i++) {
+          v = attrDark(roots[i]);
+          if (v !== null) return v;
+        }
 var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase();
         if (/dark/.test(cls)) return true;
         if (/light/.test(cls)) return false;
         var bg = getComputedStyle(b || d).backgroundColor || '';
-        var m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
-        if (m) return (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) < 128;
-        return false;
+        var m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?/);
+        if (m && (m.length < 5 || m[4] === undefined || +m[4] > 0.2)) {
+          return (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) < 128;
+        }
+        return !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
       }
       function report() {
         var br = window.flutter_inappwebview;
@@ -302,13 +342,40 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
           try { br.callHandler('msTheme', isDark()); } catch (e) {}
         }
       }
+      // The ESP page's own light/dark button changes nothing when it is
+      // tapped - in a plain browser as well as inside the app - so the app
+      // finishes the job for it: if the page has not changed a moment after
+      // the tap, the theme is flipped here instead. The check comes first, so
+      // a page that does work is never toggled twice.
+      function paint(dark) {
+        var v = dark ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', v);
+        var roots = document.querySelectorAll('.esp-root');
+        for (var i = 0; i < roots.length; i++) roots[i].setAttribute('data-theme', v);
+        report();
+      }
+      document.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('.esp-themebtn') : null;
+        if (!btn) return;
+        var before = isDark();
+        setTimeout(function () {
+          if (isDark() !== before) return; // the page did it itself
+          paint(!before);
+        }, 80);
+      }, true);
+
       window.__msApplyTheme = function (dark) {
         if (isDark() === !!dark) return;
         var btn = document.querySelector(BTN);
         if (btn) {
           btn.click();
+          // Same rule as the tap: if the page's own control does nothing,
+          // the app sets the theme itself.
+          setTimeout(function () {
+            if (isDark() !== !!dark) paint(!!dark);
+          }, 80);
         } else {
-          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+          paint(!!dark);
         }
       };
       var mo = new MutationObserver(report);
