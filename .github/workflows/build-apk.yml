@@ -671,12 +671,9 @@ jobs:
           // The dump, for when the stack is not enough. The path is built
           // before the guarded block on purpose: a function with __try cannot
           // hold a C++ object that needs unwinding.
-          void MShabanWriteDump(EXCEPTION_POINTERS* info) {
-            const std::wstring dir = AppTheme::StateDir();
-            if (dir.empty()) return;
-            const std::wstring path = dir + L"\\crash.dmp";
+          void MShabanWriteDumpAt(const wchar_t* path, EXCEPTION_POINTERS* info) {
             __try {
-              HANDLE file = ::CreateFileW(path.c_str(), GENERIC_WRITE, 0,
+              HANDLE file = ::CreateFileW(path, GENERIC_WRITE, 0,
                                           nullptr, CREATE_ALWAYS,
                                           FILE_ATTRIBUTE_NORMAL, nullptr);
               if (file == INVALID_HANDLE_VALUE) {
@@ -697,6 +694,15 @@ jobs:
             } __except (EXCEPTION_EXECUTE_HANDLER) {
               MShabanLog(L"crash.dmp: faulted while writing it");
             }
+          }
+
+          // The path is built out here: a function with __try cannot hold a
+          // C++ object that needs unwinding (C2712).
+          void MShabanWriteDump(EXCEPTION_POINTERS* info) {
+            const std::wstring dir = AppTheme::StateDir();
+            if (dir.empty()) return;
+            const std::wstring path = dir + L"\\crash.dmp";
+            MShabanWriteDumpAt(path.c_str(), info);
           }
 
           // A crash still leaves its reason behind: the exception code, where
