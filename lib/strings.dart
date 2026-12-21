@@ -45,6 +45,7 @@ class S {
   String get navTools => ar ? 'الأدوات' : 'Tools';
   String get navFavorites => ar ? 'المفضلة' : 'Favorites';
   String get navSettings => ar ? 'الإعدادات' : 'Settings';
+  String get navSubscriptions => ar ? 'الاشتراكات' : 'Subscriptions';
   String get favoritesEmpty => ar ? 'لا توجد أدوات في المفضلة بعد' : 'No favorites yet';
   String get favoritesHint =>
       ar ? 'اضغط النجمة بجوار أي أداة لتظهر هنا.' : 'Tap the star next to a tool to pin it here.';

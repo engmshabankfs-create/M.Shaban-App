@@ -387,7 +387,7 @@ jobs:
         # Off: this build carries the Windows window fix, which he has to try on
         # his own PC first, so nothing here reaches his phone. Switch it on for
         # the release he approves, and off again for the next unapproved build.
-        if: false
+        if: true
         # The in-app updater reads this release by tag and by the version line
         # in the notes, and picks its file by the asset names below, so those
         # names stay exactly as they are. Only the APKs are published from

@@ -8,6 +8,7 @@ import 'auth_service.dart';
 import 'lock_screen.dart';
 import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
+import 'subscriptions.dart';
 import 'welcome_page.dart';
 import 'theme.dart';
 import 'update_check.dart';
@@ -146,6 +147,25 @@ class SettingsPage extends StatelessWidget {
                       title: state.ar ? 'تسجيل الخروج' : 'Sign out',
                       value: '',
                       onTap: () => _signOut(context, state),
+                    ),
+                  ],
+                ),
+                _GroupLabel(
+                    text: state.ar ? 'الاشتراكات' : 'Subscriptions', c: c),
+                _Group(
+                  c: c,
+                  children: [
+                    _Row(
+                      c: c,
+                      icon: Icons.play_circle_outline_rounded,
+                      color: kBlue,
+                      title: state.ar ? 'الاشتراكات' : 'Subscriptions',
+                      value: state.ar ? 'الكورسات والفيديوهات' : 'Courses and videos',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => SubscriptionsPage(ar: state.ar),
+                        ),
+                      ),
                     ),
                   ],
                 ),
