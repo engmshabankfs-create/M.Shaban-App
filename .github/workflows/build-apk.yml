@@ -1137,6 +1137,16 @@ jobs:
             Copy-Item $w (Join-Path "startup-diag" "window-diag.txt")
             Get-Content $w | ForEach-Object { Write-Host "  $_" }
           }
+          # The startup log is the one thing that says how far the app got
+          # before it stopped: print it and keep it.
+          $log = Join-Path $dir "startup.log"
+          if (Test-Path $log) {
+            Write-Host "--- startup.log ---"
+            Get-Content $log | ForEach-Object { Write-Host "  $_" }
+            Copy-Item $log (Join-Path "startup-diag" "startup.log")
+          } else {
+            Write-Host "::warning::no startup.log - the runner never reached its first line"
+          }
 
       - name: Keep the startup diagnostics
         if: always()
