@@ -778,22 +778,6 @@ jobs:
             // plugins.
             ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
-            // A previous launch that could not paint asked for this: the
-            // engine reads its switches from the environment before it starts.
-            {
-              const std::wstring dir = AppTheme::StateDir();
-              if (!dir.empty()) {
-                ::DeleteFileW((dir + L"\\painted.txt").c_str());
-                // Software rendering on every launch: the window on his
-                // Intel adapter painted but was never presented, and the
-                // engine's software backend draws without the graphics card.
-                // The embedder reads these before the engine starts.
-                _putenv_s("FLUTTER_ENGINE_SWITCHES", "1");
-                _putenv_s("FLUTTER_ENGINE_SWITCH_1",
-                          "enable-software-rendering=true");
-              }
-            }
-
             flutter::DartProject project(L"data");
 
             std::vector<std::string> command_line_arguments = GetCommandLineArguments();
