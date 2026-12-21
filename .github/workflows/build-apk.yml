@@ -779,6 +779,14 @@ jobs:
             ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
             flutter::DartProject project(L"data");
+            // Skia instead of Impeller on Windows. Impeller is the engine's
+            // default here, and on the older Intel integrated adapters it
+            // produces frames that are never presented: the window stays black
+            // until something makes Windows recompose it. This is the runner's
+            // own switch for that, read by the embedder when it creates the
+            // engine - not an environment variable, which a release build
+            // ignores.
+            project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
 
             std::vector<std::string> command_line_arguments = GetCommandLineArguments();
 
@@ -827,6 +835,7 @@ jobs:
           }
           MAIN_EOF
           grep -q 'WriteWindowDiag' windows/runner/main.cpp || { echo "::error::window diagnostics not written"; exit 1; }
+          grep -q 'set_impeller_switch(flutter::ImpellerSwitch::Disabled)' windows/runner/main.cpp || { echo "::error::Impeller was not turned off"; exit 1; }
           grep -q 'AdapterName' windows/runner/main.cpp || { echo "::error::adapter query missing"; exit 1; }
 
           test -s windows/runner/app_theme.h || { echo "::error::app_theme.h not written"; exit 1; }
