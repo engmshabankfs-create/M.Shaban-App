@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'notify.dart';
-import 'theme.dart';
 import 'update_check.dart' show kAppVersion, latestReleaseVersion;
 
 /// The small file the site carries: the newest published version and the ids
@@ -200,47 +199,17 @@ Future<void> startNewsWatch() async {
   }
 }
 
-/// The one-time ask, in the app's own style, on the first launch after the
-/// welcome screen. Only notifications: nothing else is requested.
+/// Asks the phone for the notification permission, once.
+///
+/// There is no in-app question and no in-app switch any more: notifications are
+/// always on, and if he wants quiet he mutes the app from the phone's own
+/// settings, which is where Android already lets him. The app only ever asks the
+/// system, once, and never shows a state of its own about it.
 Future<void> maybeAskForNotifications(BuildContext context) async {
   if (!Platform.isAndroid) return;
   final prefs = await SharedPreferences.getInstance();
   if (prefs.getBool(_asked) ?? false) return;
-  if (await notificationsAllowed()) {
-    await prefs.setBool(_asked, true);
-    return;
-  }
-  if (!context.mounted) return;
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  final c = AppColors(dark);
-  final yes = await showDialog<bool>(
-    context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.45),
-    builder: (context) => AlertDialog(
-      backgroundColor: c.card,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      title: Icon(Icons.notifications_active_rounded, color: c.accent, size: 30),
-      content: Text(
-        'نبلّغك على الموبايل لما تنزل نسخة جديدة أو تتضاف أداة؟',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: c.text, height: 1.6),
-      ),
-      actionsAlignment: MainAxisAlignment.center,
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text('مش دلوقتي', style: TextStyle(color: c.secondary)),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          style: FilledButton.styleFrom(backgroundColor: c.accent),
-          child: const Text('تمام'),
-        ),
-      ],
-    ),
-  );
   await prefs.setBool(_asked, true);
-  if (yes == true) {
-    await askNotifications();
-  }
+  if (await notificationsAllowed()) return;
+  await askNotifications();
 }
