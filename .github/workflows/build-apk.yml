@@ -1305,9 +1305,55 @@ jobs:
           name: M.Shaban-Windows-x64
           path: |
             M.Shaban-Windows.zip
-            build/windows/x64/runner/Release/m_shaban_app.map
+            **/*.map
             M.Shaban-Setup.exe
           if-no-files-found: warn
+
+      - name: Resolve the crash addresses
+        # The addresses that have appeared in his logs, turned into function
+        # names from the map the link produced. Printed on every run so the
+        # answer is in the log whether or not anyone downloads the artifact.
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          map=$(find build/windows -name '*.map' 2>/dev/null | head -1)
+          if [ -z "$map" ]; then echo "::warning::no map file was produced"; exit 0; fi
+          echo "map: $map"
+          python3 - "$map" <<'PYMAP'
+          import re, sys
+          path = sys.argv[1]
+          wanted = [0x62C4, 0x4887, 0x90EA, 0x2701]
+          base = None
+          symbols = []
+          for line in open(path, encoding='utf-8', errors='replace'):
+              m = re.match(r'\s*Preferred load address is ([0-9A-Fa-f]+)', line)
+              if m:
+                  base = int(m.group(1), 16)
+                  continue
+              parts = line.split()
+              if len(parts) >= 4 and re.fullmatch(r'[0-9A-Fa-f]{8}', parts[2]):
+                  try:
+                      rva_base = int(parts[2], 16)
+                  except ValueError:
+                      continue
+                  symbols.append((rva_base, parts[1]))
+          if base is None:
+              base = 0x400000
+          symbols.sort()
+          for target in wanted:
+              rva = target + base
+              best = None
+              for addr, name in symbols:
+                  if addr <= rva:
+                      best = (addr, name)
+                  else:
+                      break
+              if best:
+                  print(f"0x{target:04X} -> {best[1]} (+0x{rva - best[0]:X})")
+              else:
+                  print(f"0x{target:04X} -> no symbol")
+          PYMAP
 
       - name: Smoke test the window
         # Launches the built app for twenty seconds and fails if it is gone
