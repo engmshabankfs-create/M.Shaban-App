@@ -37,6 +37,13 @@ import 'window_icon.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Anything that goes wrong from here on is written to a file before it can
+  // turn into a window with nothing in it: a release build has no console, and
+  // a silent failure is what a black window looks like from the outside.
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    Diagnostics.noteError(details.exceptionAsString(), details.stack);
+  };
   // Frame times are collected from the first paint, so the opening can be
   // measured on his machine instead of guessed at.
   Diagnostics.hook();
