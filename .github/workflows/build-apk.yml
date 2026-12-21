@@ -948,6 +948,10 @@ jobs:
               return EXIT_FAILURE;
             }
             window.SetQuitOnClose(true);
+            // Shown at once, at its normal size: the window is on screen from
+            // the first moment, and Flutter paints into a window that is
+            // already visible. Nothing maximises it.
+            ::ShowWindow(window.GetHandle(), SW_SHOWNORMAL);
             RECT before = {};
             ::GetWindowRect(window.GetHandle(), &before);
             RECT after = before;
