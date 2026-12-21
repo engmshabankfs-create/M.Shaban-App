@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'avatar.dart';
+import 'hover.dart';
 import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
 import 'theme.dart';
@@ -834,7 +835,10 @@ class _Chips extends StatelessWidget {
         separatorBuilder: (_, __) => const SizedBox(width: 6),
         itemBuilder: (context, i) {
           final q = kQuickTools[i];
-          return Material(
+          return Hover(
+            radius: 20,
+            shadow: false,
+            child: Material(
             color: c.card,
             borderRadius: BorderRadius.circular(20),
             child: InkWell(
@@ -860,6 +864,7 @@ class _Chips extends StatelessWidget {
                   ],
                 ),
               ),
+            ),
             ),
           );
         },
@@ -924,7 +929,10 @@ class ToolCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors(dark);
-    return Container(
+    return Hover(
+      radius: 14,
+      highlight: Colors.transparent,
+      child: Container(
       decoration: BoxDecoration(
         color: c.card,
         borderRadius: BorderRadius.circular(14),
@@ -1047,6 +1055,7 @@ class ToolCard extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

@@ -983,12 +983,14 @@ jobs:
             // The window 1.1.74 opened: a real rectangle from the saved state,
             // placed and shown before Flutter's view exists, so the engine's
             // surface comes up on a window that is already on screen and sized.
+            // One behaviour, every launch: maximised. The saved rectangle is
+            // written on close but never used to size the window - restoring it
+            // gave him a window that was neither what he had saved nor the whole
+            // screen, and that is the thing he asked to stop.
             int x = 80, y = 60, width = 1280, height = 820;
             bool maximised = true;
-            const bool restored =
-                ReadWindowState(&x, &y, &width, &height, &maximised);
-            if (!restored) {
-              maximised = true;
+            const bool restored = false;
+            {
               MONITORINFO mi = {};
               mi.cbSize = sizeof(mi);
               const HMONITOR primary =
@@ -1000,7 +1002,7 @@ jobs:
                 height = mi.rcWork.bottom - mi.rcWork.top;
               }
             }
-            // A saved position can point at a monitor that is no longer there.
+            // Kept for the saved state written on close.
             {
               const POINT probe = {x + 40, y + 20};
               const HMONITOR mon =

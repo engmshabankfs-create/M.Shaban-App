@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +17,7 @@ import 'brand_icon.dart';
 import 'dart_log.dart';
 import 'converter_page.dart';
 import 'home_page.dart';
+import 'hover.dart';
 import 'lock_screen.dart';
 import 'lock_service.dart';
 import 'notices.dart';
@@ -68,9 +70,16 @@ Future<void> _start() async {
   DartLog.line('dart: calling runApp');
   runApp(MSApp(state: state));
   DartLog.line('dart: runApp returned');
-  // Read in the background, in the order the app needs it. A failure here
-  // marks the state usable rather than leaving the app on the opening.
+  // Read in the background, in the order the app needs it - but not while the
+  // opening is painting. The reads run on the same isolate as the animation,
+  // and on a modest GPU that is exactly what made the logo and the name
+  // stutter. The first frames of the opening get the isolate to themselves,
+  // then the reads start; a failure marks the state usable rather than leaving
+  // the app on the opening.
   unawaited(() async {
+    await SchedulerBinding.instance.endOfFrame;
+    await SchedulerBinding.instance.endOfFrame;
+    await SchedulerBinding.instance.endOfFrame;
     try {
       DartLog.line('dart: state.init started');
       await state.init().timeout(const Duration(seconds: 8));
@@ -964,7 +973,10 @@ class _SideBar extends StatelessWidget {
     final on = i == index;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      child: Material(
+      child: Hover(
+        radius: 11,
+        shadow: false,
+        child: Material(
         color: on ? kBlue.withValues(alpha: 0.12) : Colors.transparent,
         borderRadius: BorderRadius.circular(11),
         child: InkWell(
@@ -988,6 +1000,7 @@ class _SideBar extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

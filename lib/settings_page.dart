@@ -9,6 +9,7 @@ import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
 import 'subscriptions.dart';
 import 'welcome_page.dart';
+import 'hover.dart';
 import 'theme.dart';
 import 'update_check.dart';
 
@@ -882,7 +883,10 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return Hover(
+      radius: 11,
+      shadow: false,
+      child: InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
@@ -917,6 +921,7 @@ class _Row extends StatelessWidget {
             Icon(Icons.chevron_right_rounded, size: 18, color: c.secondary),
           ],
         ),
+      ),
       ),
     );
   }
