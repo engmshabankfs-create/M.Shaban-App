@@ -235,7 +235,16 @@ class AppState extends ChangeNotifier {
   int get unreadCount => notices.where((n) => !n.read).length;
   final List<String> recent = [];
 
+  /// Set the first time init() is called. main() starts it, and the app's own
+  /// initState starts it again when it is not ready yet, so without this the
+  /// whole startup - secure storage, local_auth, the account, the preferences -
+  /// ran twice at once, two plugin calls racing each other on the same
+  /// handlers. That is what the two interleaved runs in dart.log were.
+  bool _initStarted = false;
+
   Future<void> init() async {
+    if (_initStarted) return;
+    _initStarted = true;
     DartLog.line('dart: lock.init started');
     await lock.init();
     DartLog.line('dart: lock.init finished');
