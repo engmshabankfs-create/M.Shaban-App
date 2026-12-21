@@ -1,0 +1,53 @@
+name: Stock Windows test app
+
+# A throwaway app and nothing else: `flutter create` with no changes, built for
+# Windows and published so it can be run on one machine. It exists to answer a
+# single question - does the engine itself paint there - and it is not part of
+# the app's releases.
+on:
+  push:
+    branches: [stock-test]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create the stock app
+        run: flutter create --platforms=windows stock
+
+      - name: Build it
+        working-directory: stock
+        run: flutter build windows --release
+
+      - name: Zip the build output
+        shell: pwsh
+        run: |
+          $src = "stock\build\windows\x64\runner\Release"
+          if (-not (Test-Path $src)) { Write-Error "no release output"; exit 1 }
+          Compress-Archive -Path "$src\*" -DestinationPath "stock-windows.zip" -Force
+          Get-Item "stock-windows.zip" | Select-Object Name, Length
+
+      - name: Publish it
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: stock-windows-test
+          name: Stock Flutter Windows app - test
+          prerelease: true
+          files: stock-windows.zip
+          body: |
+            A plain `flutter create` Windows app, unmodified, built with the same
+            Flutter channel the real app uses. Unzip it and run stock.exe.
+
+            This is not the app. It exists to check whether the engine itself
+            paints on one particular machine.
