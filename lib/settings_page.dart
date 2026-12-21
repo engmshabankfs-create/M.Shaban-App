@@ -10,6 +10,7 @@ import 'strings.dart';
 import 'subscriptions.dart';
 import 'welcome_page.dart';
 import 'hover.dart';
+import 'support.dart';
 import 'theme.dart';
 import 'update_check.dart';
 
@@ -238,6 +239,21 @@ class SettingsPage extends StatelessWidget {
                           : 'Check for updates',
                       value: '',
                       onTap: () => _checkUpdate(context, state),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                // How to reach him about a problem with the tools. Near the
+                // bottom, above the danger zone, which stays last.
+                _Group(
+                  c: c,
+                  children: [
+                    _Row(
+                      c: c,
+                      icon: Icons.support_agent_rounded,
+                      color: kBlue,
+                      title: state.ar ? 'تواصل مع الدعم' : 'Contact support',
+                      onTap: () => Support.open(context, ar: state.ar),
                     ),
                   ],
                 ),

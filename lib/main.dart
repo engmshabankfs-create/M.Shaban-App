@@ -26,6 +26,7 @@ import 'settings_page.dart';
 import 'subscriptions.dart';
 import 'splash_screen.dart';
 import 'strings.dart';
+import 'support.dart';
 import 'theme.dart';
 import 'theme_bridge.dart';
 import 'tool_actions.dart';
@@ -957,10 +958,41 @@ class _SideBar extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
             child: Text(
               s.designedBy,
               style: TextStyle(fontSize: 9.5, color: colors.secondary),
+            ),
+          ),
+          // The very last thing in the sidebar: how to reach him about a
+          // problem with the tools.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+            child: Hover(
+              radius: 11,
+              shadow: false,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(11),
+                onTap: () => Support.open(context, ar: s.ar),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+                  child: Row(
+                    children: [
+                      Icon(Icons.support_agent_rounded,
+                          size: 18, color: colors.secondary),
+                      const SizedBox(width: 10),
+                      Text(
+                        s.ar ? 'تواصل مع الدعم' : 'Contact support',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: colors.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ],

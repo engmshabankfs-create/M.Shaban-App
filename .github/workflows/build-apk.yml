@@ -1383,7 +1383,58 @@ jobs:
           $dir = Join-Path $env:LOCALAPPDATA "M.Shaban"
           Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 20
+          Start-Sleep -Seconds 12
+          # A picture of what the app actually draws on this machine. It is
+          # weak evidence about his own PC - this runner has no real graphics
+          # adapter - but it is real evidence about the build, so it is taken
+          # and kept either way.
+          New-Item -ItemType Directory -Force -Path startup-diag | Out-Null
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class MSWin {
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+          }
+          "@
+            $p.Refresh()
+            $hwnd = $p.MainWindowHandle
+            if ($hwnd -ne [IntPtr]::Zero) {
+              [MSWin]::ShowWindow($hwnd, 3) | Out-Null   # maximise, the way it opens
+              [MSWin]::SetForegroundWindow($hwnd) | Out-Null
+              Start-Sleep -Seconds 3
+              $r = New-Object MSWin+RECT
+              if ([MSWin]::GetWindowRect($hwnd, [ref]$r)) {
+                $w = [Math]::Max(1, $r.Right - $r.Left)
+                $h = [Math]::Max(1, $r.Bottom - $r.Top)
+                Write-Host "app window rect: $($r.Left),$($r.Top) ${w}x${h}"
+                $bmp = New-Object System.Drawing.Bitmap $w, $h
+                $g = [System.Drawing.Graphics]::FromImage($bmp)
+                $dc = $g.GetHdc()
+                [MSWin]::PrintWindow($hwnd, $dc, 2) | Out-Null
+                $g.ReleaseHdc($dc)
+                $g.Dispose()
+                $bmp.Save((Join-Path $PWD "startup-diag\window.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+                $bmp.Dispose()
+              }
+            }
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $shot = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            $sg = [System.Drawing.Graphics]::FromImage($shot)
+            $sg.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $sg.Dispose()
+            $shot.Save((Join-Path $PWD "startup-diag\screen.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $shot.Dispose()
+            Write-Host "screenshots saved"
+          } catch {
+            Write-Host "::warning::could not take a screenshot: $_"
+          }
+          Start-Sleep -Seconds 8
           $alive = -not $p.HasExited
           Write-Host "process alive after 20s: $alive"
           if (-not $alive) {

@@ -97,13 +97,89 @@ class ToolTransfer {
   // adds nothing to the paper: no page size, no column widths, no scaling.
   // The only app-side rules are the ones in tool_webview's injected CSS, and
   // those hide what the app itself put on the page, never the tool's report.
+  // A page that prepares a print layout (the ESP report sets data-pm, its own
+  // @page rule and a zoom to fit the sheet) undoes that the moment
+  // window.print() returns. In a browser that return waits for the dialog to
+  // close. In the app it comes back at once, so the page undid the report
+  // before the paper was ever taken: what printed was the screen - the tool's
+  // bar on top and the wide board's columns running into each other. The
+  // prepared state is therefore put back the instant the page undoes it, and
+  // the page is told when the job is done so it can undo for real.
+  function printState() {
+    var pm = document.body ? document.body.getAttribute('data-pm') : null;
+    var pageRule = null;
+    var styles = document.querySelectorAll('style');
+    for (var i = 0; i < styles.length; i++) {
+      var t = styles[i].textContent || '';
+      if (t.indexOf('@page') >= 0) pageRule = t;
+    }
+    var root = document.querySelector('.esp-root');
+    var zoom = root ? root.style.zoom : '';
+    if (!pm && !pageRule) return null;
+    return {
+      pm: pm,
+      pageRule: pageRule,
+      zoom: zoom,
+      hold: function () {
+        if (pm && document.body.getAttribute('data-pm') !== pm) {
+          if (window.__pmPrep) {
+            try { window.__pmPrep(pm, {}); } catch (e) {}
+          }
+          if (document.body.getAttribute('data-pm') !== pm) {
+            document.body.setAttribute('data-pm', pm);
+          }
+        }
+        if (pageRule) {
+          var found = false;
+          var ss = document.querySelectorAll('style');
+          for (var j = 0; j < ss.length; j++) {
+            if ((ss[j].textContent || '').indexOf('@page') >= 0) found = true;
+          }
+          if (!found) {
+            var st = document.createElement('style');
+            st.setAttribute('data-ms-page', '1');
+            st.textContent = pageRule;
+            document.head.appendChild(st);
+          }
+        }
+        var r = document.querySelector('.esp-root');
+        if (r && zoom && r.style.zoom !== zoom) r.style.zoom = zoom;
+      },
+      release: function () {
+        if (window.__pmUndo) {
+          try { window.__pmUndo(); return; } catch (e) {}
+        }
+        try { document.body.removeAttribute('data-pm'); } catch (e) {}
+        var mine = document.querySelectorAll('style[data-ms-page]');
+        for (var k = 0; k < mine.length; k++) {
+          if (mine[k].parentNode) mine[k].parentNode.removeChild(mine[k]);
+        }
+        var r = document.querySelector('.esp-root');
+        if (r) r.style.zoom = '';
+      },
+    };
+  }
+
   var nativePrint = window.print;
   window.print = function () {
     var b = bridge();
-    if (b) {
-      try { b.callHandler('msPrint'); return; } catch (e) {}
+    if (!b) {
+      try { nativePrint.call(window); } catch (e) {}
+      return;
     }
-    try { nativePrint.call(window); } catch (e) {}
+    var state = null;
+    try { state = printState(); } catch (e) {}
+    var job = null;
+    try { job = b.callHandler('msPrint'); } catch (e) {}
+    if (state) {
+      // The page's own undo runs as this function returns; these run after it,
+      // in order, so the report the app renders is the prepared one.
+      try { Promise.resolve().then(state.hold).then(state.hold); } catch (e) { state.hold(); }
+    }
+    var finish = function () {
+      if (state) { try { state.release(); } catch (e) {} }
+    };
+    if (job && job.then) { job.then(finish, finish); } else { finish(); }
   };
 
   document.addEventListener('click', function (e) {
