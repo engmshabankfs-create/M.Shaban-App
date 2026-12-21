@@ -744,13 +744,10 @@ jobs:
 
           }  // namespace
 
-          // Flutter's own runner shows the window with SW_SHOWNORMAL on the first
-          // frame, which silently undoes the maximise the runner asked for before
-          // Flutter started. That is why the window came up the size of the work
-          // area but not maximised. The state the runner wants is kept here and
-          // applied again inside that same first-frame callback, so nothing that
-          // runs afterwards can override it, and the diagnostics are written after
-          // it so the file describes the window he actually sees.
+          // The first-frame callback writes the window's facts to
+          // window-diag.txt: the size it actually got, the show command, the
+          // screen and the adapter. Nothing reads it and nothing shows it; it
+          // is the record of what the runner did before Flutter painted.
           int g_showCommand = SW_SHOWNORMAL;
           static bool g_diagRestored = false;
           static int g_diagSaved[5] = {0, 0, 0, 0, 0};
@@ -766,89 +763,6 @@ jobs:
                             g_diagBefore, after, L"first-frame");
           }
 
-          // ---- the support path ---------------------------------------------
-          // A window that never paints leaves the person with nothing to press,
-          // so everything here is plain Win32: it has to work when Flutter does
-          // not. The report is the four files the app already writes, packed by
-          // PowerShell into one zip, and the dialog carries his number.
-          namespace {
-
-          bool MShabanFileExists(const std::wstring& path) {
-            const DWORD a = ::GetFileAttributesW(path.c_str());
-            return a != INVALID_FILE_ATTRIBUTES &&
-                   (a & FILE_ATTRIBUTE_DIRECTORY) == 0;
-          }
-
-          void MShabanRunPowerShell(const std::wstring& command) {
-            std::wstring line = L"powershell -NoProfile -NonInteractive -WindowStyle Hidden -Command \"" + command + L"\"";
-            STARTUPINFOW si = {};
-            si.cb = sizeof(si);
-            PROCESS_INFORMATION pi = {};
-            if (::CreateProcessW(nullptr, &line[0], nullptr, nullptr, FALSE,
-                                 CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-              ::WaitForSingleObject(pi.hProcess, 30000);
-              ::CloseHandle(pi.hProcess);
-              ::CloseHandle(pi.hThread);
-            }
-          }
-
-          std::wstring MShabanBuildReport() {
-            const std::wstring dir = AppTheme::StateDir();
-            if (dir.empty()) return std::wstring();
-            const std::wstring sup = dir + L"\\support";
-            const std::wstring zip = sup + L"\\mshaban-report.zip";
-            std::wstring cmd = L"$d='" + dir + L"'; $s='" + sup + L"'; ";
-            cmd += L"if(Test-Path $s){Remove-Item -Recurse -Force $s}; ";
-            cmd += L"New-Item -ItemType Directory -Force -Path $s | Out-Null; ";
-            cmd += L"foreach($f in @('diag.txt','window-diag.txt','crash.txt','first-frame.png')){";
-            cmd += L" $p=Join-Path $d $f; if(Test-Path $p){Copy-Item $p $s} }; ";
-            cmd += L"$r=Join-Path $s 'README.txt'; ";
-            cmd += L"@('M.Shaban report','version see diag.txt','Send this file on WhatsApp to 01094517814','https://wa.me/201094517814') | Set-Content -Path $r -Encoding UTF8; ";
-            cmd += L"Compress-Archive -Path (Join-Path $s '*') -DestinationPath '" + zip + L"' -Force";
-            MShabanRunPowerShell(cmd);
-            return MShabanFileExists(zip) ? zip : std::wstring();
-          }
-
-          void MShabanReveal(const std::wstring& file) {
-            if (file.empty()) return;
-            std::wstring args = L"/select,\"" + file + L"\"";
-            ::ShellExecuteW(nullptr, L"open", L"explorer.exe", args.c_str(),
-                            nullptr, SW_SHOWNORMAL);
-          }
-
-          // One place, one wording: his number exactly as he wrote it, and the
-          // same number in the form a WhatsApp link needs.
-          const wchar_t* kMShabanSupportText =
-              L"\u0645\u062d\u0645\u062f \u0634\u0639\u0628\u0627\u0646\n"
-              L"01094517814\n"
-              L"https://wa.me/201094517814";
-
-          void MShabanSupportDialog(HWND owner, bool never_painted) {
-            const std::wstring text = std::wstring(
-                never_painted
-                    ? L"\u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u0634 "
-                      L"\u0642\u0627\u062f\u0631 \u064a\u0641\u062a\u062d.\n\n"
-                      L"\u0627\u0628\u0639\u062a \u0645\u0644\u0641 "
-                      L"\u0627\u0644\u0645\u0634\u0643\u0644\u0629 "
-                      L"\u0639\u0644\u0649 \u0627\u0644\u0648\u0627\u062a\u0633\u0627\u0628:\n"
-                    : L"\u0645\u0644\u0641 \u0627\u0644\u0645\u0634\u0643\u0644\u0629 "
-                      L"\u062c\u0627\u0647\u0632.\n\n"
-                      L"\u0627\u0628\u0639\u062a\u0647 \u0639\u0644\u0649 "
-                      L"\u0627\u0644\u0648\u0627\u062a\u0633\u0627\u0628:\n") +
-                kMShabanSupportText;
-            const int r = ::MessageBoxW(
-                owner, text.c_str(),
-                L"M.Shaban  -  \u0627\u0628\u0639\u062a \u0627\u0644\u0645\u0644\u0641 / "
-                L"\u062c\u0631\u0628 \u062a\u0627\u0646\u064a",
-                MB_YESNOCANCEL | MB_ICONWARNING | MB_SETFOREGROUND);
-            if (r == IDYES) {
-              MShabanReveal(MShabanBuildReport());
-            }
-            // Nothing here closes the app. A window that shows nothing is not
-            // a reason to take the app away from him.
-          }
-
-          }  // namespace
 
           int APIENTRY wWinMain(HINSTANCE instance,
                                 HINSTANCE prev,
@@ -858,16 +772,6 @@ jobs:
             // new console when running with a debugger.
             if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
               CreateAndAttachConsole();
-            }
-
-            // The support entry in the start menu starts the same exe with
-            // --support. It never creates a Flutter window, so it works when
-            // the app itself cannot open.
-            if (std::wstring(command_line).find(L"--support") != std::wstring::npos) {
-              ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-              MShabanSupportDialog(nullptr, false);
-              ::CoUninitialize();
-              return EXIT_SUCCESS;
             }
 
             // Initialize COM, so that it is available for use in the library and/or
@@ -945,7 +849,6 @@ jobs:
           grep -q 'ReadWindowState' windows/runner/main.cpp || { echo "::error::window state not read"; exit 1; }
           grep -q 'SaveWindowState' windows/runner/main.cpp || { echo "::error::window state not saved"; exit 1; }
           grep -q 'M.Shaban' windows/runner/main.cpp || { echo "::error::window title not set"; exit 1; }
-          grep -q '01094517814' windows/runner/main.cpp || { echo "::error::support number missing"; exit 1; }
           # His own icon instead of Flutter's: the exe icon comes from the
           # resource file, and the window and taskbar take the same one.
           cp assets/app_icon.ico windows/runner/resources/app_icon.ico
@@ -1148,12 +1051,11 @@ jobs:
 
       - name: Smoke test the window
         # Launches the built app for twenty seconds and fails if it is gone
-        # before that, or if it wrote a crash log: those are startup failures
-        # that are the build's fault. It does NOT fail when the app never
-        # painted, because this runner cannot paint - its adapter is the
-        # Microsoft Basic Render Driver and no window here has ever drawn. The
-        # diagnostics are printed and kept as artifacts instead, so the
-        # evidence is still there to read.
+        # before that: a build whose exe exits on its own is a real startup
+        # failure and nothing else in this job would catch it. What the app
+        # draws cannot be checked here - this runner's adapter is the Microsoft
+        # Basic Render Driver and no window on it has ever drawn - so painting
+        # is not part of the test. window-diag.txt comes back as an artifact.
         if: always()
         shell: pwsh
         run: |
@@ -1168,30 +1070,16 @@ jobs:
           Start-Sleep -Seconds 20
           $alive = -not $p.HasExited
           Write-Host "process alive after 20s: $alive"
-          $failed = $false
           if (-not $alive) {
             Write-Host "::error::the app exited on its own within 20 seconds (exit code $($p.ExitCode))"
-            $failed = $true
+            exit 1
           }
-          $diag = Join-Path $dir "diag.txt"
-          $crash = Join-Path $dir "crash.txt"
-          if (Test-Path $diag) {
-            Write-Host "diag.txt written:"
-            Get-Content $diag | Select-Object -First 20 | ForEach-Object { Write-Host "  $_" }
-          } else {
-            Write-Host "::warning::no diag.txt after 20s - nothing painted on this runner, which is expected here"
-          }
-          if (Test-Path $crash) {
-            Write-Host "::error::crash.txt exists:"
-            Get-Content $crash | Select-Object -First 40 | ForEach-Object { Write-Host "  $_" }
-            $failed = $true
-          }
-          if ($alive) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
-          if ($failed) { exit 1 }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path startup-diag | Out-Null
-          foreach ($f in @("diag.txt", "crash.txt", "window-diag.txt")) {
-            $src = Join-Path $dir $f
-            if (Test-Path $src) { Copy-Item $src (Join-Path "startup-diag" $f) }
+          $w = Join-Path $dir "window-diag.txt"
+          if (Test-Path $w) {
+            Copy-Item $w (Join-Path "startup-diag" "window-diag.txt")
+            Get-Content $w | ForEach-Object { Write-Host "  $_" }
           }
 
       - name: Keep the startup diagnostics

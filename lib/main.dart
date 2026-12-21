@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,7 +14,6 @@ import 'account_page.dart';
 import 'auth_service.dart';
 import 'brand_icon.dart';
 import 'converter_page.dart';
-import 'diagnostics.dart';
 import 'home_page.dart';
 import 'lock_screen.dart';
 import 'lock_service.dart';
@@ -26,7 +24,6 @@ import 'subscriptions.dart';
 import 'splash_screen.dart';
 import 'strings.dart';
 import 'theme.dart';
-import 'support.dart';
 import 'theme_bridge.dart';
 import 'tool_actions.dart';
 import 'tool_webview.dart';
@@ -39,16 +36,6 @@ import 'window_icon.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Anything that goes wrong from here on is written to a file before it can
-  // turn into a window with nothing in it: a release build has no console, and
-  // a silent failure is what a black window looks like from the outside.
-  FlutterError.onError = (details) {
-    FlutterError.presentError(details);
-    Diagnostics.noteError(details.exceptionAsString(), details.stack);
-  };
-  // Frame times are collected from the first paint, so the opening can be
-  // measured on his machine instead of guessed at.
-  Diagnostics.hook();
   final state = AppState();
   // The first frame does not wait for storage. It used to: the account, the
   // lock, the favourites and the notifications were all read before runApp,
@@ -70,13 +57,9 @@ Future<void> main() async {
       state.markReady();
     }
   }());
-  // What the Windows runner wrote before Flutter started: the window's
-  // bounds, whether it came up maximised, and the graphics adapter.
-  unawaited(Diagnostics.loadWindowFacts());
   // The background check for a new version or a new tool. Scheduled, not run:
   // it asks Android to wake the app about every six hours, network permitting.
   unawaited(startNewsWatch());
-  Diagnostics.scheduleStartupWrite();
 }
 
 /// App-wide settings: language, theme, app lock, recently used tools.
@@ -453,39 +436,14 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (!_state.ready) _state.init();
-    // A way to ask for help without finding anything on screen: the window has
-    // the keyboard even when it shows nothing, so Ctrl+Shift+S works blind.
-    HardwareKeyboard.instance.addHandler(_supportShortcut);
-    if (!kIsWeb && Platform.isWindows) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        Diagnostics.captureWindowLater(_rootKey);
-      });
-    }
-    // The runner watches for this file: a window that never gets it is a
-    // window Flutter never painted, and the runner takes over from there.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Diagnostics.markPainted();
-    });
   }
 
   @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_supportShortcut);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  bool _supportShortcut(KeyEvent event) {
-    if (event is! KeyDownEvent) return false;
-    final keys = HardwareKeyboard.instance;
-    final hit = event.logicalKey == LogicalKeyboardKey.keyS &&
-        keys.isControlPressed &&
-        keys.isShiftPressed;
-    if (!hit) return false;
-    final ctx = _rootKey.currentContext;
-    if (ctx != null) SupportReport.showSupport(ctx);
-    return true;
-  }
 
   /// The phone's theme changed: the app follows it live, header included.
   @override
@@ -496,19 +454,11 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
     );
   }
 
-  /// The whole app, captured once on Windows a couple of seconds after it
-  /// opens. A window that shows nothing while the app believes it is drawing
-  /// is either a paint problem or a present problem, and this file is what
-  /// tells the two apart without a debugger.
-  final GlobalKey _rootKey = GlobalKey();
-
   @override
   Widget build(BuildContext context) {
     return AppScope(
       state: _state,
-      child: RepaintBoundary(
-        key: _rootKey,
-        child: AnimatedBuilder(
+      child: AnimatedBuilder(
         animation: _state,
         builder: (context, _) {
           return MaterialApp(
@@ -527,7 +477,6 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
             home: const AppGate(),
           );
         },
-        ),
       ),
     );
   }
