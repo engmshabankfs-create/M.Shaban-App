@@ -286,21 +286,6 @@ jobs:
           [ -n "$v" ] || { echo "::error::no version in pubspec.yaml"; exit 1; }
           echo "value=$v" >> "$GITHUB_OUTPUT"
 
-      - name: Build release APKs
-        # One APK per architecture for the two single-ABI files, then the
-        # universal APK. The output is captured so the real reason of a
-        # failure reaches the annotations, which is all a public repo shows
-        # without the log.
-        run: |
-          set +e
-          out=$(flutter build apk --release --split-per-abi --dart-define=APP_VERSION=${{ steps.version.outputs.value }} 2>&1)
-          code=$?
-          echo "$out" | tail -80
-          echo "$out" | grep -iE 'error|failure|exception|what went wrong|Caused by' | head -15 | while IFS= read -r line; do
-            echo "::error title=apk-build::$line"
-          done
-          exit $code
-
       - name: Build the universal APK
         # Carries both arm64-v8a and armeabi-v7a, so one file installs on a
         # 64-bit phone and on a 32-bit one. This is the only build the site
@@ -358,30 +343,36 @@ jobs:
           echo "--- permissions the app declares ---"
           grep -oE 'android.permission.[A-Z_]+' "$f" | sort -u
 
-      - name: Collect the APKs
-        # M.Shaban.apk is the build with both architectures inside: it is the
-        # one the download page offers for a first install, so the file that
-        # lands on a phone is simply "M.Shaban.apk" - no "universal" in the
-        # name the browser saves. The app then updates itself with the build
-        # for its own architecture, M.Shaban-arm64.apk or M.Shaban-arm32.apk,
-        # and falls back to the big file only when that one is missing.
+      - name: Collect the APK
+        # One file, the one with both architectures inside. It is what the
+        # download page offers and what the app updates itself with, on a
+        # 64-bit phone and on a 32-bit one alike: nothing to choose, nothing
+        # to get wrong, and no second file that can go stale.
         run: |
           set -euo pipefail
           d=build/app/outputs/flutter-apk
           cp "$d/app-release.apk" M.Shaban.apk
-          cp "$d/app-arm64-v8a-release.apk" M.Shaban-arm64.apk
-          cp "$d/app-armeabi-v7a-release.apk" M.Shaban-arm32.apk
-          ls -l M.Shaban.apk M.Shaban-arm64.apk M.Shaban-arm32.apk
+          ls -l M.Shaban.apk
 
-      - name: Keep the APKs as build artifacts
+      - name: Keep the APK as a build artifact
         uses: actions/upload-artifact@v4
         with:
           name: M.Shaban-APKs
           path: |
             M.Shaban.apk
-            M.Shaban-arm64.apk
-            M.Shaban-arm32.apk
           if-no-files-found: error
+
+      - name: Take the split APKs off the release
+        # The per-architecture files are gone from the build, so they go from
+        # the release too: nothing there should be downloadable that nothing
+        # builds any more.
+        run: |
+          for name in M.Shaban-arm64.apk M.Shaban-arm32.apk; do
+            gh release delete-asset apk-latest "$name" --yes --repo "$GITHUB_REPOSITORY" \
+              || echo "no $name on the release"
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Publish the APK
         # Off: this build carries the Windows window fix, which he has to try on
@@ -399,18 +390,14 @@ jobs:
           make_latest: true
           files: |
             M.Shaban.apk
-            M.Shaban-arm64.apk
-            M.Shaban-arm32.apk
           body: |
             Latest APK of the M.Shaban engineering tools app.
             version: ${{ steps.version.outputs.value }}
             windows-version: ${{ steps.version.outputs.value }}
 
-            A first install takes **M.Shaban.apk** (both phone architectures
-            inside, so it installs on any Android phone). From then on the app
-            updates itself and downloads only its own architecture:
-            M.Shaban-arm64.apk on a 64-bit phone, M.Shaban-arm32.apk on a
-            32-bit one, and M.Shaban.apk only if that one is missing.
+            **M.Shaban.apk** is the only phone file: both architectures are
+            inside, so the same file installs on any Android phone, old or new.
+            A first install and every update take that one file.
 
   windows:
     # Runs after the APK job so the two never write to the same release at
