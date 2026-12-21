@@ -91,6 +91,34 @@ class Diagnostics {
     });
   }
 
+  /// Writes one line about a failure to `crash.txt` beside the diagnostics.
+  ///
+  /// Called from the framework's own error handler, so it must never throw and
+  /// never wait: a release build has no console, and without this a startup
+  /// failure leaves nothing behind but a window with nothing in it.
+  static void noteError(String message, StackTrace? stack) {
+    try {
+      final dir = directory();
+      if (dir == null) return;
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      final file = File('${dir.path}\\crash.txt');
+      final stamp = DateTime.now().toIso8601String();
+      final first = message.split('\n').take(6).join(' | ');
+      final trace = (stack ?? StackTrace.empty)
+          .toString()
+          .split('\n')
+          .take(12)
+          .join(' | ');
+      file.writeAsStringSync(
+        '$stamp  $first\n$trace\n\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+    } catch (_) {
+      // A diagnostics file is never worth failing over.
+    }
+  }
+
   static Directory? directory() {
     if (Platform.isWindows) {
       final base = Platform.environment['LOCALAPPDATA'];

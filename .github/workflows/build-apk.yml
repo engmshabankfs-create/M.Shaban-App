@@ -404,6 +404,7 @@ jobs:
           body: |
             Latest APK of the M.Shaban engineering tools app.
             version: ${{ steps.version.outputs.value }}
+            windows-version: ${{ steps.version.outputs.value }}
 
             A first install takes **M.Shaban.apk** (both phone architectures
             inside, so it installs on any Android phone). From then on the app
@@ -1075,6 +1076,53 @@ jobs:
           path: |
             M.Shaban-Windows.zip
             M.Shaban-Setup.exe
+          if-no-files-found: warn
+
+      - name: Smoke test the window
+        # Launches the built app for a few seconds and checks the app itself
+        # wrote its startup diagnostics. A window with nothing in it is what a
+        # startup failure looks like from the outside; this is the check that
+        # would have caught it, and its two files come back as artifacts.
+        if: always()
+        shell: pwsh
+        run: |
+          $exe = "build\windows\x64\runner\Release\m_shaban_app.exe"
+          if (-not (Test-Path $exe)) {
+            Write-Host "::warning::no built exe to launch"
+            exit 0
+          }
+          $dir = Join-Path $env:LOCALAPPDATA "M.Shaban"
+          Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 20
+          $alive = -not $p.HasExited
+          Write-Host "process alive after 20s: $alive"
+          $diag = Join-Path $dir "diag.txt"
+          $crash = Join-Path $dir "crash.txt"
+          if (Test-Path $diag) {
+            Write-Host "diag.txt written:"
+            Get-Content $diag | Select-Object -First 20 | ForEach-Object { Write-Host "  $_" }
+          } else {
+            Write-Host "::error::the app never wrote diag.txt - it did not reach startup"
+          }
+          if (Test-Path $crash) {
+            Write-Host "::error::crash.txt exists:"
+            Get-Content $crash | Select-Object -First 40 | ForEach-Object { Write-Host "  $_" }
+          }
+          if ($alive) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          New-Item -ItemType Directory -Force -Path startup-diag | Out-Null
+          foreach ($f in @("diag.txt", "crash.txt", "window-diag.txt")) {
+            $src = Join-Path $dir $f
+            if (Test-Path $src) { Copy-Item $src (Join-Path "startup-diag" $f) }
+          }
+          if (-not (Test-Path $diag)) { exit 1 }
+
+      - name: Keep the startup diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-startup-diag
+          path: startup-diag/
           if-no-files-found: warn
 
       - name: Put the Windows files on the release
