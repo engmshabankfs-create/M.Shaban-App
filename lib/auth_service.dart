@@ -194,8 +194,16 @@ class AuthService extends ChangeNotifier {
         );
         user = _withAvatar(user!);
         googleAccount = (await _store.read(key: _kProvider)) == 'google';
-        // Best effort: offline keeps him in, online gets a fresh token.
-        refreshToken(refresh).catchError((_) {});
+        // Best effort: offline keeps him in, online gets a fresh token and,
+        // when this device has no mobile stored, the account's own copy.
+        refreshToken(refresh).then((_) async {
+          final current = user;
+          if (current == null || current.phone.isNotEmpty) return;
+          final full = await _withRemoteProfile(current);
+          if (full.phone != current.phone) {
+            await _save(full, null);
+          }
+        }).catchError((_) {});
       }
     } catch (_) {
       user = null;
@@ -258,8 +266,11 @@ class AuthService extends ChangeNotifier {
           ? data['photoUrl'] as String
           : await _store.read(key: _kPhoto),
     );
-    await _save(account, data['refreshToken'] as String?);
-    return account;
+    // The mobile lives in the account's document as well as on the device, so
+    // signing in on a fresh install brings it back instead of showing nothing.
+    final full = await _withRemoteProfile(account);
+    await _save(full, data['refreshToken'] as String?);
+    return full;
   }
 
   /// Deletes the account for good: the profile document first, then the
@@ -448,6 +459,72 @@ class AuthService extends ChangeNotifier {
     } catch (_) {}
     await _saveProfileToAccount(next);
     return next;
+  }
+
+  /// Reads name, email and mobile back from `users/<uid>`.
+  ///
+  /// The device copy wins while it exists; this is what makes the account the
+  /// same on another machine, or after the app is reinstalled. Null when the
+  /// database cannot be read - a failed read changes nothing.
+  Future<AuthUser?> _readProfileFromAccount(AuthUser account) async {
+    if (account.id.isEmpty) return null;
+    try {
+      var token = _idToken;
+      if (token == null || token.isEmpty) {
+        final refresh = await _store.read(key: _kRefresh);
+        if (refresh == null || refresh.isEmpty) return null;
+        await refreshToken(refresh);
+        token = _idToken;
+      }
+      if (token == null || token.isEmpty) return null;
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 15);
+      try {
+        final url = Uri.parse(
+            'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents/users/${account.id}');
+        final request = await client.getUrl(url);
+        request.headers.set('Authorization', 'Bearer $token');
+        final response = await request.close();
+        if (response.statusCode != 200) {
+          await response.drain<void>();
+          return null;
+        }
+        final body = await response.transform(utf8.decoder).join();
+        final json = jsonDecode(body) as Map<String, dynamic>;
+        final fields = (json['fields'] as Map?) ?? const {};
+        String read(String key) {
+          final f = fields[key];
+          if (f is Map && f['stringValue'] is String) {
+            return f['stringValue'] as String;
+          }
+          return '';
+        }
+
+        final name = read('name');
+        final email = read('email');
+        final phone = read('phone');
+        if (name.isEmpty && email.isEmpty && phone.isEmpty) return null;
+        return AuthUser(
+          id: account.id,
+          email: account.email.isNotEmpty ? account.email : email,
+          name: account.name.isNotEmpty ? account.name : name,
+          phone: account.phone.isNotEmpty ? account.phone : phone,
+          photo: account.photo,
+        );
+      } finally {
+        client.close(force: true);
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Fills what this device is missing from the account's own document, then
+  /// saves it, which also writes the merged profile back up.
+  Future<AuthUser> _withRemoteProfile(AuthUser account) async {
+    if (account.phone.isNotEmpty && account.name.isNotEmpty) return account;
+    final remote = await _readProfileFromAccount(account);
+    return remote ?? account;
   }
 
   /// Writes name, email and mobile to `users/<uid>` in the project's database.
@@ -685,8 +762,9 @@ class AuthService extends ChangeNotifier {
           ? data['photoUrl'] as String
           : (photo ?? await _store.read(key: _kPhoto)),
     );
-    await _save(account, data['refreshToken'] as String?);
-    return account;
+    final full = await _withRemoteProfile(account);
+    await _save(full, data['refreshToken'] as String?);
+    return full;
   }
 
   /// Sends the reset email Firebase writes for a forgotten password. The
