@@ -1070,6 +1070,124 @@ table.xls{width:100%;border-collapse:collapse;min-width:780px;font-size:14px;bac
   .erow2 .fld-chips .chips{width:100%}
 }
 </style>
+<style id="ms-install-note-css">
+/* The install control is a quiet notice at the top of the page, not a button in
+   the bar. It shows only while this tool is not installed on the device, it can
+   be closed, and it never appears inside the Android app - the app is already
+   the installed copy and hides it with its own rules. */
+#ms-install-note{position:fixed;top:calc(var(--ab-h,42px) + 8px);inset-inline:10px;z-index:2147483100;
+  display:none;box-sizing:border-box;align-items:center;gap:10px;padding:8px 8px 8px 12px;
+  border-radius:14px;background:var(--card,#fff);color:var(--text,#1c1c1e);
+  border:1px solid var(--separator,#e5e5ea);box-shadow:0 10px 28px rgba(0,0,0,.14);
+  font:600 12.5px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Tahoma,Arial,sans-serif}
+#ms-install-note.show{display:flex;animation:msNoteIn .28s cubic-bezier(.32,.72,0,1) both}
+@keyframes msNoteIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+#ms-install-note .msin-i{flex:none;width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+  background:var(--fill,rgba(120,120,128,.12));color:var(--blue,#007aff)}
+#ms-install-note .msin-i svg{width:16px;height:16px;display:block}
+#ms-install-note .msin-t{flex:1 1 auto;min-width:0}
+#ms-install-note .msin-t b{display:block;font-weight:800;font-size:12.5px;color:var(--text,#1c1c1e)}
+#ms-install-note .msin-t span{display:block;font-weight:500;font-size:11px;margin-top:1px;color:var(--secondary,#8a8a8e)}
+#ms-install-note .msin-go{flex:none;border:0;height:28px;padding:0 13px;border-radius:999px;cursor:pointer;
+  background:var(--blue,#007aff);color:#fff;font:800 11.5px/1 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Tahoma,Arial,sans-serif}
+#ms-install-note .msin-go:active{transform:scale(.97)}
+#ms-install-note .msin-x{flex:none;width:26px;height:26px;padding:0;border:0;border-radius:50%;cursor:pointer;
+  background:transparent;color:var(--secondary,#8a8a8e);display:flex;align-items:center;justify-content:center}
+#ms-install-note .msin-x svg{width:11px;height:11px}
+@media (max-width:420px){#ms-install-note .msin-t span{display:none}}
+@media print{#ms-install-note{display:none !important}}
+/* The old install control is gone from the bar, and its banner stays hidden;
+   the update banner (#swu) keeps working exactly as it did. */
+#appbar #instWrap,#appbar #btnInstall,#appbar .inst-wrap{display:none !important;}
+#swb #swi{display:none !important;}
+#swb:not(:has(#swu)):not(.inst-open){display:none !important;}
+</style>
+<script id="ms-install-note-js">
+/* Install: one quiet notice at the top, only while this tool is not installed. */
+(function(){
+  if (window.__msInstallNote) return;
+  window.__msInstallNote = true;
+  var IK = 'clInstalled';
+  var OFF = 'msInstallNoteOff';
+  var AR1 = '\u062b\u0628\u0651\u062a \u0627\u0644\u0623\u062f\u0627\u0629 \u0639\u0644\u0649 \u062c\u0647\u0627\u0632\u0643';
+  var AR2 = '\u062a\u0638\u0644 \u062a\u0639\u0645\u0644 \u0628\u062f\u0648\u0646 \u0625\u0646\u062a\u0631\u0646\u062a \u0628\u0639\u062f \u0627\u0644\u062a\u062b\u0628\u064a\u062a';
+  var ARG = '\u0627\u0641\u062a\u062d \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0645\u062a\u0635\u0641\u062d \u22ee \u062b\u0645 \u0627\u062e\u062a\u0631 \u00ab\u062a\u062b\u0628\u064a\u062a \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u00bb \u0623\u0648 \u00ab\u0625\u0636\u0627\u0641\u0629 \u0625\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629\u00bb.';
+  var ARB = '\u062a\u062b\u0628\u064a\u062a';
+  var EN1 = 'Install this tool';
+  var EN2 = 'It keeps working without internet';
+  var ENG = 'Open the browser menu and choose "Install app" or "Add to Home screen".';
+  var ENB = 'Install';
+  var bip = null, note = null, hinted = false;
+  function isAr(){ var h = document.documentElement; return (h.getAttribute('lang')||'').toLowerCase().indexOf('ar')===0 || h.getAttribute('dir')==='rtl'; }
+  function isStd(){
+    try {
+      var m = ['standalone','minimal-ui','fullscreen','window-controls-overlay'];
+      if (window.matchMedia) { for (var i=0;i<m.length;i++){ try { if (matchMedia('(display-mode: '+m[i]+')').matches) return true; } catch(e){} } }
+      return navigator.standalone === true;
+    } catch(e) { return false; }
+  }
+  function flagged(){ try { return localStorage.getItem(IK) === '1'; } catch(e) { return false; } }
+  function flag(v){ try { if (v) localStorage.setItem(IK,'1'); else localStorage.removeItem(IK); } catch(e){} }
+  function closed(){ try { return (Date.now() - (+localStorage.getItem(OFF) || 0)) < 7*864e5; } catch(e) { return false; } }
+  function manualOk(){ return ('standalone' in navigator); }
+  function installed(){ return isStd() || flagged(); }
+  function build(){
+    if (document.querySelector('div#ms-install-note')) return;
+    var n = document.createElement('div');
+    n.id = 'ms-install-note';
+    n.setAttribute('role','status');
+    n.innerHTML = '<span class="msin-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v10.5"/><path d="M8 10.5l4 4 4-4"/><path d="M4.5 17v1.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V17"/></svg></span>'
+      + '<span class="msin-t"><b></b><span></span></span>'
+      + '<button type="button" class="msin-go"></button>'
+      + '<button type="button" class="msin-x" aria-label="close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14"/><path d="M19 5L5 19"/></svg></button>';
+    (document.body || document.documentElement).appendChild(n);
+    note = n;
+    paint();
+    n.querySelector('.msin-x').addEventListener('click', function(){
+      try { localStorage.setItem(OFF, String(Date.now())); } catch(e){}
+      hide();
+    });
+    n.querySelector('.msin-go').addEventListener('click', function(){
+      if (bip && typeof bip.prompt === 'function') {
+        var ev = bip;
+        try {
+          ev.prompt();
+          if (ev.userChoice) ev.userChoice.then(function(c){ bip = null; if (c && c.outcome === 'accepted') { flag(true); hide(); } });
+          return;
+        } catch(e){}
+      }
+      hinted = true;
+      paint();
+    });
+  }
+  function paint(){
+    if (!note) return;
+    var ar = isAr();
+    note.setAttribute('dir', ar ? 'rtl' : 'ltr');
+    note.querySelector('.msin-t b').textContent = ar ? AR1 : EN1;
+    note.querySelector('.msin-t span').textContent = hinted ? (ar ? ARG : ENG) : (ar ? AR2 : EN2);
+    var go = note.querySelector('.msin-go');
+    go.textContent = ar ? ARB : ENB;
+    go.style.display = hinted ? 'none' : '';
+  }
+  function show(){ if (!note) build(); if (installed() || closed()) { hide(); return; } note.classList.add('show'); }
+  function hide(){ if (note) note.classList.remove('show'); }
+  function decide(){
+    if (installed()) { hide(); return; }
+    if (bip || manualOk()) { show(); return; }
+    hide();
+  }
+  window.addEventListener('beforeinstallprompt', function(e){ if (isStd()) return; bip = e; flag(false); decide(); });
+  window.addEventListener('appinstalled', function(){ flag(true); hide(); });
+  try {
+    if (navigator.getInstalledRelatedApps && !isStd()) {
+      navigator.getInstalledRelatedApps().then(function(a){ if (a && a.length) { flag(true); hide(); } }).catch(function(){});
+    }
+  } catch(e){}
+  if (document.readyState === 'complete') decide(); else window.addEventListener('load', decide);
+  setTimeout(decide, 1500);
+})();
+</script>
 </head>
 <body>
 <header id="appbar">
@@ -3796,158 +3914,12 @@ window.CLEXT={lang:lang,afterRender:afterRender,rooms:renderRooms};
 lang();
 })();
 
-/* ---------- install: welcome (once) + weekly reminder (only while not installed) ---------- */
-(function(){
-  var KW="clWelcome",KL="clInstAt",KI="clInstalled",WEEK=7*86400000;
-  function g(k){try{return localStorage.getItem(k)}catch(e){return null}}
-  function st(k,v){try{localStorage.setItem(k,v)}catch(e){}}
-  function rm(k){try{localStorage.removeItem(k)}catch(e){}}
-  function ar(){try{return (document.documentElement.lang||"ar").indexOf("ar")===0}catch(e){return true}}
-  function T(a,b){return ar()?a:b}
-  function installed(){if(g(KI)==="1")return true;try{return !!(window.CLINST&&window.CLINST.standalone&&window.CLINST.standalone())}catch(e){return false}}
-  var obs=null;
-  function close(){
-    if(obs){try{obs.disconnect()}catch(e){}obs=null;}
-    var d=document.getElementById("instW");if(d&&d.parentNode)d.parentNode.removeChild(d);
-  }
-  function doInstall(){
-    var d=window.CLINST&&window.CLINST.getDeferred?window.CLINST.getDeferred():null;
-    var ok=false;
-    if(d&&d.prompt){try{d.prompt();ok=true}catch(e){ok=false}}
-    if(ok){
-      if(d.userChoice&&d.userChoice.then){
-        d.userChoice.then(function(ch){if(ch&&ch.outcome==="accepted")st(KI,"1");close();}).catch(close);
-      }else close();
-      return;
-    }
-    alert(T("لتثبيت الأداة: من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».","To install: open the browser menu and choose \"Install app\" or \"Add to Home screen\"."));
-    close();
-  }
-  function show(kind){
-    if(document.getElementById("instW"))return;
-    var prevW=g(KW),prevL=g(KL);
-    var CSS='#instW{position:fixed;inset:0;z-index:99998;font-family:Cairo,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;direction:rtl}'
-     +'#instW .ov{position:absolute;inset:0;z-index:1;background:rgba(8,15,28,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;transition:opacity .28s}'
-     +'#instW.on .ov{opacity:1}'
-     +'#instW .card{position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-46%) scale(.96);width:min(360px,calc(100% - 40px));background:#fff;border-radius:24px;padding:26px 22px 22px;box-shadow:0 24px 60px rgba(6,20,45,.28);opacity:0;transition:transform .3s cubic-bezier(.2,.9,.25,1),opacity .28s}'
-     +'#instW.on .card{opacity:1;transform:translate(-50%,-50%) scale(1)}'
-     +'#instW .ic{width:58px;height:58px;border-radius:18px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0a58ca,#39a0ff);box-shadow:0 10px 24px rgba(10,88,202,.35)}'
-     +'#instW h3{margin:0 0 7px;font-size:19px;font-weight:800;color:#0b2545;text-align:center}'
-     +'#instW p{margin:0 0 18px;font-size:13.5px;line-height:1.6;color:#66708a;text-align:center}'
-     +'#instW .b1{width:100%;border:0;border-radius:14px;padding:14px;font:inherit;font-size:15px;font-weight:800;color:#fff;background:linear-gradient(135deg,#0a58ca,#1f7ae0);box-shadow:0 10px 22px rgba(10,88,202,.28);cursor:pointer}'
-     +'#instW .b2{width:100%;margin-top:6px;border:0;border-radius:14px;padding:12px;font:inherit;font-size:14px;font-weight:700;color:#5a6579;background:transparent;cursor:pointer}';
-    var icon='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>';
-    var title=kind==="welcome"?T("أهلاً بيك في أداة أحمال التبريد","Welcome to the Cooling Loads tool"):T("ثبّت الأداة على جهازك","Install the tool on your device");
-    var body=kind==="welcome"?T("تقدر تثبتها على جهازك وتشتغل بيها من غير إنترنت.","You can install it on your device and use it without internet."):T("تقدر تثبت أداة أحمال التبريد على جهازك وتشتغل بيها من غير إنترنت.","You can install the Cooling Loads tool on your device and use it without internet.");
-    var h='<div class="ov"></div><div class="card"><div class="ic">'+icon+'</div><h3>'+title+'</h3><p>'+body+'</p>'
-      +'<button class="b1" id="instGo">'+T("تثبيت الآن","Install now")+'</button>'
-      +'<button class="b2" id="instLater">'+T("لاحقًا","Later")+'</button></div>';
-    var d=document.createElement("div");d.id="instW";d.innerHTML=h;
-    var stl=document.createElement("style");stl.textContent=CSS;
-    document.head.appendChild(stl);document.body.appendChild(d);
-    requestAnimationFrame(function(){d.classList.add("on")});
-    d.querySelector("#instGo").onclick=doInstall;
-    d.querySelector("#instLater").onclick=function(){close()};
-    try{
-      obs=new MutationObserver(function(){
-        if((document.getElementById("msUpd")||document.getElementById("updW"))){
-          if(prevW===null)rm(KW);else st(KW,prevW);
-          if(prevL===null)rm(KL);else st(KL,prevL);
-          close();
-        }
-      });
-      obs.observe(document.body,{childList:true});
-    }catch(e){}
-  }
-  function run(){
-    if((document.getElementById("msUpd")||document.getElementById("updW")))return;
-    if(installed())return;
-    var now=Date.now(),w=g(KW),last=+g(KL)||0;
-    if(w!=="1"){st(KW,"1");st(KL,String(now));show("welcome");return;}
-    if(!last){st(KL,String(now));return;}
-    if(now-last>=WEEK){st(KL,String(now));show("reminder");}
-  }
-  function waitUpd(n){
-    n=n||0;
-    if(window.__clUpdSettled===true||n>=40){run();return;}
-    setTimeout(function(){waitUpd(n+1)},60);
-  }
-  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){waitUpd()});else waitUpd();
-})();
+/* The install welcome modal and its weekly reminder are gone: the quiet
+   notice at the top of the page is the only install prompt now. */
 </script>
 
-<style id="install-icon-css">
-/* install: small icon in the top bar (same pattern as the sprinkler tool) */
-.inst-wrap{position:relative;display:none;align-items:center}
-#btnInstall{display:inline-flex;align-items:center;justify-content:center;height:34px;width:34px;min-width:34px;padding:0;border:0;border-radius:50%;background:var(--fill);color:var(--text);cursor:pointer}
-#btnInstall svg{width:16px;height:16px}
-#btnInstall:active{transform:scale(.95)}
-.inst-tip{position:absolute;top:calc(100% + 8px);inset-inline-end:0;background:rgba(15,23,42,.95);color:#fff;font:600 11.5px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;padding:6px 10px;border-radius:9px;white-space:nowrap;opacity:0;transform:translateY(-3px);pointer-events:none;transition:opacity .12s ease,transform .12s ease;z-index:9;box-shadow:0 6px 18px rgba(0,0,0,.18)}
-.inst-wrap:hover .inst-tip,.inst-wrap:focus-within .inst-tip{opacity:1;transform:none}
-@media (max-width:560px){.inst-tip{display:none}}
-</style>
-<script id="install-icon">
-/* install button: small icon in the top bar, hidden when the tool is installed.
-   Install detection is scoped to this tool only (own manifest id/scope). */
-(function(){
-  var AR="\u064a\u0645\u0643\u0646\u0643 \u0627\u0644\u062a\u062b\u0628\u064a\u062a \u0644\u0644\u0639\u0645\u0644 \u0628\u062f\u0648\u0646 \u0625\u0646\u062a\u0631\u0646\u062a";
-  var EN="You can install it to work without internet";
-  var GAR="\u0644\u062a\u062b\u0628\u064a\u062a \u0627\u0644\u0623\u062f\u0627\u0629: \u0645\u0646 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0645\u062a\u0635\u0641\u062d \u0627\u062e\u062a\u0627\u0631 \u00ab\u062a\u062b\u0628\u064a\u062a \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u00bb \u0623\u0648 \u00ab\u0625\u0636\u0627\u0641\u0629 \u0625\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629\u00bb.";
-  var GEN="To install: open the browser menu and choose \"Install app\" or \"Add to Home screen\".";
-  var IK="clInstalled";
-  var SELF="/calculators/cooling-loads/";
-  var wrap=null,bip=null;
-  function isAr(){var h=document.documentElement;return (h.getAttribute("lang")||"").toLowerCase().indexOf("ar")===0||h.getAttribute("dir")==="rtl"}
-  function paint(){var b=document.getElementById("btnInstall"),t=document.getElementById("instTip"),txt=isAr()?AR:EN;if(t)t.textContent=txt;if(b){b.setAttribute("aria-label",txt);b.setAttribute("title",txt)}}
-  function flag(v){try{if(v)localStorage.setItem(IK,"1");else localStorage.removeItem(IK)}catch(e){}}
-  function flagged(){try{return localStorage.getItem(IK)==="1"}catch(e){return false}}
-  function isStd(){try{var m=["standalone","minimal-ui","fullscreen","window-controls-overlay"];if(window.matchMedia){for(var i=0;i<m.length;i++){try{if(matchMedia("(display-mode: "+m[i]+")").matches)return true}catch(e){}}}return navigator.standalone===true}catch(e){return false}}
-  function manualOk(){return ("standalone" in navigator)}
-  function showInst(on){if(isStd())on=false;if(wrap)wrap.style.display=on?"inline-flex":"none";var bar=document.getElementById("appbar");if(bar)bar.classList.toggle("has-install",!!on)}
-  window.addEventListener("beforeinstallprompt",function(e){if(isStd())return;bip=e;flag(false);if(wrap)sync()});
-  window.addEventListener("appinstalled",function(){flag(true);showInst(false)});
-  /* installed only for THIS tool: the related app must be this folder's manifest */
-  function relatedInstalled(cb){
-    if(!navigator.getInstalledRelatedApps||isStd())return cb(false);
-    try{
-      navigator.getInstalledRelatedApps().then(function(a){
-        var mine=false;(a||[]).forEach(function(x){var u=String((x&&(x.url||x.id))||"");if(u.indexOf(SELF)>-1)mine=true});
-        cb(mine);
-      }).catch(function(){cb(false)});
-    }catch(e){cb(false)}
-  }
-  function sync(){
-    if(isStd()){flag(true);showInst(false);return}
-    relatedInstalled(function(mine){
-      if(mine){flag(true);showInst(false);return}
-      if(bip||manualOk()){showInst(true);return}
-      showInst(false);
-    });
-  }
-  function boot(){
-    var bar=document.getElementById("appbar");if(!bar)return setTimeout(boot,250);
-    if(document.getElementById("instWrap")){paint();return}
-    var group=bar.querySelector(".ab-end")||bar;
-    wrap=document.createElement("span");wrap.className="inst-wrap";wrap.id="instWrap";
-    wrap.innerHTML='<button type="button" id="btnInstall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v10.5"/><path d="M8 10.5l4 4 4-4"/><path d="M4.5 17v1.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V17"/></svg></button><span class="inst-tip" id="instTip"></span>';
-    group.insertBefore(wrap, group.firstChild);
-    sync();
-    setTimeout(sync,1500);
-    wrap.querySelector("#btnInstall").addEventListener("click",function(){
-      var ev=bip;
-      if(ev&&typeof ev.prompt==="function"){
-        try{ev.prompt();if(ev.userChoice)ev.userChoice.then(function(c){bip=null;if(c&&c.outcome==="accepted"){flag(true);showInst(false)}});return}catch(e){}
-      }
-      var g=document.getElementById("instGo");
-      if(g){try{g.click();return}catch(e){}}
-      alert(isAr()?GAR:GEN);
-    });
-    paint();
-    try{new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:["lang","dir"]})}catch(e){}
-  }
-  boot();
-})();
-</script>
+
+
 <script id="msupd-js" data-variant="A">
 /* M.Shaban — unified update notice (one component, every tool) */
 (function(){
