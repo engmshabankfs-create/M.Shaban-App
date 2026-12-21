@@ -550,6 +550,7 @@ jobs:
 
           #pragma comment(lib, "dxgi.lib")
           #pragma comment(lib, "psapi.lib")
+          #pragma comment(lib, "dbghelp.lib")
 
           #include <cstdarg>
           #include <cstdio>
@@ -559,6 +560,7 @@ jobs:
           #include <vector>
 
           #include "app_theme.h"
+          #include <dbghelp.h>
           #include <psapi.h>
           #include <shellapi.h>
           #include <stdlib.h>
@@ -666,6 +668,37 @@ jobs:
             }
           }
 
+          // The dump, for when the stack is not enough. The path is built
+          // before the guarded block on purpose: a function with __try cannot
+          // hold a C++ object that needs unwinding.
+          void MShabanWriteDump(EXCEPTION_POINTERS* info) {
+            const std::wstring dir = AppTheme::StateDir();
+            if (dir.empty()) return;
+            const std::wstring path = dir + L"\\crash.dmp";
+            __try {
+              HANDLE file = ::CreateFileW(path.c_str(), GENERIC_WRITE, 0,
+                                          nullptr, CREATE_ALWAYS,
+                                          FILE_ATTRIBUTE_NORMAL, nullptr);
+              if (file == INVALID_HANDLE_VALUE) {
+                MShabanLog(L"crash.dmp: could not be created");
+                return;
+              }
+              MINIDUMP_EXCEPTION_INFORMATION exception = {};
+              exception.ThreadId = ::GetCurrentThreadId();
+              exception.ExceptionPointers = info;
+              exception.ClientPointers = FALSE;
+              const BOOL ok = ::MiniDumpWriteDump(
+                  ::GetCurrentProcess(), ::GetCurrentProcessId(), file,
+                  MiniDumpNormal, info != nullptr ? &exception : nullptr,
+                  nullptr, nullptr);
+              ::CloseHandle(file);
+              MShabanLog(ok ? L"crash.dmp written"
+                            : L"crash.dmp: MiniDumpWriteDump failed");
+            } __except (EXCEPTION_EXECUTE_HANDLER) {
+              MShabanLog(L"crash.dmp: faulted while writing it");
+            }
+          }
+
           // A crash still leaves its reason behind: the exception code, where
           // it happened, and the module it happened in, written before Windows
           // takes the process away.
@@ -677,6 +710,17 @@ jobs:
                           info->ExceptionRecord->ExceptionAddress);
               MShabanLogModuleFor(L"FATAL where",
                                   info->ExceptionRecord->ExceptionAddress);
+              MShabanLogf(L"FATAL thread %lu", ::GetCurrentThreadId());
+              // The frame above KERNELBASE is the code that threw, so the whole
+              // stack is written with the same module resolution.
+              void* frames[62] = {};
+              const USHORT count = ::CaptureStackBackTrace(0, 62, frames, nullptr);
+              MShabanLogf(L"FATAL stack: %u frames",
+                          static_cast<unsigned>(count));
+              for (USHORT i = 0; i < count; ++i) {
+                MShabanLogModuleFor(L"  frame", frames[i]);
+              }
+              MShabanWriteDump(info);
               // A C++ throw (0xE06D7363) carries its type information in
               // ExceptionInformation[0]; reading the name out of that needs the
               // MSVC RTTI layout, which is not worth risking inside a crash
@@ -916,6 +960,7 @@ jobs:
             std::set_terminate([]() { MShabanLog(L"FATAL std::terminate"); });
             MShabanLogf(L"start  version=%s  pid=%lu", kMShabanVersion,
                         ::GetCurrentProcessId());
+            MShabanLogf(L"main thread id=%lu", ::GetCurrentThreadId());
             MShabanLogModules();
 
             // Initialize COM, so that it is available for use in the library and/or
