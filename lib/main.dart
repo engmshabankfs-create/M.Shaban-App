@@ -21,6 +21,7 @@ import 'lock_service.dart';
 import 'notices.dart';
 import 'notifications_page.dart';
 import 'settings_page.dart';
+import 'subscriptions.dart';
 import 'splash_screen.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -622,7 +623,19 @@ class _RootShellState extends State<RootShell> {
     });
   }
 
-  void _go(int i) => setState(() => _index = i);
+  void _go(int i) {
+    // Subscriptions is a page of its own, not a tab: it has its own back
+    // arrow, and the sidebar highlight stays on whatever tab he was on.
+    if (i == 4) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SubscriptionsPage(ar: AppScope.of(context).ar),
+        ),
+      );
+      return;
+    }
+    setState(() => _index = i);
+  }
 
   void _openConverter(BuildContext context) {
     final state = AppScope.of(context);
@@ -836,6 +849,7 @@ class _SideBar extends StatelessWidget {
                   _sideItem(1, Icons.grid_view_rounded, s.navTools),
                   _sideItem(2, Icons.star_rounded, s.navFavorites),
                   _sideItem(3, Icons.settings_rounded, s.navSettings),
+                  _sideItem(4, Icons.play_circle_outline_rounded, s.navSubscriptions),
                 ],
               ),
             ),
