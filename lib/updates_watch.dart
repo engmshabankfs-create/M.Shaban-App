@@ -85,6 +85,19 @@ bool _isNewer(String candidate, String installed) {
   return false;
 }
 
+/// Whether a check should raise the update notice. Only a version that is
+/// genuinely newer than the one installed, and not the one already announced,
+/// counts - an older or unreadable number never does.
+bool shouldAnnounce({
+  required String latest,
+  required String? seen,
+  required String installed,
+}) {
+  if (seen == null) return false;
+  if (latest == seen) return false;
+  return _isNewer(latest, installed);
+}
+
 /// The names shown in a notification when a tool appears. The keys are the
 /// ids used in tools_data.dart; a tool added there with an id this map does
 /// not know still gets its notification, it just shows the id itself.
@@ -135,7 +148,7 @@ Future<void> checkForNews({bool foreground = false}) async {
     return;
   }
 
-  if (_isNewer(latest, kAppVersion) && latest != seenVersion) {
+  if (shouldAnnounce(latest: latest, seen: seenVersion, installed: kAppVersion)) {
     // The moment there is real news is the moment to ask, if the phone has
     // never allowed notifications. Asked once per version, and only from the
     // open app - Android ignores the prompt from a background task.
@@ -181,6 +194,27 @@ void newsCallbackDispatcher() {
   });
 }
 
+/// The one periodic job the app registers: what it is called, how often it
+/// runs and that it survives the app being opened again.
+///
+/// Six hours is deliberate. A version ships a few times a week, so six hours is
+/// already far more often than the news changes, and a longer interval is more
+/// likely to be allowed to run on a phone that manages background work
+/// aggressively than a short one would be. [ExistingPeriodicWorkPolicy.keep]
+/// means opening the app never resets the schedule, which would otherwise push
+/// the next run further away every time he used it.
+class NewsTask {
+  const NewsTask();
+
+  String get uniqueName => _uniqueName;
+  String get taskName => _taskName;
+  Duration get frequency => const Duration(hours: 6);
+  ExistingPeriodicWorkPolicy get policy => ExistingPeriodicWorkPolicy.keep;
+  Constraints get constraints => Constraints(networkType: NetworkType.connected);
+}
+
+const NewsTask newsTask = NewsTask();
+
 /// Schedules the periodic check. Called once at startup; registering the same
 /// unique name again keeps the existing schedule instead of stacking another.
 Future<void> startNewsWatch() async {
@@ -188,11 +222,11 @@ Future<void> startNewsWatch() async {
   try {
     await Workmanager().initialize(newsCallbackDispatcher);
     await Workmanager().registerPeriodicTask(
-      _uniqueName,
-      _taskName,
-      frequency: const Duration(hours: 6),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-      constraints: Constraints(networkType: NetworkType.connected),
+      newsTask.uniqueName,
+      newsTask.taskName,
+      frequency: newsTask.frequency,
+      existingWorkPolicy: newsTask.policy,
+      constraints: newsTask.constraints,
     );
   } catch (_) {
     // Without a schedule the app still checks every time it opens.
