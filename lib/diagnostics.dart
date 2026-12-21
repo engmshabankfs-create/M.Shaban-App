@@ -94,6 +94,19 @@ class Diagnostics {
     });
   }
 
+  /// Leaves the mark the Windows runner waits for: this app painted a frame.
+  /// Absent after twelve seconds, the runner knows the window is empty and
+  /// offers the support path itself.
+  static void markPainted() {
+    try {
+      final dir = directory();
+      if (dir == null) return;
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      File('${dir.path}\\painted.txt')
+          .writeAsStringSync(DateTime.now().toIso8601String(), flush: true);
+    } catch (_) {}
+  }
+
   /// Captures the app's own surface a few seconds after it opens and writes it
   /// beside the diagnostics as `first-frame.png`.
   ///

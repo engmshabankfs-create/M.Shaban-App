@@ -556,6 +556,10 @@ jobs:
           #include <vector>
 
           #include "app_theme.h"
+          #include <shellapi.h>
+          #include <stdlib.h>
+          #include <thread>
+          #include <string>
           #include "flutter_window.h"
           #include "utils.h"
 
@@ -761,6 +765,125 @@ jobs:
                             g_diagBefore, after, L"first-frame");
           }
 
+          // ---- the support path ---------------------------------------------
+          // A window that never paints leaves the person with nothing to press,
+          // so everything here is plain Win32: it has to work when Flutter does
+          // not. The report is the four files the app already writes, packed by
+          // PowerShell into one zip, and the dialog carries his number.
+          namespace {
+
+          bool MShabanFileExists(const std::wstring& path) {
+            const DWORD a = ::GetFileAttributesW(path.c_str());
+            return a != INVALID_FILE_ATTRIBUTES &&
+                   (a & FILE_ATTRIBUTE_DIRECTORY) == 0;
+          }
+
+          void MShabanRunPowerShell(const std::wstring& command) {
+            std::wstring line = L"powershell -NoProfile -NonInteractive -WindowStyle Hidden -Command \"" + command + L"\"";
+            STARTUPINFOW si = {};
+            si.cb = sizeof(si);
+            PROCESS_INFORMATION pi = {};
+            if (::CreateProcessW(nullptr, &line[0], nullptr, nullptr, FALSE,
+                                 CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+              ::WaitForSingleObject(pi.hProcess, 30000);
+              ::CloseHandle(pi.hProcess);
+              ::CloseHandle(pi.hThread);
+            }
+          }
+
+          std::wstring MShabanBuildReport() {
+            const std::wstring dir = AppTheme::StateDir();
+            if (dir.empty()) return std::wstring();
+            const std::wstring sup = dir + L"\\support";
+            const std::wstring zip = sup + L"\\mshaban-report.zip";
+            std::wstring cmd = L"$d='" + dir + L"'; $s='" + sup + L"'; ";
+            cmd += L"if(Test-Path $s){Remove-Item -Recurse -Force $s}; ";
+            cmd += L"New-Item -ItemType Directory -Force -Path $s | Out-Null; ";
+            cmd += L"foreach($f in @('diag.txt','window-diag.txt','crash.txt','first-frame.png')){";
+            cmd += L" $p=Join-Path $d $f; if(Test-Path $p){Copy-Item $p $s} }; ";
+            cmd += L"$r=Join-Path $s 'README.txt'; ";
+            cmd += L"@('M.Shaban report','version see diag.txt','Send this file on WhatsApp to 01094517814','https://wa.me/201094517814') | Set-Content -Path $r -Encoding UTF8; ";
+            cmd += L"Compress-Archive -Path (Join-Path $s '*') -DestinationPath '" + zip + L"' -Force";
+            MShabanRunPowerShell(cmd);
+            return MShabanFileExists(zip) ? zip : std::wstring();
+          }
+
+          void MShabanReveal(const std::wstring& file) {
+            if (file.empty()) return;
+            std::wstring args = L"/select,\"" + file + L"\"";
+            ::ShellExecuteW(nullptr, L"open", L"explorer.exe", args.c_str(),
+                            nullptr, SW_SHOWNORMAL);
+          }
+
+          // One place, one wording: his number exactly as he wrote it, and the
+          // same number in the form a WhatsApp link needs.
+          const wchar_t* kMShabanSupportText =
+              L"\u0645\u062d\u0645\u062f \u0634\u0639\u0628\u0627\u0646\n"
+              L"01094517814\n"
+              L"https://wa.me/201094517814";
+
+          void MShabanSupportDialog(HWND owner, bool never_painted) {
+            const std::wstring text = std::wstring(
+                never_painted
+                    ? L"\u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u0634 "
+                      L"\u0642\u0627\u062f\u0631 \u064a\u0641\u062a\u062d.\n\n"
+                      L"\u0627\u0628\u0639\u062a \u0645\u0644\u0641 "
+                      L"\u0627\u0644\u0645\u0634\u0643\u0644\u0629 "
+                      L"\u0639\u0644\u0649 \u0627\u0644\u0648\u0627\u062a\u0633\u0627\u0628:\n"
+                    : L"\u0645\u0644\u0641 \u0627\u0644\u0645\u0634\u0643\u0644\u0629 "
+                      L"\u062c\u0627\u0647\u0632.\n\n"
+                      L"\u0627\u0628\u0639\u062a\u0647 \u0639\u0644\u0649 "
+                      L"\u0627\u0644\u0648\u0627\u062a\u0633\u0627\u0628:\n") +
+                kMShabanSupportText;
+            const int r = ::MessageBoxW(
+                owner, text.c_str(),
+                L"M.Shaban  -  \u0627\u0628\u0639\u062a \u0627\u0644\u0645\u0644\u0641 / "
+                L"\u062c\u0631\u0628 \u062a\u0627\u0646\u064a",
+                MB_YESNOCANCEL | MB_ICONWARNING | MB_SETFOREGROUND);
+            if (r == IDYES) {
+              MShabanReveal(MShabanBuildReport());
+            } else if (r == IDNO) {
+              // Remembered for the next launch: software rendering is what
+              // fixes a black window on the integrated adapters.
+              const std::wstring dir = AppTheme::StateDir();
+              if (!dir.empty()) {
+                FILE* f = nullptr;
+                const std::wstring mark = dir + L"\\software-render.txt";
+                if (_wfopen_s(&f, mark.c_str(), L"wb") == 0 && f != nullptr) {
+                  fputs("1", f);
+                  fclose(f);
+                }
+                wchar_t exe[MAX_PATH] = {};
+                if (::GetModuleFileNameW(nullptr, exe, MAX_PATH) > 0) {
+                  std::wstring cmdline = L"\"" + std::wstring(exe) + L"\"";
+                  STARTUPINFOW si = {};
+                  si.cb = sizeof(si);
+                  PROCESS_INFORMATION pi = {};
+                  if (::CreateProcessW(nullptr, &cmdline[0], nullptr, nullptr,
+                                       FALSE, 0, nullptr, nullptr, &si, &pi)) {
+                    ::CloseHandle(pi.hProcess);
+                    ::CloseHandle(pi.hThread);
+                  }
+                }
+                ::PostQuitMessage(0);
+              }
+            }
+          }
+
+          // Watches for the mark Flutter leaves when it paints. Nothing after
+          // twelve seconds means the window is empty, whoever is at fault.
+          void MShabanStartWatchdog(HWND hwnd) {
+            std::thread([hwnd]() {
+              ::Sleep(12000);
+              const std::wstring dir = AppTheme::StateDir();
+              if (dir.empty()) return;
+              if (MShabanFileExists(dir + L"\\painted.txt")) return;
+              MShabanSupportDialog(hwnd, true);
+            }).detach();
+          }
+
+          }  // namespace
+
           int APIENTRY wWinMain(HINSTANCE instance,
                                 HINSTANCE prev,
                                 wchar_t* command_line,
@@ -771,9 +894,33 @@ jobs:
               CreateAndAttachConsole();
             }
 
+            // The support entry in the start menu starts the same exe with
+            // --support. It never creates a Flutter window, so it works when
+            // the app itself cannot open.
+            if (std::wstring(command_line).find(L"--support") != std::wstring::npos) {
+              ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+              MShabanSupportDialog(nullptr, false);
+              ::CoUninitialize();
+              return EXIT_SUCCESS;
+            }
+
             // Initialize COM, so that it is available for use in the library and/or
             // plugins.
             ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+            // A previous launch that could not paint asked for this: the
+            // engine reads its switches from the environment before it starts.
+            {
+              const std::wstring dir = AppTheme::StateDir();
+              if (!dir.empty()) {
+                ::DeleteFileW((dir + L"\\painted.txt").c_str());
+                if (MShabanFileExists(dir + L"\\software-render.txt")) {
+                  _putenv_s("FLUTTER_ENGINE_SWITCHES", "1");
+                  _putenv_s("FLUTTER_ENGINE_SWITCH_1",
+                            "enable-software-rendering=true");
+                }
+              }
+            }
 
             flutter::DartProject project(L"data");
 
@@ -858,6 +1005,8 @@ jobs:
             WriteWindowDiag(window.GetHandle(), restored, x, y, width, height,
                             maximised ? 1 : 0, before, after, L"create");
 
+            MShabanStartWatchdog(window.GetHandle());
+
             ::MSG msg;
             while (::GetMessage(&msg, nullptr, 0, 0)) {
               if (msg.message == WM_CLOSE && msg.hwnd == window.GetHandle()) {
@@ -878,6 +1027,8 @@ jobs:
           grep -q 'ReadWindowState' windows/runner/main.cpp || { echo "::error::window state not read"; exit 1; }
           grep -q 'SaveWindowState' windows/runner/main.cpp || { echo "::error::window state not saved"; exit 1; }
           grep -q 'M.Shaban' windows/runner/main.cpp || { echo "::error::window title not set"; exit 1; }
+          grep -q 'MShabanStartWatchdog' windows/runner/main.cpp || { echo "::error::support watchdog missing"; exit 1; }
+          grep -q '01094517814' windows/runner/main.cpp || { echo "::error::support number missing"; exit 1; }
           # His own icon instead of Flutter's: the exe icon comes from the
           # resource file, and the window and taskbar take the same one.
           cp assets/app_icon.ico windows/runner/resources/app_icon.ico

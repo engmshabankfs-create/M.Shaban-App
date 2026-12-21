@@ -456,6 +456,11 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
         Diagnostics.captureWindowLater(_rootKey);
       });
     }
+    // The runner watches for this file: a window that never gets it is a
+    // window Flutter never painted, and the runner takes over from there.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Diagnostics.markPainted();
+    });
   }
 
   @override

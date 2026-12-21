@@ -1,11 +1,17 @@
 import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// The phone's own notifications: one channel for news about the app, and the
 /// permission ask that Android 13 and later require before anything can be
 /// posted. Nothing here talks to a server - these are local notifications,
 /// raised by the app itself when its own check finds something new.
+
+/// The universal APK, the file the download page serves under a fixed name.
+const String kApkDownloadUrl =
+    'https://github.com/engmshabankfs-create/M.Shaban-App/releases/download/'
+    'apk-latest/M.Shaban.apk';
 
 const String kNewsChannelId = 'ms_news';
 const String kNewsChannelName = 'أخبار M.Shaban';
@@ -24,6 +30,17 @@ Future<void> initNotifications() async {
   try {
     await _plugin.initialize(
       settings: const InitializationSettings(android: android),
+      // A tap on the update notice goes straight to the file. That way a new
+      // version can be installed from the phone's notification shade even if
+      // the app itself never opens.
+      onDidReceiveNotificationResponse: (response) {
+        if (response.payload == 'update') {
+          launchUrl(
+            Uri.parse(kApkDownloadUrl),
+            mode: LaunchMode.externalApplication,
+          ).catchError((_) => false);
+        }
+      },
     );
     _ready = true;
   } catch (_) {
