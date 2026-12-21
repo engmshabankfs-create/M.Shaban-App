@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'main.dart' show AppScope;
+import 'account_scope.dart';
 import 'theme.dart';
 import 'strings.dart';
 import 'units.dart';
@@ -13,6 +13,27 @@ class ConverterPage extends StatefulWidget {
 }
 
 class _ConverterPageState extends State<ConverterPage> {
+  /// The converter's own language. English by default, whatever the app is
+  /// set to: the tool is a sheet of engineering units and the app's language
+  /// has nothing to say about it. Kept on the device, so it comes back the
+  /// way he left it.
+  bool _ar = false;
+  static const String _langKey = 'ms_converter_ar';
+
+  Future<void> _loadLanguage() async {
+    try {
+      final saved = await AccountScope.getBool(_langKey);
+      if (saved != null && mounted) setState(() => _ar = saved);
+    } catch (_) {}
+  }
+
+  Future<void> _toggleLanguage() async {
+    setState(() => _ar = !_ar);
+    try {
+      await AccountScope.setBool(_langKey, _ar);
+    } catch (_) {}
+  }
+
   bool _loading = true;
   Category? _cat;
   Unit? _from;
@@ -23,6 +44,7 @@ class _ConverterPageState extends State<ConverterPage> {
   void initState() {
     super.initState();
     _load();
+    _loadLanguage();
   }
 
   /// Sensible starting pair per category (bar -> psi, C -> F, m -> ft ...).
@@ -73,7 +95,7 @@ class _ConverterPageState extends State<ConverterPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (_) => _CategorySheet(cats: UnitsRepo.categories),
+      builder: (_) => _CategorySheet(cats: UnitsRepo.categories, ar: _ar),
     );
     if (picked != null && mounted) _selectCategory(picked);
   }
@@ -107,7 +129,7 @@ class _ConverterPageState extends State<ConverterPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (_) => _UnitSheet(cat: cat, current: _to, exclude: exclude),
+      builder: (_) => _UnitSheet(cat: cat, current: _to, exclude: exclude, ar: _ar),
     );
     if (picked != null && mounted) setState(() => _to = picked);
   }
@@ -122,7 +144,7 @@ class _ConverterPageState extends State<ConverterPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (_) => _UnitSheet(cat: cat, current: isFrom ? _from : _to),
+      builder: (_) => _UnitSheet(cat: cat, current: isFrom ? _from : _to, ar: _ar),
     );
     if (picked != null && mounted) {
       setState(() {
@@ -163,12 +185,14 @@ class _ConverterPageState extends State<ConverterPage> {
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final s = S(state.ar);
+    final s = S(_ar);
     final theme = Theme.of(context);
     final cat = _cat;
 
-    return Scaffold(
+    // The tool's direction follows its own language, not the app's.
+    return Directionality(
+      textDirection: _ar ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
       appBar: AppBar(
         leading: IconButton(
           icon: Icon(
@@ -180,6 +204,21 @@ class _ConverterPageState extends State<ConverterPage> {
           onPressed: () => Navigator.of(context).pop(),
           tooltip: s.back,
         ),
+        actions: [
+          // The tool's own language switch. It changes this screen only: the
+          // app's language stays exactly as he set it.
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: TextButton.icon(
+              onPressed: _toggleLanguage,
+              icon: const Icon(Icons.translate_rounded, size: 17),
+              label: Text(
+                _ar ? 'English' : 'العربية',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -190,7 +229,7 @@ class _ConverterPageState extends State<ConverterPage> {
             ),
             if (cat != null)
               Text(
-                '${cat.name(s.ar)} · ${cat.units.length} ${s.unitsCount}',
+                '${cat.name(_ar)} · ${cat.units.length} ${s.unitsCount}',
                 style: TextStyle(
                   fontSize: 11.5,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -216,6 +255,7 @@ class _ConverterPageState extends State<ConverterPage> {
                 ),
               ],
             ),
+      ),
     );
   }
 
@@ -558,9 +598,10 @@ class _ConverterPageState extends State<ConverterPage> {
 }
 
 class _CategorySheet extends StatefulWidget {
-  const _CategorySheet({required this.cats});
+  const _CategorySheet({required this.cats, required this.ar});
 
   final List<Category> cats;
+  final bool ar;
 
   @override
   State<_CategorySheet> createState() => _CategorySheetState();
@@ -571,8 +612,7 @@ class _CategorySheetState extends State<_CategorySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final s = S(state.ar);
+    final s = S(widget.ar);
     final theme = Theme.of(context);
     final list = widget.cats.where((c) {
       if (_q.trim().isEmpty) return true;
@@ -674,11 +714,13 @@ class _UnitSheet extends StatefulWidget {
   const _UnitSheet({
     required this.cat,
     required this.current,
+    required this.ar,
     this.exclude = const <String>{},
   });
 
   final Category cat;
   final Unit? current;
+  final bool ar;
 
   /// Units left out of the list (the pair already on the card).
   final Set<String> exclude;
@@ -692,8 +734,7 @@ class _UnitSheetState extends State<_UnitSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final s = S(state.ar);
+    final s = S(widget.ar);
     final theme = Theme.of(context);
     final list = widget.cat.units.where((u) {
       if (widget.exclude.contains(u.id)) return false;

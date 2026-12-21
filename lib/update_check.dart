@@ -165,6 +165,28 @@ Map<String, dynamic>? _pickAsset(
   return null;
 }
 
+/// The newest published version, read straight from the release notes.
+///
+/// The news check uses this so a notification never depends on the site's
+/// version.json being edited by hand. Null when GitHub cannot be reached.
+Future<String?> latestReleaseVersion() async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  try {
+    final request = await client.getUrl(Uri.parse(_releaseApi));
+    request.headers.set('Accept', 'application/vnd.github+json');
+    request.headers.set('User-Agent', 'M.Shaban-App');
+    final response = await request.close();
+    if (response.statusCode != 200) return null;
+    final body = await response.transform(utf8.decoder).join();
+    final json = jsonDecode(body) as Map<String, dynamic>;
+    return _versionOf(json, windows: false);
+  } catch (_) {
+    return null;
+  } finally {
+    client.close(force: true);
+  }
+}
+
 String? _versionOf(Map<String, dynamic> release, {required bool windows}) {
   final notes = release['body'] as String? ?? '';
   // Each platform reads its own line, so a Windows-only build can never show

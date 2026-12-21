@@ -89,6 +89,14 @@ class ToolTransfer {
     return false;
   }
 
+  // The app has the last word on paper. A tool sets its own @page while it
+  // prepares the print, and a rule that arrives later wins: this one is
+  // appended at the moment of printing, so the page is A4 portrait with the
+  // wide boards shrunk to fit instead of running off the sheet.
+  // Printing is the site's, exactly. The site prints correctly, so the app
+  // adds nothing to the paper: no page size, no column widths, no scaling.
+  // The only app-side rules are the ones in tool_webview's injected CSS, and
+  // those hide what the app itself put on the page, never the tool's report.
   var nativePrint = window.print;
   window.print = function () {
     var b = bridge();
