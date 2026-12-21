@@ -65,8 +65,23 @@ Future<void> _start() async {
   // covers that load. Until the reads land the app follows the system's own
   // light/dark setting, which is the colour the launch window was already
   // painted in.
-  state.dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-      Brightness.dark;
+  // The opening paints the logo and the name in the theme, so the theme has to
+  // be known before its first frame - otherwise a dark-mode phone opens on the
+  // light logo. This is one preferences read of one bool the app already keeps
+  // for exactly this: the resolved theme, written on every change, outside any
+  // account so it is readable before the account is. Everything heavier still
+  // waits for the opening to have its frames.
+  bool? remembered;
+  try {
+    final prefs = await SharedPreferences.getInstance()
+        .timeout(const Duration(milliseconds: 800));
+    remembered = prefs.getBool('ms_dark_global');
+  } catch (_) {}
+  state.dark = remembered ??
+      (WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+          Brightness.dark);
+  DartLog.line('dart: opening theme ${state.dark ? 'dark' : 'light'}'
+      '${remembered == null ? ' (from the system)' : ' (remembered)'}');
   appDark.value = state.dark;
   DartLog.line('dart: calling runApp');
   runApp(MSApp(state: state));
@@ -320,6 +335,12 @@ class AppState extends ChangeNotifier {
   Future<void> _rememberTheme() async {
     try {
       await AccountScope.setBool('ms_dark', dark);
+    } catch (_) {}
+    // The same value outside any account, so the opening can read it before
+    // the account is known and paint in the right theme from its first frame.
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('ms_dark_global', dark);
     } catch (_) {}
     // The Windows runner paints the window before Flutter exists, so it needs
     // the colour in a place it can read without the engine: a small file
