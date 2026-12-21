@@ -787,7 +787,31 @@ jobs:
             if (!GetWindowPlacement(window, &placement)) {
               return;
             }
-            const RECT r = placement.rcNormalPosition;
+            // Clamped the same way the window is placed: a normal rectangle
+            // the size of the work area is exactly what made restore-down look
+            // broken, so it is never written down.
+            RECT r = placement.rcNormalPosition;
+            {
+              MONITORINFO mi = {};
+              mi.cbSize = sizeof(mi);
+              const HMONITOR mon =
+                  ::MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST);
+              if (::GetMonitorInfoW(mon, &mi)) {
+                const int areaW = mi.rcWork.right - mi.rcWork.left;
+                const int areaH = mi.rcWork.bottom - mi.rcWork.top;
+                if (r.right - r.left >= areaW - 40 ||
+                    r.bottom - r.top >= areaH - 40) {
+                  int w = 1280 < areaW - 160 ? 1280 : areaW - 160;
+                  int h = 820 < areaH - 120 ? 820 : areaH - 120;
+                  if (w < 320) w = 320;
+                  if (h < 240) h = 240;
+                  r.left = mi.rcWork.left + (areaW - w) / 2;
+                  r.top = mi.rcWork.top + (areaH - h) / 2;
+                  r.right = r.left + w;
+                  r.bottom = r.top + h;
+                }
+              }
+            }
             const int maximised = placement.showCmd == SW_SHOWMAXIMIZED ? 1 : 0;
             const std::wstring path = dir + L"\\window.txt";
             FILE* file = nullptr;
@@ -974,6 +998,13 @@ jobs:
             // written on close but never used to size the window - restoring it
             // gave him a window that was neither what he had saved nor the whole
             // screen, and that is the thing he asked to stop.
+            // Two rectangles matter: the one the window shows at, and the
+            // "normal" rectangle Windows restores down to. Both used to be the
+            // work area, so restoring down landed on a window the size of the
+            // screen and looked like nothing had been restored. The normal
+            // rectangle is a real window now - 1280x820, centred - and it is
+            // never allowed within a margin of the work area, so restore-down
+            // always shrinks and maximise always fills the screen.
             int x = 80, y = 60, width = 1280, height = 820;
             bool maximised = true;
             const bool restored = false;
@@ -983,29 +1014,19 @@ jobs:
               const HMONITOR primary =
                   ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
               if (::GetMonitorInfoW(primary, &mi)) {
-                x = mi.rcWork.left;
-                y = mi.rcWork.top;
-                width = mi.rcWork.right - mi.rcWork.left;
-                height = mi.rcWork.bottom - mi.rcWork.top;
-              }
-            }
-            // Kept for the saved state written on close.
-            {
-              const POINT probe = {x + 40, y + 20};
-              const HMONITOR mon =
-                  ::MonitorFromPoint(probe, MONITOR_DEFAULTTONEAREST);
-              MONITORINFO mi = {};
-              mi.cbSize = sizeof(mi);
-              if (::GetMonitorInfoW(mon, &mi)) {
                 const RECT area = mi.rcWork;
-                const bool offRight = x > area.right - 120;
-                const bool offBottom = y > area.bottom - 80;
-                const bool offLeft = x + width < area.left + 120;
-                const bool offTop = y + height < area.top + 60;
-                if (offLeft || offRight || offTop || offBottom) {
-                  x = area.left + 40;
-                  y = area.top + 40;
-                }
+                const int areaW = area.right - area.left;
+                const int areaH = area.bottom - area.top;
+                int maxW = areaW - 160;
+                int maxH = areaH - 120;
+                if (maxW < 480) maxW = areaW > 200 ? areaW - 80 : areaW;
+                if (maxH < 360) maxH = areaH > 160 ? areaH - 80 : areaH;
+                width = 1280 < maxW ? 1280 : maxW;
+                height = 820 < maxH ? 820 : maxH;
+                if (width < 320) width = 320;
+                if (height < 240) height = 240;
+                x = area.left + (areaW - width) / 2;
+                y = area.top + (areaH - height) / 2;
               }
             }
             g_showCommand = maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;

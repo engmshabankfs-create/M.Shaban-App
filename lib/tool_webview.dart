@@ -353,6 +353,9 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
         document.documentElement.setAttribute('data-theme', v);
         var roots = document.querySelectorAll('.esp-root');
         for (var i = 0; i < roots.length; i++) roots[i].setAttribute('data-theme', v);
+        // The page's own choice is written too, so its next visit starts in
+        // the theme that was last on screen, not the one it had before.
+        try { localStorage.setItem('esp-theme', v); } catch (e) {}
         report();
       }
       document.addEventListener('click', function (e) {
@@ -360,12 +363,22 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
         if (!btn) return;
         var before = isDark();
         setTimeout(function () {
-          if (isDark() !== before) return; // the page did it itself
-          paint(!before);
-        }, 80);
+          // The page had its turn. If the screen did not follow the finger -
+          // the page's own script did not run, or it wrote its theme where
+          // nothing reads it - the app sets it here, so the button is never
+          // dead. Whichever way it went, the app remembers it as the choice,
+          // so a later load event cannot undo the tap.
+          if (isDark() === before) paint(!before);
+          DESIRED = isDark();
+          report();
+        }, 90);
       }, true);
 
-      window.__msApplyTheme = function (dark) {
+      // The theme the app wants. A tool page that restores its own saved
+      // theme after the app has spoken (the ESP page does it on pageshow) is
+      // put back to the app's theme when it says it is ready, not on a timer.
+      var DESIRED = null;
+      function apply(dark) {
         if (isDark() === !!dark) return;
         var btn = document.querySelector(BTN);
         if (btn) {
@@ -378,7 +391,15 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
         } else {
           paint(!!dark);
         }
+      }
+      window.__msApplyTheme = function (dark) {
+        DESIRED = !!dark;
+        apply(dark);
       };
+      function settle() {
+        if (DESIRED === null) return;
+        apply(DESIRED);
+      }
       var mo = new MutationObserver(report);
       mo.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme', 'class']});
       document.addEventListener('DOMContentLoaded', function () {
@@ -386,8 +407,10 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
           mo.observe(document.body, {attributes: true, attributeFilter: ['data-theme', 'class']});
         }
         report();
+        settle();
       });
-window.addEventListener('load', report);
+      window.addEventListener('load', function () { report(); settle(); });
+      window.addEventListener('pageshow', settle);
       // Tools flip their theme in more than one way, so the app is told on a
       // short beat as well as on every mutation.
       setInterval(report, 700);
