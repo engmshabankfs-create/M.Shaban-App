@@ -1066,7 +1066,21 @@ jobs:
                 SaveWindowState(msg.hwnd);
               }
               ::TranslateMessage(&msg);
-              ::DispatchMessage(&msg);
+              // A C++ exception thrown while a window message is being handled
+              // - inside Flutter's window procedure, in code compiled into this
+              // exe, anywhere down that chain - used to take the whole process
+              // with it. Now it is written down with the message that caused it
+              // and the loop carries on, so the window stays and we learn which
+              // message it was.
+              try {
+                ::DispatchMessage(&msg);
+              } catch (const std::exception& e) {
+                MShabanLogf(L"caught while dispatching message 0x%04X: %hs",
+                            static_cast<unsigned>(msg.message), e.what());
+              } catch (...) {
+                MShabanLogf(L"caught while dispatching message 0x%04X: unknown",
+                            static_cast<unsigned>(msg.message));
+              }
             }
 
             MShabanLog(L"message loop ended");
@@ -1124,6 +1138,12 @@ jobs:
               p.write_text(s)
           PYEOF
           grep -q MShabanAfterFirstFrame windows/runner/flutter_window.cpp || { echo "::error::the first-frame show was not hooked"; exit 1; }
+          # A map file for every Windows build: an address in a crash log is
+          # worth nothing without the function it belongs to.
+          if ! grep -q '/MAP' windows/CMakeLists.txt; then
+            printf '\n# Address-to-function map for reading crash logs.\nset(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /MAP")\n' >> windows/CMakeLists.txt
+          fi
+          grep -q '/MAP' windows/CMakeLists.txt || { echo "::error::no map file will be produced"; exit 1; }
           w=windows/runner/win32_window.cpp
           sed -i '0,/#include "win32_window.h"/s||#include "resource.h"\n#include "win32_window.h"|' "$w"
           sed -i 's|window_class.hIcon = LoadIcon(window_class.hInstance, IDI_APPLICATION);|window_class.hIcon = LoadIcon(window_class.hInstance, IDI_APP_ICON);|' "$w"
@@ -1285,6 +1305,7 @@ jobs:
           name: M.Shaban-Windows-x64
           path: |
             M.Shaban-Windows.zip
+            build/windows/x64/runner/Release/m_shaban_app.map
             M.Shaban-Setup.exe
           if-no-files-found: warn
 
