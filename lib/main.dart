@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,6 +26,7 @@ import 'subscriptions.dart';
 import 'splash_screen.dart';
 import 'strings.dart';
 import 'theme.dart';
+import 'support.dart';
 import 'theme_bridge.dart';
 import 'tool_actions.dart';
 import 'tool_webview.dart';
@@ -451,6 +453,9 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (!_state.ready) _state.init();
+    // A way to ask for help without finding anything on screen: the window has
+    // the keyboard even when it shows nothing, so Ctrl+Shift+S works blind.
+    HardwareKeyboard.instance.addHandler(_supportShortcut);
     if (!kIsWeb && Platform.isWindows) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Diagnostics.captureWindowLater(_rootKey);
@@ -465,8 +470,21 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_supportShortcut);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  bool _supportShortcut(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    final keys = HardwareKeyboard.instance;
+    final hit = event.logicalKey == LogicalKeyboardKey.keyS &&
+        keys.isControlPressed &&
+        keys.isShiftPressed;
+    if (!hit) return false;
+    final ctx = _rootKey.currentContext;
+    if (ctx != null) SupportReport.showSupport(ctx);
+    return true;
   }
 
   /// The phone's theme changed: the app follows it live, header included.

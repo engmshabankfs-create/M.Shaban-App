@@ -992,13 +992,17 @@ jobs:
             WINDOWPLACEMENT place = {};
             place.length = sizeof(place);
             place.flags = WPF_SETMINPOSITION;
-            place.showCmd = maximised ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
             place.rcNormalPosition.left = x;
             place.rcNormalPosition.top = y;
             place.rcNormalPosition.right = x + width;
             place.rcNormalPosition.bottom = y + height;
+            // Placed, but not shown. The window first appears in the
+            // first-frame callback, with Flutter's frame already in it. Showing
+            // it before that is what left an empty window on screen, and on
+            // some adapters Windows kept compositing the empty surface until
+            // the window was moved.
+            place.showCmd = SW_HIDE;
             ::SetWindowPlacement(window.GetHandle(), &place);
-            ::ShowWindow(window.GetHandle(), place.showCmd);
             RECT after = {};
             ::GetWindowRect(window.GetHandle(), &after);
             g_diagBefore = before;
@@ -1055,17 +1059,21 @@ jobs:
               s = s.replace('#include "flutter_window.h"',
                             '#include "flutter_window.h"\n\nextern void MShabanAfterFirstFrame(HWND);', 1)
               call = "    this->Show();"
-              after = (call + "\n"
-                       "    // Flutter shows the window with SW_SHOWNORMAL here, which undoes the\n"
-                       "    // maximise the runner asked for. Put that state back in this same\n"
-                       "    // callback, so nothing that runs later can override it, and then\n"
-                       "    // record what Windows actually did.\n"
-                       "    ::MShabanAfterFirstFrame(this->GetHandle());")
+              after = ("    // Flutter's template shows the window here, before it has a frame to\n"
+                       "    // put in it. Wait for the first frame instead: the window is created\n"
+                       "    // hidden and first appears already painted, at its final size.\n"
+                       "    flutter_controller_->engine()->SetNextFrameCallback([this]() {\n"
+                       "      ::MShabanAfterFirstFrame(this->GetHandle());\n"
+                       "    });")
               s = s.replace(call, after, 1)
               p.write_text(s)
           PYEOF
           grep -q MShabanAfterFirstFrame windows/runner/flutter_window.cpp || { echo "::error::the first-frame show was not hooked"; exit 1; }
           w=windows/runner/win32_window.cpp
+          # The template creates the window visible, so it would already be on
+          # screen - empty - before the first frame. Create it hidden instead.
+          sed -i 's/WS_OVERLAPPEDWINDOW | WS_VISIBLE/WS_OVERLAPPEDWINDOW/' "$w"
+          grep -q 'WS_OVERLAPPEDWINDOW | WS_VISIBLE' "$w" && { echo "::error::window still created visible"; exit 1; }
           sed -i '0,/#include "win32_window.h"/s||#include "resource.h"\n#include "win32_window.h"|' "$w"
           sed -i 's|window_class.hIcon = LoadIcon(window_class.hInstance, IDI_APPLICATION);|window_class.hIcon = LoadIcon(window_class.hInstance, IDI_APP_ICON);|' "$w"
           grep -q 'IDI_APP_ICON' "$w" || { echo "::error::window icon not patched"; exit 1; }
