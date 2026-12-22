@@ -71,6 +71,10 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _probe;
   String _videoState = '';
 
+  /// The last line the player page logged, kept so a script error shows on the
+  /// failure screen instead of only in a debug console nobody is watching.
+  String _console = '';
+
   /// Windows only: the decrypted file handed to the system player. Deleted as
   /// soon as the page closes.
   File? _tempFile;
@@ -475,6 +479,11 @@ class _PlayerPageState extends State<PlayerPage> {
       webViewEnvironment: _environment,
       initialUrlRequest: URLRequest(url: WebUri(server.pageUri.toString())),
       initialSettings: InAppWebViewSettings(
+        // The webview is drawn as a real Android surface inside this window,
+        // not as a copy of a virtual display. A secure window and a copied
+        // surface do not mix: the copy comes back empty, which is exactly a
+        // player that asks for nothing and shows an error.
+        useHybridComposition: true,
         javaScriptEnabled: true,
         transparentBackground: false,
         mediaPlaybackRequiresUserGesture: false,
@@ -502,6 +511,7 @@ class _PlayerPageState extends State<PlayerPage> {
       },
       onConsoleMessage: (_, message) {
         debugPrint('[player-page] ${message.messageLevel}: ${message.message}');
+        _console = '${message.messageLevel}: ${message.message}';
       },
     );
   }
@@ -613,6 +623,25 @@ class _PlayerPageState extends State<PlayerPage> {
               style: const TextStyle(fontSize: 12.5, height: 1.7, color: Colors.white54),
             ),
             const SizedBox(height: 10),
+            // Always on the screen, not behind a button: where it stopped, and
+            // whether the player ever asked for a byte.
+            Text(
+              'المرحلة: $_stage · طلبات: $reqs · بايت: $served',
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.rtl,
+              style: const TextStyle(fontSize: 11.5, height: 1.6, color: Color(0xFF98989D)),
+            ),
+            if (_console.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  _console,
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontSize: 10.5, color: Color(0xFF6C6C70)),
+                ),
+              ),
+            const SizedBox(height: 4),
             TextButton(
               onPressed: () => setState(() => _showDetail = !_showDetail),
               child: Text(
