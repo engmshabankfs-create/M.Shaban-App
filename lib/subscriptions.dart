@@ -163,6 +163,7 @@ class Subscriptions extends ChangeNotifier {
     List<Package> packageList = const <Package>[],
   }) {
     restored = true;
+    checking = false;
     me = subscriber;
     courses = list;
     packages = packageList;
@@ -183,6 +184,12 @@ class Subscriptions extends ChangeNotifier {
   String? errorEn;
   bool restored = false;
 
+  /// True while a stored session is being checked. The section shows the
+  /// branded loading screen for exactly this long: until it is known whether
+  /// there is a session, so the sign-in form is never drawn and then pulled
+  /// away from someone who is already signed in.
+  bool checking = false;
+
   String get username => me?.username ?? '';
 
   /// The email Firebase knows this student by.
@@ -194,6 +201,8 @@ class Subscriptions extends ChangeNotifier {
   Future<void> restore() async {
     if (restored) return;
     restored = true;
+    checking = true;
+    notifyListeners();
     try {
       final refresh = await _store.read(key: _kTokenKey);
       if (refresh == null || refresh.isEmpty) return;
@@ -203,6 +212,9 @@ class Subscriptions extends ChangeNotifier {
       await _load(token.$1, email, token.$2);
     } catch (_) {
       // A stored session that cannot be restored is simply not signed in.
+    } finally {
+      checking = false;
+      notifyListeners();
     }
   }
 
@@ -989,7 +1001,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               // Narrow enough to stay a comfortable column on a phone, wide
               // enough that a desktop window shows two courses side by side.
               constraints: const BoxConstraints(maxWidth: 700),
-              child: _subs.me == null ? _signIn(c, s) : _inside(c, s),
+              child: _subs.checking
+                  ? _checking(c)
+                  : (_subs.me == null ? _signIn(c, s) : _inside(c, s)),
             ),
           ),
         ),
@@ -1013,6 +1027,37 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         border: Border.all(color: c.separator),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    );
+  }
+
+  /// While the stored session is being checked: the mark, a quiet spinner and
+  /// one line. Nothing that looks like a form, so there is nothing to flash.
+  Widget _checking(AppColors c) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 64),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            dark ? 'assets/logo_dark.png' : 'assets/logo.png',
+            width: 74,
+            height: 74,
+            filterQuality: FilterQuality.medium,
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            ar ? 'بنتأكد من حسابك…' : 'Checking your account…',
+            style: TextStyle(fontSize: 12.5, color: c.secondary),
+          ),
+        ],
+      ),
     );
   }
 
