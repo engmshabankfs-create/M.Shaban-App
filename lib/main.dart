@@ -998,8 +998,41 @@ class _SideBar extends StatelessWidget {
                   _sideItem(0, Icons.home_rounded, s.navHome),
                   _sideItem(1, Icons.grid_view_rounded, s.navTools),
                   _sideItem(2, Icons.star_rounded, s.navFavorites),
-                  _sideItem(3, Icons.settings_rounded, s.navSettings),
                   _sideItem(4, Icons.play_circle_outline_rounded, s.navSubscriptions),
+                  _sideItem(3, Icons.settings_rounded, s.navSettings),
+                  // Last two in the list, next to each other: Settings, then
+                  // support. They are part of the list, not pinned to the
+                  // bottom of the window, and everything under them is space.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
+                    child: Hover(
+                      radius: 11,
+                      shadow: false,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(11),
+                        onTap: () => Support.open(context, ar: s.ar),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 11, vertical: 11),
+                          child: Row(
+                            children: [
+                              Icon(Icons.support_agent_rounded,
+                                  size: 19, color: colors.secondary),
+                              const SizedBox(width: 11),
+                              Text(
+                                s.ar ? 'تواصل مع الدعم' : 'Contact support',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: colors.text,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1029,37 +1062,6 @@ class _SideBar extends StatelessWidget {
             child: Text(
               s.designedBy,
               style: TextStyle(fontSize: 9.5, color: colors.secondary),
-            ),
-          ),
-          // The very last thing in the sidebar: how to reach him about a
-          // problem with the tools.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-            child: Hover(
-              radius: 11,
-              shadow: false,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(11),
-                onTap: () => Support.open(context, ar: s.ar),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-                  child: Row(
-                    children: [
-                      Icon(Icons.support_agent_rounded,
-                          size: 18, color: colors.secondary),
-                      const SizedBox(width: 10),
-                      Text(
-                        s.ar ? 'تواصل مع الدعم' : 'Contact support',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: colors.text,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             ),
           ),
         ],

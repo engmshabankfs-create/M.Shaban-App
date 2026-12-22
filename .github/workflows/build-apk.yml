@@ -271,14 +271,16 @@ jobs:
         run: flutter test test/tool_assets_test.dart
 
       - name: Prepare the launcher icon
-        # The launcher icon is the same Polished Metal icon Windows uses, so the
-        # phone and the desktop show one app. Android masks an adaptive icon's
-        # foreground to a shape, so the plate is committed full-bleed and the
-        # background is the plate's own edge colour: whatever shape the
-        # launcher picks, no white ring appears around it.
+        # One artwork, the one he confirmed on the opening screen: the dark mark,
+        # assets/logo_dark.png. Not a redraw, not a variant - the same file the
+        # opening draws, on the app's own dark background so the light ring in
+        # the mark reads. Android masks an adaptive foreground to a shape, so the
+        # mark is scaled into the safe zone and the background is a colour, which
+        # is what keeps it whole whatever shape the launcher picks. Windows takes
+        # the same picture, turned into a multi-size .ico.
         run: |
           set -euo pipefail
-          src=assets/icon_android.png
+          src=assets/logo_dark.png
           test -s "$src" || { echo "::error::missing $src"; exit 1; }
           if ! command -v convert >/dev/null; then
             echo "installing ImageMagick"
@@ -287,16 +289,19 @@ jobs:
           fi
           command -v convert >/dev/null || { echo "::error::ImageMagick is not available"; exit 1; }
           mkdir -p assets/generated
-          # 1. adaptive foreground: the plate edge to edge, so the mask cuts
-          #    the plate and not a white margin around it
-          convert "$src" -resize 1024x1024 -background none -gravity center -extent 1024x1024 PNG32:assets/generated/icon_fg.png
-          # 2. legacy square fallback at 512 on the plate's own edge colour
-          convert "$src" -resize 512x512 -background '#D9E5F6' -gravity center -extent 512x512 PNG24:assets/generated/icon_square.png
-          for f in assets/generated/icon_fg.png assets/generated/icon_square.png; do
+          bg='#1C1C1E'
+          # adaptive foreground: the mark inside the 66% safe zone, on nothing
+          convert "$src" -resize 640x640 -background none -gravity center -extent 1024x1024 PNG32:assets/generated/icon_fg.png
+          # legacy square and the Windows icon: the same mark on the dark plate
+          convert "$src" -resize 640x640 -background "$bg" -gravity center -extent 1024x1024 PNG24:assets/generated/icon_full.png
+          convert assets/generated/icon_full.png -resize 512x512 PNG24:assets/generated/icon_square.png
+          convert assets/generated/icon_full.png -define icon:auto-resize=256,128,96,64,48,40,32,24,20,16 assets/app_icon.ico
+          for f in assets/generated/icon_fg.png assets/generated/icon_square.png assets/app_icon.ico; do
             test -s "$f" || { echo "::error::$f was not generated"; exit 1; }
           done
           echo "foreground: $(identify -format '%wx%h %[channels] opaque=%[opaque]' assets/generated/icon_fg.png)"
-          echo "square:     $(identify -format '%wx%h %[channels] opaque=%[opaque]' assets/generated/icon_square.png)"
+          echo "square:     $(identify -format '%wx%h' assets/generated/icon_square.png)"
+          echo "windows ico: $(identify -format '%wx%h ' assets/app_icon.ico | wc -w) sizes"
           test "$(identify -format '%[opaque]' assets/generated/icon_fg.png)" = "False" \
             || { echo "::error::the adaptive foreground came out with no transparency"; exit 1; }
           python3 - <<'PYEOF'
@@ -305,7 +310,7 @@ jobs:
           s = p.read_text()
           s = re.sub(r"^\s*image_path:.*$", "  image_path: 'assets/generated/icon_square.png'", s, count=1, flags=re.M)
           s = re.sub(r"^\s*adaptive_icon_foreground:.*$", "  adaptive_icon_foreground: 'assets/generated/icon_fg.png'", s, count=1, flags=re.M)
-          s = re.sub(r"^\s*adaptive_icon_background:.*$", "  adaptive_icon_background: '#D9E5F6'", s, count=1, flags=re.M)
+          s = re.sub(r"^\s*adaptive_icon_background:.*$", "  adaptive_icon_background: '#1C1C1E'", s, count=1, flags=re.M)
           p.write_text(s)
           PYEOF
           sed -n '/^flutter_launcher_icons:/,$p' pubspec.yaml
