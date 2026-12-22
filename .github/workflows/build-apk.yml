@@ -194,7 +194,7 @@ jobs:
             echo "signing from the repository secret"
           else
             echo "::warning::the release secrets are not set yet - falling back to the tracked keystore"
-            test -f android_build_key.jks || { echo "::error::no keystore at all: neither the secret nor the tracked file is there"; exit 1; }
+            test -f android_build_key.jks || { echo "::error::the release secrets are missing and the tracked keystore is gone: there is nothing to sign with"; exit 1; }
           fi
 
       - name: Release signing
@@ -226,7 +226,12 @@ jobs:
           set -euo pipefail
           alias=$(grep '^keyAlias=' key.properties | cut -d= -f2)
           store=$(grep '^storePassword=' key.properties | cut -d= -f2)
-          out=$(keytool -list -v -keystore android_build_key.jks -alias "$alias" -storepass "$store" 2>/dev/null)
+          # The keystore is not in the tree: key.properties names where it is,
+          # and that is the file to read. A hardcoded path here failed the build
+          # the first time the file moved out of the repository.
+          ks=$(sed -n 's/^storeFile=//p' key.properties | tr -d '\r')
+          test -f "$ks" || { echo "::error::the keystore key.properties names is not there: $ks"; exit 1; }
+          out=$(keytool -list -v -keystore "$ks" -alias "$alias" -storepass "$store" 2>/dev/null)
           echo "$out" | grep -E 'SHA1:|SHA256:' || true
           echo "$out" | grep 'SHA1:' | sed 's/^ *//' | while IFS= read -r l; do echo "::warning title=sha1::$l"; done
           echo "$out" | grep 'SHA256:' | sed 's/^ *//' | while IFS= read -r l; do echo "::warning title=sha256::$l"; done
