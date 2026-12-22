@@ -126,9 +126,24 @@ jobs:
           # allows with this permission. The FileProvider comes from the
           # open_filex plugin's own manifest, so nothing else is needed here.
           sed -i 's|xmlns:android="http://schemas.android.com/apk/res/android"|xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"|' "$m"
-          # The lesson player serves the video from a loopback HTTP server, and
-          # Android blocks cleartext HTTP for a WebView by default.
-          sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$m"
+          # The lesson player serves the video from a loopback HTTP server.
+          # A network security config shipped by a dependency forbids cleartext
+          # outright, and that file OVERRIDES android:usesCleartextTraffic - so
+          # the app ships its own config that allows cleartext to the loopback
+          # address only, and everything else stays https-only.
+          cfg=android/app/src/main/res/xml/network_security_config.xml
+          mkdir -p "$(dirname "$cfg")"
+          printf '%s\n' \
+            '<?xml version="1.0" encoding="utf-8"?>' \
+            '<network-security-config>' \
+            '    <base-config cleartextTrafficPermitted="false" />' \
+            '    <domain-config cleartextTrafficPermitted="true">' \
+            '        <domain includeSubdomains="false">127.0.0.1</domain>' \
+            '        <domain includeSubdomains="false">localhost</domain>' \
+            '    </domain-config>' \
+            '</network-security-config>' > "$cfg"
+          sed -i 's|<application|<application android:networkSecurityConfig="@xml/network_security_config" android:usesCleartextTraffic="true"|' "$m"
+          grep -q 'networkSecurityConfig' "$m" || { echo '::error::networkSecurityConfig was not injected'; exit 1; }
           sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />\n\n    <application|' "$m"
           grep -n 'REQUEST_INSTALL_PACKAGES\|xmlns:tools' "$m"
           # The launch window is the first thing Android draws, before Flutter's
@@ -354,6 +369,27 @@ jobs:
             echo "::error title=apk-universal::$line"
           done
           exit $code
+
+      - name: Check the release manifest allows the loopback player
+        # The lesson player serves the video from http://127.0.0.1, and a
+        # network security config shipped by a dependency overrides
+        # android:usesCleartextTraffic. This reads the manifest out of the built
+        # APK itself, so the build fails here instead of on his phone.
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          aapt2=$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          [ -n "$aapt2" ] || { echo '::error::aapt2 not found'; exit 1; }
+          dump=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+          echo "$dump" | grep -E 'usesCleartextTraffic|networkSecurityConfig' || true
+          echo "$dump" | grep -qE 'usesCleartextTraffic[^=]*=true' \
+            || { echo '::error::the APK manifest does not allow cleartext'; exit 1; }
+          echo "$dump" | grep -q 'networkSecurityConfig' \
+            || { echo '::error::the APK manifest carries no network security config'; exit 1; }
+          test -f android/app/src/main/res/xml/network_security_config.xml \
+            || { echo '::error::the loopback network security config is missing'; exit 1; }
+          grep -q '127.0.0.1' android/app/src/main/res/xml/network_security_config.xml \
+            || { echo '::error::the network security config does not allow the loopback'; exit 1; }
 
       - name: Check both architectures are inside the universal APK
         # Proves the file really is universal, and that no emulator-only
