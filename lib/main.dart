@@ -92,19 +92,8 @@ Future<void> _start() async {
   // stutter. The first frames of the opening get the isolate to themselves,
   // then the reads start; a failure marks the state usable rather than leaving
   // the app on the opening.
-  unawaited(() async {
-    await SchedulerBinding.instance.endOfFrame;
-    await SchedulerBinding.instance.endOfFrame;
-    await SchedulerBinding.instance.endOfFrame;
-    try {
-      DartLog.line('dart: state.init started');
-      await state.init().timeout(const Duration(seconds: 8));
-      DartLog.line('dart: state.init finished');
-    } catch (e) {
-      DartLog.line('dart: state.init threw $e');
-      state.markReady();
-    }
-  }());
+  // The reads are started by the opening, when it has finished playing - see
+  // _introFinished in _MSAppState. Nothing here may run while it animates.
   // The background check for a new version or a new tool. Scheduled, not run:
   // it asks Android to wake the app about every six hours, network permitting.
   DartLog.line('dart: starting the news watch');
@@ -527,6 +516,29 @@ class MSApp extends StatefulWidget {
   State<MSApp> createState() => _MSAppState();
 }
 
+/// The moment between the opening and the app: the reads are landing, and
+/// there is nothing to animate. One colour and one small spinner, on purpose -
+/// anything drawn here competes with the very work it is waiting for.
+class _StartupLoading extends StatelessWidget {
+  const _StartupLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final c = AppColors(dark);
+    return Scaffold(
+      backgroundColor: c.page,
+      body: Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2.2, color: c.accent),
+        ),
+      ),
+    );
+  }
+}
+
 class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
   late final AppState _state = widget.state ?? AppState();
 
@@ -534,7 +546,8 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (!_state.ready) _state.init();
+    // The reads do not start here any more. They start when the opening has
+    // finished playing, so nothing the app reads can hold its frames still.
   }
 
   @override
@@ -629,6 +642,12 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
   void _introFinished() {
     if (!mounted || !_splash) return;
     setState(() => _splash = false);
+    // Now that the opening is over, everything it used to compete with starts:
+    // secure storage, local auth, the account, the favourites, the sections.
+    // The app shows a quiet loading screen until they land, which is the price
+    // of an opening that never stutters.
+    final app = AppScope.of(context);
+    if (!app.ready) app.init();
     _promptBiometric();
   }
 
@@ -688,6 +707,15 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
     final app = AppScope.of(context);
     final s = S(app.ar);
     if (_splash) return SplashScreen(onDone: _introFinished);
+    // The reads land after the opening now, so the lock is only known here:
+    // offer the fingerprint the first time the app is ready and locked.
+    if (app.ready && app.locked && !_biometricOffered) {
+      _biometricOffered = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _promptBiometric());
+    }
+    // The opening is over and the reads are still landing: a plain screen, no
+    // animation, no pictures to decode, nothing that competes with them.
+    if (!app.ready) return const _StartupLoading();
     // A fresh install answers two questions before it sees the app: the
     // language it speaks and the way it looks.
     if (!app.onboarded) return const WelcomePage();
