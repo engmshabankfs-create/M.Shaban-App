@@ -1056,6 +1056,74 @@ jobs:
           static int g_diagSaved[5] = {0, 0, 0, 0, 0};
           static RECT g_diagBefore = {};
 
+          // ---------------------------------------------------------------
+          // Nothing this window shows reaches a screenshot or a screen
+          // recorder. WDA_EXCLUDEFROMCAPTURE is set on the top-level window
+          // and on every window this process owns, because the Flutter view
+          // and WebView2 each own a window of their own, and the capture APIs
+          // read the one that actually holds the pixels. Every call logs what
+          // Windows answered, so a silent refusal is never a mystery again.
+          #ifndef WDA_EXCLUDEFROMCAPTURE
+          #define WDA_EXCLUDEFROMCAPTURE 0x00000011
+          #endif
+
+          static int g_captureOk = 0;
+          static int g_captureFailed = 0;
+          static DWORD g_captureError = 0;
+
+          static void MShabanAffinity(HWND h) {
+            if (h == nullptr || !::IsWindow(h)) {
+              return;
+            }
+            if (::SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE)) {
+              ++g_captureOk;
+            } else {
+              ++g_captureFailed;
+              g_captureError = ::GetLastError();
+            }
+          }
+
+          static BOOL CALLBACK MShabanAffinityChild(HWND h, LPARAM) {
+            MShabanAffinity(h);
+            return TRUE;
+          }
+
+          static BOOL CALLBACK MShabanAffinityTop(HWND h, LPARAM) {
+            DWORD pid = 0;
+            ::GetWindowThreadProcessId(h, &pid);
+            if (pid == ::GetCurrentProcessId()) {
+              MShabanAffinity(h);
+              ::EnumChildWindows(h, MShabanAffinityChild, 0);
+            }
+            return TRUE;
+          }
+
+          static void MShabanExcludeFromCapture(HWND top) {
+            g_captureOk = 0;
+            g_captureFailed = 0;
+            g_captureError = 0;
+            MShabanAffinity(top);
+            ::EnumChildWindows(top, MShabanAffinityChild, 0);
+            ::EnumWindows(MShabanAffinityTop, 0);
+            if (g_captureFailed == 0) {
+              MShabanLogf(L"capture exclusion: %d window(s) excluded", g_captureOk);
+            } else {
+              MShabanLogf(L"capture exclusion: %d ok, %d refused, last error %lu",
+                          g_captureOk, g_captureFailed, g_captureError);
+            }
+          }
+
+          // The player's WebView2 window does not exist at the first frame, so
+          // the pass is repeated for fifteen seconds and logged each time.
+          static DWORD WINAPI MShabanAffinityLoop(LPVOID param) {
+            HWND top = static_cast<HWND>(param);
+            for (int i = 0; i < 30; ++i) {
+              MShabanExcludeFromCapture(top);
+              ::Sleep(500);
+            }
+            return 0;
+          }
+
           void MShabanAfterFirstFrame(HWND hwnd) {
             MShabanLog(L"Flutter reported its first frame");
             // Flutter's own Show() has just run with SW_SHOWNORMAL, which
@@ -1079,6 +1147,15 @@ jobs:
             ::RedrawWindow(hwnd, nullptr, nullptr,
                            RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
             MShabanLog(L"surface forced once after the first frame");
+            // The window is real now, and the player's webview appears inside
+            // it later: exclude everything once here, then keep applying it
+            // while those windows come into being.
+            MShabanExcludeFromCapture(hwnd);
+            HANDLE worker =
+                ::CreateThread(nullptr, 0, MShabanAffinityLoop, hwnd, 0, nullptr);
+            if (worker != nullptr) {
+              ::CloseHandle(worker);
+            }
           }
 
 
@@ -1255,6 +1332,7 @@ jobs:
           grep -q 'ReadWindowState' windows/runner/main.cpp || { echo "::error::window state not read"; exit 1; }
           grep -q 'SaveWindowState' windows/runner/main.cpp || { echo "::error::window state not saved"; exit 1; }
           grep -q 'M.Shaban' windows/runner/main.cpp || { echo "::error::window title not set"; exit 1; }
+          grep -q 'MShabanExcludeFromCapture' windows/runner/main.cpp || { echo "::error::the window is not excluded from capture"; exit 1; }
           # His own icon instead of Flutter's: the exe icon comes from the
           # resource file, and the window and taskbar take the same one.
           cp assets/app_icon.ico windows/runner/resources/app_icon.ico
