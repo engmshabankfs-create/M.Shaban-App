@@ -88,6 +88,13 @@ class _SplashScreenState extends State<SplashScreen>
     _nameAsset = AssetImage(
       _dark ? 'assets/intro_name_dark.png' : 'assets/intro_name.png',
     );
+    // The mark that appears first, alone in the middle, is the same artwork as
+    // the badge and follows the theme the same way. It did not: it was always
+    // the light logo, so a dark phone and a dark window opened on a light mark
+    // on a black background.
+    _logo = AssetImage(
+      _dark ? 'assets/logo_dark.png' : 'assets/logo.png',
+    );
     _badgeArt = AssetImage(
       _dark ? 'assets/logo_dark.png' : 'assets/logo.png',
     );

@@ -267,6 +267,19 @@ class AppState extends ChangeNotifier {
   /// handlers. That is what the two interleaved runs in dart.log were.
   bool _initStarted = false;
 
+  /// Gives the opening one frame between the startup steps.
+  ///
+  /// Each of those steps ends in a platform call, and a run of them back to
+  /// back is what the opening stutters on: on Windows the mark and the name sat
+  /// still for a third of a second at a time while the next read went out. One
+  /// frame between steps costs a few milliseconds and lets the animation it is
+  /// covering actually move.
+  Future<void> _yieldToTheOpening() async {
+    try {
+      await SchedulerBinding.instance.endOfFrame;
+    } catch (_) {}
+  }
+
   Future<void> init() async {
     if (_initStarted) {
       DartLog.line('dart: init called again, ignored');
@@ -277,9 +290,11 @@ class AppState extends ChangeNotifier {
     await lock.init();
     DartLog.line('dart: lock.init finished');
     lock.addListener(notifyListeners);
+    await _yieldToTheOpening();
     DartLog.line('dart: auth.init started');
     await auth.init();
     DartLog.line('dart: auth.init finished');
+    await _yieldToTheOpening();
     // Whose data this is decides where every setting is read from and written
     // to. The device-level data older builds left behind is handed to whoever
     // is signed in now, once.
@@ -293,12 +308,15 @@ class AppState extends ChangeNotifier {
       DartLog.line('dart: account scope threw $e');
       // A storage that is not ready only costs the scoping, never the start.
     }
+    await _yieldToTheOpening();
     auth.addListener(_onAccountChanged);
     auth.addListener(notifyListeners);
     DartLog.line('dart: favourites started');
     await _loadFavorites();
+    await _yieldToTheOpening();
     DartLog.line('dart: sections started');
     await _announceSections();
+    await _yieldToTheOpening();
     DartLog.line('dart: tool check started');
     await _checkNewTools();
     DartLog.line('dart: startup reads finished');
