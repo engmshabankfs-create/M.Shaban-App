@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'demo_lesson.dart';
@@ -48,7 +50,7 @@ class PlayerPage extends StatefulWidget {
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
-enum _Phase { checking, playing, locked, failed }
+enum _Phase { checking, playing, handedOff, locked, failed }
 
 class _PlayerPageState extends State<PlayerPage> {
   _Phase _phase = _Phase.checking;
@@ -68,6 +70,11 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _guard;
   Timer? _probe;
   String _videoState = '';
+
+  /// Windows only: the decrypted file handed to the system player. Deleted as
+  /// soon as the page closes.
+  File? _tempFile;
+  String _whyExternal = '';
 
   bool get _ar => widget.ar;
 
@@ -110,6 +117,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _guard?.cancel();
     _probe?.cancel();
     VideoServer.stop();
+    _deleteTemp();
     super.dispose();
   }
 
@@ -147,6 +155,20 @@ class _PlayerPageState extends State<PlayerPage> {
     try {
       _stageTo('فتح الملف');
       final source = await widget.open();
+      // Windows does not host the loopback WebView: its WebView2 surface never
+      // reports back when it fails to be created, which is a black screen and
+      // a spinner that never stops. There the video is decrypted to a temp
+      // file and handed to the machine's own player, which always exists.
+      if (defaultTargetPlatform == TargetPlatform.windows) {
+        final env = await _createWindowsEnvironment();
+        if (env == null) {
+          // WebView2 cannot run here. The lesson still has to play: it goes to
+          // the machine's own player, and the reason is on the screen.
+          await _handToSystemPlayer(source, because: _detail);
+          return;
+        }
+        _environment = env;
+      }
       _stageTo('تشغيل السيرفر الداخلي');
       final server = await VideoServer.start(source);
       if (!mounted) {
@@ -154,25 +176,6 @@ class _PlayerPageState extends State<PlayerPage> {
         return;
       }
       _server = server;
-      // Windows hosts the player in WebView2, and the environment has to exist
-      // before the webview is built - creating it afterwards leaves a webview
-      // that never appears.
-      if (defaultTargetPlatform == TargetPlatform.windows) {
-        _stageTo('تجهيز WebView2');
-        try {
-          _environment = await WebViewEnvironment.create();
-          final version = await WebViewEnvironment.getAvailableVersion();
-          if (version == null || version.isEmpty) {
-            _fail('WebView2 runtime مش متاح على الجهاز — نصّبه من '
-                'go.microsoft.com/fwlink/p/?LinkId=2124703');
-            return;
-          }
-          debugPrint('[player] WebView2 runtime $version');
-        } catch (e) {
-          _fail('WebView2 مش متاح على الجهاز: $e');
-          return;
-        }
-      }
       setState(() {
         _phase = _Phase.playing;
         // The harness draws the surface itself, so there is nothing to wait
@@ -187,6 +190,134 @@ class _PlayerPageState extends State<PlayerPage> {
       await _lock();
     } catch (e) {
       _fail('$e');
+    }
+  }
+
+  /// The WebView2 environment, with its user-data folder somewhere the user
+  /// can actually write.
+  ///
+  /// The app installs into Program Files, and WebView2's default is a folder
+  /// next to the exe: that is the "Access is denied" that killed the player.
+  /// The folder is set explicitly here, first under LOCALAPPDATA, then in the
+  /// temp directory, and the two failures are reported differently: runtime
+  /// missing is a different problem from runtime present but unwritable.
+  Future<WebViewEnvironment?> _createWindowsEnvironment() async {
+    _stageTo('التأكد من WebView2');
+    String? version;
+    try {
+      version = await WebViewEnvironment.getAvailableVersion();
+    } catch (e) {
+      debugPrint('[player] getAvailableVersion failed: $e');
+    }
+    if (version == null || version.isEmpty) {
+      _detail = 'مشغّل الويب WebView2 مش متاح على الجهاز — نزّله مرة واحدة من '
+          'go.microsoft.com/fwlink/p/?LinkId=2124703 وبعدها الدرس يفتح جوه التطبيق';
+      debugPrint('[player] $_detail');
+      return null;
+    }
+    debugPrint('[player] WebView2 runtime $version');
+    final local = Platform.environment['LOCALAPPDATA'];
+    final sep = Platform.pathSeparator;
+    final folders = <String>[
+      if (local != null && local.trim().isNotEmpty) '$local${sep}M.Shaban${sep}WebView2',
+      '${Directory.systemTemp.path}${sep}M.Shaban-WebView2',
+    ];
+    Object? last;
+    for (final folder in folders) {
+      try {
+        _stageTo('تجهيز WebView2');
+        final dir = Directory(folder);
+        if (!await dir.exists()) await dir.create(recursive: true);
+        final env = await WebViewEnvironment.create(
+          settings: WebViewEnvironmentSettings(userDataFolder: folder),
+        );
+        debugPrint('[player] WebView2 user data folder: $folder');
+        return env;
+      } catch (e) {
+        last = e;
+        debugPrint('[player] WebView2 folder "$folder" failed: $e');
+      }
+    }
+    _detail = 'WebView2 $version موجود على الجهاز لكن مجلد بياناته مش قابل '
+        'للكتابة — شغّل التطبيق كمسؤول مرة واحدة أو ثبّته في مجلدك: $last';
+    return null;
+  }
+
+  /// Windows: decrypt to a temp file, open it with the machine's own player.
+  ///
+  /// This is the one place a decrypted byte reaches the disk, and only on
+  /// Windows, where the loopback WebView cannot be relied on. The file lives in
+  /// the app's own temp folder and is deleted when the lesson page closes.
+  Future<void> _handToSystemPlayer(MshvSource source,
+      {String because = ''}) async {
+    _whyExternal = because;
+    try {
+      _stageTo('فك التشفير إلى ملف مؤقت');
+      final dir = await Directory.systemTemp.createTemp('mshaban_lesson_');
+      final safe = widget.title
+          .replaceAll(RegExp(r'[^\w\u0600-\u06FF]+'), '_')
+          .trim();
+      final out = File('${dir.path}${Platform.pathSeparator}'
+          '${safe.isEmpty ? 'lesson' : safe}.mp4');
+      final sink = out.openWrite();
+      var at = 0;
+      const chunk = 1024 * 1024;
+      while (at < source.length) {
+        final bytes = await source.read(at, math.min(chunk, source.length - at));
+        if (bytes.isEmpty) break;
+        sink.add(bytes);
+        at += bytes.length;
+      }
+      await sink.close();
+      await source.close();
+      _tempFile = out;
+      debugPrint('[player] decrypted ${out.lengthSync()} bytes to ${out.path}');
+      _stageTo('فتح مشغل الجهاز');
+      final opened = await _openWithSystem(out.path);
+      if (!opened) {
+        _fail('مش قادر أفتح مشغل الفيديو على الجهاز');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _phase = _Phase.handedOff;
+        _ready = true;
+      });
+    } catch (e) {
+      _fail('$e');
+    }
+  }
+
+  Future<bool> _openWithSystem(String path) async {
+    // The shell's own "open with the default app" first: it works for any
+    // player the machine has, without adding a player to the app.
+    try {
+      final ok = await launchUrl(Uri.file(path));
+      debugPrint('[player] launchUrl file -> $ok');
+      if (ok) return true;
+    } catch (e) {
+      debugPrint('[player] launchUrl failed: $e');
+    }
+    try {
+      final r = await Process.run('cmd', ['/c', 'start', '', '"$path"']);
+      debugPrint('[player] system player exit=${r.exitCode} ${r.stderr}');
+      return r.exitCode == 0;
+    } catch (e) {
+      debugPrint('[player] system player failed: $e');
+      return false;
+    }
+  }
+
+  Future<void> _deleteTemp() async {
+    final f = _tempFile;
+    _tempFile = null;
+    if (f == null) return;
+    try {
+      final dir = f.parent;
+      if (await f.exists()) await f.delete();
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (e) {
+      debugPrint('[player] temp delete failed (player may still hold it): $e');
     }
   }
 
@@ -275,6 +406,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 children: [
                   if (_phase == _Phase.playing) _surface(),
                   if (_phase == _Phase.checking) _centred(c, _ar ? 'بنتأكد من اشتراكك…' : 'Checking your subscription…'),
+                  if (_phase == _Phase.handedOff) _handedOffScreen(c),
                   if (_phase == _Phase.failed) _failedScreen(c),
                   if (_phase == _Phase.locked) _locked(c),
                   if (_phase == _Phase.playing && !_ready)
@@ -374,6 +506,68 @@ class _PlayerPageState extends State<PlayerPage> {
       child: Text(
         text,
         style: const TextStyle(fontSize: 13, color: Colors.white54),
+      ),
+    );
+  }
+
+  /// Windows: the lesson is playing in the machine's own player.
+  Widget _handedOffScreen(AppColors c) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(26),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.play_circle_outline, size: 44, color: Colors.white70),
+            const SizedBox(height: 16),
+            Text(
+              _ar ? 'الدرس اتفتح في مشغل الفيديو' : 'The lesson opened in your video player',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _ar
+                  ? 'الفيديو بيتشغّل في مشغل الجهاز. الملف المؤقت بيتمسح أول ما تقفل الصفحة دي.'
+                  : 'The video plays in your machine\'s player. The temporary file is deleted when you close this page.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12.5, height: 1.7, color: Colors.white54),
+            ),
+            if (_whyExternal.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                _whyExternal,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11, height: 1.6, color: Color(0xFF98989D)),
+              ),
+            ],
+            const SizedBox(height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                FilledButton(
+                  onPressed: () async {
+                    final f = _tempFile;
+                    if (f != null) await _openWithSystem(f.path);
+                  },
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0A84FF)),
+                  child: Text(_ar ? 'افتح تاني' : 'Open again',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton(
+                  onPressed: () async {
+                    await _deleteTemp();
+                    if (!mounted) return;
+                    setState(() {});
+                  },
+                  child: Text(_ar ? 'امسح الملف' : 'Delete file',
+                      style: const TextStyle(fontSize: 12.5)),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
