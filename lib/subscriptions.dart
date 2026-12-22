@@ -1081,7 +1081,13 @@ class PackagePage extends StatelessWidget {
         iconTheme: IconThemeData(color: c.text),
       ),
       body: SafeArea(
-        child: ListView(
+        child: Center(
+          child: ConstrainedBox(
+            // A package page in a wide window stays a column, the same way the
+            // section does: a full-width card on a 1280 window is a cover
+            // picture the height of the screen.
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
           children: [
             if (courses.isEmpty)
@@ -1107,6 +1113,8 @@ class PackagePage extends StatelessWidget {
                   ),
                 ),
           ],
+            ),
+          ),
         ),
       ),
     );
@@ -1142,6 +1150,9 @@ class _CourseTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AspectRatio(
+            // 16:9 of a full-width card is taller than a phone screen and
+            // swallows a desktop window whole; the column above keeps it a
+            // picture band instead.
             aspectRatio: 16 / 9,
             child: course.cover.isEmpty
                 ? _fallback()
