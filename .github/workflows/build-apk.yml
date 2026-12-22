@@ -1058,68 +1058,110 @@ jobs:
 
           // ---------------------------------------------------------------
           // Nothing this window shows reaches a screenshot or a screen
-          // recorder. WDA_EXCLUDEFROMCAPTURE is set on the top-level window
-          // and on every window this process owns, because the Flutter view
-          // and WebView2 each own a window of their own, and the capture APIs
-          // read the one that actually holds the pixels. Every call logs what
-          // Windows answered, so a silent refusal is never a mystery again.
+          // recorder. WDA_EXCLUDEFROMCAPTURE goes on the top-level window and
+          // on nothing else: Windows refuses it on any window that is not top
+          // level, or that belongs to another process, and both the Flutter
+          // view and the WebView2 surface are drawn inside this one window, so
+          // this window's exclusion is what the capture APIs read. The call is
+          // made from wWinMain before Flutter exists at all: a protection that
+          // waits for Flutter's first frame is no protection, and that is
+          // exactly why 1.3.4 excluded nothing.
           #ifndef WDA_EXCLUDEFROMCAPTURE
           #define WDA_EXCLUDEFROMCAPTURE 0x00000011
           #endif
 
-          static int g_captureOk = 0;
-          static int g_captureFailed = 0;
-          static DWORD g_captureError = 0;
+          // What the last attempt produced. The log writes it, and the app's
+          // own screen reads it back over the m.shaban/capture channel.
+          int g_captureSet = 0;
+          int g_captureApplied = 0;
+          int g_captureAffinity = 0;
+          unsigned long g_captureError = 0;
+          int g_captureBuild = 0;
+          int g_captureAttempts = 0;
+          int g_captureLogged = -1;
 
-          static void MShabanAffinity(HWND h) {
-            if (h == nullptr || !::IsWindow(h)) {
+          // The build number, straight from the kernel: RtlGetVersion answers
+          // with what is installed, not with what the manifest claims to
+          // support. WDA_EXCLUDEFROMCAPTURE only means "invisible in a capture"
+          // from build 19041.
+          int MShabanWindowsBuild() {
+            struct OsVersion {
+              ULONG size;
+              ULONG major;
+              ULONG minor;
+              ULONG build;
+              ULONG platform;
+              WCHAR servicePack[128];
+            };
+            typedef LONG(WINAPI * RtlGetVersionFn)(OsVersion*);
+            HMODULE ntdll = ::GetModuleHandleW(L"ntdll.dll");
+            if (ntdll == nullptr) {
+              return 0;
+            }
+            auto fn = reinterpret_cast<RtlGetVersionFn>(
+                ::GetProcAddress(ntdll, "RtlGetVersion"));
+            if (fn == nullptr) {
+              return 0;
+            }
+            OsVersion info = {};
+            info.size = sizeof(info);
+            if (fn(&info) != 0) {
+              return 0;
+            }
+            return static_cast<int>(info.build);
+          }
+
+          // Set it, then ask Windows what it now holds: the return value alone
+          // has been wrong before, and the read-back is the fact.
+          void MShabanCaptureApply(HWND top) {
+            ++g_captureAttempts;
+            if (g_captureBuild == 0) {
+              g_captureBuild = MShabanWindowsBuild();
+            }
+            if (top == nullptr || !::IsWindow(top)) {
+              g_captureSet = 0;
+              g_captureApplied = 0;
+              g_captureError = ERROR_INVALID_WINDOW_HANDLE;
               return;
             }
-            if (::SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE)) {
-              ++g_captureOk;
+            g_captureSet =
+                ::SetWindowDisplayAffinity(top, WDA_EXCLUDEFROMCAPTURE) ? 1 : 0;
+            g_captureError = g_captureSet ? 0 : ::GetLastError();
+            DWORD affinity = 0;
+            if (::GetWindowDisplayAffinity(top, &affinity)) {
+              g_captureAffinity = static_cast<int>(affinity);
             } else {
-              ++g_captureFailed;
-              g_captureError = ::GetLastError();
+              g_captureAffinity = -1;
+            }
+            g_captureApplied =
+                (g_captureAffinity == static_cast<int>(WDA_EXCLUDEFROMCAPTURE))
+                    ? 1
+                    : 0;
+            if (g_captureApplied != g_captureLogged) {
+              g_captureLogged = g_captureApplied;
+              MShabanLogf(L"capture exclusion: set=%d affinity=0x%X applied=%d "
+                          L"error=%lu windows_build=%d attempts=%d",
+                          g_captureSet, g_captureAffinity, g_captureApplied,
+                          g_captureError, g_captureBuild, g_captureAttempts);
             }
           }
 
-          static BOOL CALLBACK MShabanAffinityChild(HWND h, LPARAM) {
-            MShabanAffinity(h);
-            return TRUE;
-          }
+          // Read by the app over the channel, so "is it on?" is answered by
+          // Windows and not by a log file.
+          int MShabanCaptureApplied() { return g_captureApplied; }
+          int MShabanCaptureAffinity() { return g_captureAffinity; }
+          unsigned long MShabanCaptureError() { return g_captureError; }
+          int MShabanCaptureBuild() { return g_captureBuild; }
+          int MShabanCaptureAttempts() { return g_captureAttempts; }
 
-          static BOOL CALLBACK MShabanAffinityTop(HWND h, LPARAM) {
-            DWORD pid = 0;
-            ::GetWindowThreadProcessId(h, &pid);
-            if (pid == ::GetCurrentProcessId()) {
-              MShabanAffinity(h);
-              ::EnumChildWindows(h, MShabanAffinityChild, 0);
-            }
-            return TRUE;
-          }
-
-          static void MShabanExcludeFromCapture(HWND top) {
-            g_captureOk = 0;
-            g_captureFailed = 0;
-            g_captureError = 0;
-            MShabanAffinity(top);
-            ::EnumChildWindows(top, MShabanAffinityChild, 0);
-            ::EnumWindows(MShabanAffinityTop, 0);
-            if (g_captureFailed == 0) {
-              MShabanLogf(L"capture exclusion: %d window(s) excluded", g_captureOk);
-            } else {
-              MShabanLogf(L"capture exclusion: %d ok, %d refused, last error %lu",
-                          g_captureOk, g_captureFailed, g_captureError);
-            }
-          }
-
-          // The player's WebView2 window does not exist at the first frame, so
-          // the pass is repeated for fifteen seconds and logged each time.
-          static DWORD WINAPI MShabanAffinityLoop(LPVOID param) {
+          // The player's WebView2 surface is drawn into this window later, and
+          // the window is recomposed when it is: the exclusion is read back
+          // every two seconds for a minute, and only a change is written down.
+          static DWORD WINAPI MShabanCaptureLoop(LPVOID param) {
             HWND top = static_cast<HWND>(param);
             for (int i = 0; i < 30; ++i) {
-              MShabanExcludeFromCapture(top);
-              ::Sleep(500);
+              ::Sleep(2000);
+              MShabanCaptureApply(top);
             }
             return 0;
           }
@@ -1147,15 +1189,10 @@ jobs:
             ::RedrawWindow(hwnd, nullptr, nullptr,
                            RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
             MShabanLog(L"surface forced once after the first frame");
-            // The window is real now, and the player's webview appears inside
-            // it later: exclude everything once here, then keep applying it
-            // while those windows come into being.
-            MShabanExcludeFromCapture(hwnd);
-            HANDLE worker =
-                ::CreateThread(nullptr, 0, MShabanAffinityLoop, hwnd, 0, nullptr);
-            if (worker != nullptr) {
-              ::CloseHandle(worker);
-            }
+            // Nothing about protection happens here any more: the exclusion is
+            // set in wWinMain before Flutter runs, and MShabanCaptureLoop keeps
+            // reading it back. A frame callback that never fires cannot leave
+            // the window unprotected.
           }
 
 
@@ -1187,6 +1224,13 @@ jobs:
 
             project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
+            // The window owns the engine, the plugins and WebView2's
+            // composition controller. It has to be destroyed before COM is
+            // uninitialised, so it lives in its own scope: the closing brace
+            // runs before CoUninitialize below. Destroying it after the
+            // uninitialise is the 0xC0000005 in dcomp.dll that killed the app
+            // every time he closed it.
+            {
             FlutterWindow window(project);
             // The window 1.1.74 opened: a real rectangle from the saved state,
             // placed and shown before Flutter's view exists, so the engine's
@@ -1266,6 +1310,14 @@ jobs:
             }
             window.SetQuitOnClose(true);
             MShabanLogf(L"window created  hwnd=%p", window.GetHandle());
+            // Excluded before it is ever shown, and without asking Flutter for
+            // anything: this is the call that was missing in 1.3.4.
+            MShabanCaptureApply(window.GetHandle());
+            HANDLE captureWorker = ::CreateThread(
+                nullptr, 0, MShabanCaptureLoop, window.GetHandle(), 0, nullptr);
+            if (captureWorker != nullptr) {
+              ::CloseHandle(captureWorker);
+            }
             RECT before = {};
             ::GetWindowRect(window.GetHandle(), &before);
             // Placed and shown here, before Flutter's view exists: this is the
@@ -1313,6 +1365,8 @@ jobs:
               }
             }
 
+            }
+
             MShabanLog(L"message loop ended");
             ::CoUninitialize();
             return EXIT_SUCCESS;
@@ -1332,7 +1386,8 @@ jobs:
           grep -q 'ReadWindowState' windows/runner/main.cpp || { echo "::error::window state not read"; exit 1; }
           grep -q 'SaveWindowState' windows/runner/main.cpp || { echo "::error::window state not saved"; exit 1; }
           grep -q 'M.Shaban' windows/runner/main.cpp || { echo "::error::window title not set"; exit 1; }
-          grep -q 'MShabanExcludeFromCapture' windows/runner/main.cpp || { echo "::error::the window is not excluded from capture"; exit 1; }
+          grep -q 'MShabanCaptureApply(window.GetHandle())' windows/runner/main.cpp || { echo "::error::the window is not excluded from capture"; exit 1; }
+          grep -q 'g_captureApplied' windows/runner/main.cpp || { echo "::error::the capture result is not read back"; exit 1; }
           # His own icon instead of Flutter's: the exe icon comes from the
           # resource file, and the window and taskbar take the same one.
           cp assets/app_icon.ico windows/runner/resources/app_icon.ico
@@ -1358,17 +1413,19 @@ jobs:
           if "MShabanAfterFirstFrame" not in s:
               s = s.replace('#include "flutter_window.h"',
                             '#include "flutter_window.h"\n\n'
-                            '#ifndef WDA_EXCLUDEFROMCAPTURE\n'
-                            '#define WDA_EXCLUDEFROMCAPTURE 0x00000011\n'
-                            '#endif\n\n'
-                            'extern void MShabanAfterFirstFrame(HWND);', 1)
+                            '#include <flutter/encodable_value.h>\n'
+                            '#include <flutter/method_channel.h>\n'
+                            '#include <flutter/standard_method_codec.h>\n'
+                            '#include <memory>\n'
+                            '#include <string>\n\n'
+                            'extern void MShabanAfterFirstFrame(HWND);\n'
+                            'extern void MShabanCaptureApply(HWND);\n'
+                            'extern int MShabanCaptureApplied();\n'
+                            'extern int MShabanCaptureAffinity();\n'
+                            'extern unsigned long MShabanCaptureError();\n'
+                            'extern int MShabanCaptureBuild();\n'
+                            'extern int MShabanCaptureAttempts();', 1)
               call = "    this->Show();"
-              if "WDA_EXCLUDEFROMCAPTURE" not in s:
-                  secure = ("    // Nothing on this window reaches a screenshot or a screen\n"
-                            "    // recorder: Windows hands the capture APIs nothing.\n"
-                            "    SetWindowDisplayAffinity(this->GetHandle(), WDA_EXCLUDEFROMCAPTURE);\n"
-                            + call)
-                  s = s.replace(call, secure, 1)
               after = (call + "\n"
                        "    // After the template has shown the window, record when the\n"
                        "    // first frame was painted, so a black window has evidence.\n"
@@ -1376,10 +1433,48 @@ jobs:
                        "      ::MShabanAfterFirstFrame(this->GetHandle());\n"
                        "    });")
               s = s.replace(call, after, 1)
+              plugins = "  RegisterPlugins(flutter_controller_->engine());"
+              channel = (plugins + "\n\n"
+                         "  // The app asks Windows itself whether this window is excluded\n"
+                         "  // from screen capture: status reads it, apply sets it and reads\n"
+                         "  // it back. One channel for the life of the engine.\n"
+                         "  static auto* capture_channel =\n"
+                         "      new flutter::MethodChannel<flutter::EncodableValue>(\n"
+                         "          flutter_controller_->engine()->messenger(),\n"
+                         "          \"m.shaban/capture\",\n"
+                         "          &flutter::StandardMethodCodec::GetInstance());\n"
+                         "  capture_channel->SetMethodCallHandler(\n"
+                         "      [this](const flutter::MethodCall<flutter::EncodableValue>& call,\n"
+                         "             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>\n"
+                         "                 result) {\n"
+                         "        const std::string& name = call.method_name();\n"
+                         "        if (name != \"status\" && name != \"apply\") {\n"
+                         "          result->NotImplemented();\n"
+                         "          return;\n"
+                         "        }\n"
+                         "        if (name == \"apply\") {\n"
+                         "          ::MShabanCaptureApply(this->GetHandle());\n"
+                         "        }\n"
+                         "        flutter::EncodableMap answer;\n"
+                         "        answer[flutter::EncodableValue(\"applied\")] =\n"
+                         "            flutter::EncodableValue(::MShabanCaptureApplied() != 0);\n"
+                         "        answer[flutter::EncodableValue(\"affinity\")] =\n"
+                         "            flutter::EncodableValue(::MShabanCaptureAffinity());\n"
+                         "        answer[flutter::EncodableValue(\"error\")] =\n"
+                         "            flutter::EncodableValue(\n"
+                         "                static_cast<int>(::MShabanCaptureError()));\n"
+                         "        answer[flutter::EncodableValue(\"build\")] =\n"
+                         "            flutter::EncodableValue(::MShabanCaptureBuild());\n"
+                         "        answer[flutter::EncodableValue(\"attempts\")] =\n"
+                         "            flutter::EncodableValue(::MShabanCaptureAttempts());\n"
+                         "        result->Success(flutter::EncodableValue(answer));\n"
+                         "      });")
+              if plugins in s:
+                  s = s.replace(plugins, channel, 1)
               p.write_text(s)
           PYEOF
           grep -q MShabanAfterFirstFrame windows/runner/flutter_window.cpp || { echo "::error::the first-frame show was not hooked"; exit 1; }
-          grep -q WDA_EXCLUDEFROMCAPTURE windows/runner/flutter_window.cpp || { echo "::error::the window is not excluded from screen capture"; exit 1; }
+          grep -q 'm.shaban/capture' windows/runner/flutter_window.cpp || { echo "::error::the capture status channel was not added"; exit 1; }
           # A map file for every Windows build: an address in a crash log is
           # worth nothing without the function it belongs to.
           if ! grep -q '/MAP' windows/CMakeLists.txt; then

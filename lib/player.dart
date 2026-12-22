@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
+import 'capture_guard.dart';
 import 'demo_lesson.dart';
 import 'mshv.dart';
 import 'subscriptions.dart';
@@ -147,6 +148,10 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _begin() async {
+    // Windows: the window is excluded from screen capture before a byte is
+    // served. The runner answers with what Windows actually holds, and that
+    // answer is in the startup log; nothing here waits on it.
+    unawaited(captureStatus(apply: true));
     // The check before the first byte. A stale session that lost its
     // subscription never reaches the key, let alone the video.
     _stageTo('التحقق من الاشتراك');

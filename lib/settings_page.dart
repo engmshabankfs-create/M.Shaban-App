@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'brand_icon.dart';
+import 'capture_guard.dart';
 
 import 'account_page.dart';
 import 'auth_service.dart';
@@ -841,6 +842,23 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
             ],
+            // What Windows itself holds for this window, not what the app
+            // hopes: the runner reads the value back after setting it.
+            FutureBuilder<CaptureStatus?>(
+              future: captureStatus(),
+              builder: (context, snapshot) {
+                final status = snapshot.data;
+                if (status == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    status.label(s.ar),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11.5, color: c.secondary),
+                  ),
+                );
+              },
+            ),
           ],
         ),
         actions: [
