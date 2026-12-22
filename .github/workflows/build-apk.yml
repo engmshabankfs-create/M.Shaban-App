@@ -292,17 +292,22 @@ jobs:
         run: flutter test test/tool_assets_test.dart
 
       - name: Prepare the launcher icon
-        # One artwork, the one he confirmed on the opening screen: the dark mark,
-        # assets/logo_dark.png. Not a redraw, not a variant - the same file the
-        # opening draws, on the app's own dark background so the light ring in
-        # the mark reads. Android masks an adaptive foreground to a shape, so the
-        # mark is scaled into the safe zone and the background is a colour, which
-        # is what keeps it whole whatever shape the launcher picks. Windows takes
-        # the same picture, turned into a multi-size .ico.
+        # Android takes the light artwork he asked for: assets/logo.png, the mark
+        # on white, with the white knocked out for the adaptive foreground and a
+        # white background colour behind it. It was built from assets/logo_dark.png
+        # on a #1C1C1E plate, which made the launcher icon read as a black tile.
+        # The white is only knocked out of the foreground, so the mark keeps its
+        # own colours; the plate is a colour, which is what keeps the mark whole
+        # whatever shape the launcher picks.
+        #
+        # Windows keeps the dark picture it already had: assets/logo_dark.png on
+        # the app's #1C1C1E, turned into a multi-size .ico.
         run: |
           set -euo pipefail
-          src=assets/logo_dark.png
+          src=assets/logo.png
+          dark=assets/logo_dark.png
           test -s "$src" || { echo "::error::missing $src"; exit 1; }
+          test -s "$dark" || { echo "::error::missing $dark"; exit 1; }
           if ! command -v convert >/dev/null; then
             echo "installing ImageMagick"
             sudo apt-get update -qq
@@ -310,12 +315,16 @@ jobs:
           fi
           command -v convert >/dev/null || { echo "::error::ImageMagick is not available"; exit 1; }
           mkdir -p assets/generated
-          bg='#1C1C1E'
-          # adaptive foreground: the mark inside the 66% safe zone, on nothing
-          convert "$src" -resize 640x640 -background none -gravity center -extent 1024x1024 PNG32:assets/generated/icon_fg.png
-          # legacy square and the Windows icon: the same mark on the dark plate
-          convert "$src" -resize 640x640 -background "$bg" -gravity center -extent 1024x1024 PNG24:assets/generated/icon_full.png
-          convert assets/generated/icon_full.png -resize 512x512 PNG24:assets/generated/icon_square.png
+          # adaptive foreground: the mark alone with its white background knocked
+          # out, inside the 66% safe zone
+          convert "$src" -fuzz 3% -transparent white \
+            -resize 640x640 -background none -gravity center -extent 1024x1024 \
+            PNG32:assets/generated/icon_fg.png
+          # legacy square: the light artwork itself, the white icon
+          convert "$src" -resize 512x512 PNG24:assets/generated/icon_square.png
+          # Windows: the dark plate, unchanged
+          convert "$dark" -resize 640x640 -background '#1C1C1E' -gravity center \
+            -extent 1024x1024 PNG24:assets/generated/icon_full.png
           convert assets/generated/icon_full.png -define icon:auto-resize=256,128,96,64,48,40,32,24,20,16 assets/app_icon.ico
           for f in assets/generated/icon_fg.png assets/generated/icon_square.png assets/app_icon.ico; do
             test -s "$f" || { echo "::error::$f was not generated"; exit 1; }
@@ -331,7 +340,7 @@ jobs:
           s = p.read_text()
           s = re.sub(r"^\s*image_path:.*$", "  image_path: 'assets/generated/icon_square.png'", s, count=1, flags=re.M)
           s = re.sub(r"^\s*adaptive_icon_foreground:.*$", "  adaptive_icon_foreground: 'assets/generated/icon_fg.png'", s, count=1, flags=re.M)
-          s = re.sub(r"^\s*adaptive_icon_background:.*$", "  adaptive_icon_background: '#1C1C1E'", s, count=1, flags=re.M)
+          s = re.sub(r"^\s*adaptive_icon_background:.*$", "  adaptive_icon_background: '#FFFFFF'", s, count=1, flags=re.M)
           p.write_text(s)
           PYEOF
           sed -n '/^flutter_launcher_icons:/,$p' pubspec.yaml
