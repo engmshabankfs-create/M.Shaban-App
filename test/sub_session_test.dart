@@ -69,6 +69,19 @@ void main() {
     });
   });
 
+  test('the device id is made once and kept across a sign-out', () async {
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    final first = await Subscriptions().deviceId();
+    expect(first.length, 32);
+    // The same installation asks again: the same id, not a new one.
+    expect(await Subscriptions().deviceId(), first);
+    // And signing out of the app does not make this a different machine.
+    await AuthService().signOut();
+    expect(await Subscriptions().deviceId(), first);
+    const store = FlutterSecureStorage();
+    expect(await store.read(key: kDeviceKey), first);
+  });
+
   test('an open section lets go the moment the session is dropped', () async {
     await _seed(appAccount: 'account-A');
     final subs = Subscriptions()..accountId = 'account-A';

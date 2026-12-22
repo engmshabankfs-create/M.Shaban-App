@@ -15,6 +15,11 @@ const String kSubNameKey = 'ms_sub_username';
 /// app account is not shown: it is dropped before anything is read with it.
 const String kSubAccountKey = 'ms_sub_account';
 
+/// This installation, as one identifier that never changes: the device limit
+/// counts devices by it. It survives a sign-out on purpose, because it names
+/// the machine, not the session.
+const String kDeviceKey = 'ms_device_id';
+
 /// Bumped whenever the stored session is dropped, so a section or a player
 /// that is already open lets go of it at once instead of at the next read.
 final ValueNotifier<int> subscriptionSessionEpoch = ValueNotifier<int>(0);

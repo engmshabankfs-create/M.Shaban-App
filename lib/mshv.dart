@@ -292,11 +292,15 @@ class MshvSource {
 /// seeking, buffering, all of it. What it never gets is a file — the bytes are
 /// decrypted as they are handed over, and the server dies with the page.
 class VideoServer {
-  VideoServer._(this._server, this._source, this.token);
+  VideoServer._(this._server, this._source, this.token, this.watermark);
 
   final HttpServer _server;
   final MshvSource _source;
   final String token;
+
+  /// The subscriber's own name, drawn across the lesson the whole time it
+  /// plays. A copy of the video carries it too, which is the point.
+  final String watermark;
 
   /// What the server actually did, so the player's failure screen can say
   /// whether the video was ever asked for and how many bytes left the socket.
@@ -309,11 +313,11 @@ class VideoServer {
   static VideoServer? _live;
 
   /// Serves [source] and returns the running server.
-  static Future<VideoServer> start(MshvSource source) async {
+  static Future<VideoServer> start(MshvSource source, {String watermark = ''}) async {
     await stop();
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final token = _randomToken();
-    final live = VideoServer._(server, source, token);
+    final live = VideoServer._(server, source, token, watermark);
     server.listen(live._handle);
     _live = live;
     return live;
@@ -339,6 +343,13 @@ class VideoServer {
       await live._source.close();
     } catch (_) {}
   }
+
+  /// Nothing in the watermark is markup: it is his own name, shown as text.
+  static String _escapeHtml(String s) => s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
 
   static String _randomToken() {
     final rnd = math.Random.secure();
@@ -371,7 +382,7 @@ class VideoServer {
   Future<void> _servePage(HttpRequest request) async {
     request.response.headers.contentType = ContentType.html;
     request.response.headers.set('Cache-Control', 'no-store');
-    request.response.write(_page);
+    request.response.write(_page.replaceAll('__WATERMARK__', _escapeHtml(watermark)));
     await request.response.close();
   }
 
@@ -440,7 +451,8 @@ class VideoServer {
     await response.close();
   }
 
-  /// The player page: one video, the app's own controls, Arabic messages.
+  /// The player page: one video, the app's own controls, Arabic messages, and
+  /// the subscriber's name drifting over the picture.
   ///
   /// The controls are drawn here, not by the browser. The browser's own video
   /// menu carries Download and Picture in picture, and speed sits three taps
@@ -483,11 +495,28 @@ class VideoServer {
       padding:0 4px;border-radius:8px;font-size:11.5px;font-weight:700;border:0;
       font-family:inherit}
   .sp.on{background:#0A84FF;color:#fff}
+  /* His own name, drifting across the lesson. It covers nothing and nothing
+     covers it, and it keeps moving so a crop cannot take it out of the frame. */
+  #mark{position:fixed;z-index:4;pointer-events:none;left:0;top:0;
+        color:rgba(255,255,255,.34);font-size:13px;font-weight:700;
+        letter-spacing:.5px;white-space:nowrap;
+        text-shadow:0 1px 3px rgba(0,0,0,.55);
+        animation:drift 26s linear infinite}
+  @keyframes drift{
+    0%{transform:translate(6vw,14vh)}
+    18%{transform:translate(58vw,38vh)}
+    36%{transform:translate(12vw,64vh)}
+    54%{transform:translate(62vw,78vh)}
+    72%{transform:translate(8vw,34vh)}
+    88%{transform:translate(56vw,12vh)}
+    100%{transform:translate(6vw,14vh)}
+  }
 </style>
 </head>
 <body>
 <video id="v" playsinline autoplay preload="metadata"></video>
 <div id="msg">جاري التحميل…</div>
+<div id="mark">__WATERMARK__</div>
 <div id="ui">
   <div id="row1">
     <input id="seek" type="range" min="0" max="1000" step="1" value="0">

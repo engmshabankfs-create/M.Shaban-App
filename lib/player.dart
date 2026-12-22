@@ -170,7 +170,12 @@ class _PlayerPageState extends State<PlayerPage> {
         _environment = env;
       }
       _stageTo('تشغيل السيرفر الداخلي');
-      final server = await VideoServer.start(source);
+      final server = await VideoServer.start(
+        source,
+        // The lesson carries the student's own name across it the whole time.
+        // His subscription username is his phone number.
+        watermark: widget.subs.username,
+      );
       if (!mounted) {
         await VideoServer.stop();
         return;

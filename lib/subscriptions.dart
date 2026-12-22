@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
@@ -261,6 +262,12 @@ class Subscriptions extends ChangeNotifier {
   /// The rules refused the anonymous read. Not an error the visitor can fix,
   /// so the catalog says so plainly and offers the sign-in screen instead.
   bool catalogClosed = false;
+
+  /// The account is on as many devices as it is allowed, or this device could
+  /// not be registered. Either way the section stays closed.
+  bool deviceBlocked = false;
+  String deviceBlockedAr = '';
+  String deviceBlockedEn = '';
   bool busy = false;
   String? errorAr;
   String? errorEn;
@@ -371,6 +378,11 @@ class Subscriptions extends ChangeNotifier {
     final name = _stringField(doc, 'name');
     final until = _stringField(doc, 'until');
     final open = _listField(doc, 'packages');
+    final maxDevices = _intField(doc, 'maxDevices');
+    final devices = _listField(doc, 'devices');
+    deviceBlocked = false;
+    deviceBlockedAr = '';
+    deviceBlockedEn = '';
     me = Subscriber(
       username: username,
       email: email,
@@ -388,7 +400,32 @@ class Subscriptions extends ChangeNotifier {
     } else {
       errorAr = null;
       errorEn = null;
-      await _loadCourses(idToken);
+      // The device gate: this installation counts as one device, and the
+      // account opens on as many as maxDevices says (one when he never set it).
+      final id = await deviceId();
+      if (!devices.contains(id)) {
+        final limit = maxDevices <= 0 ? 1 : maxDevices;
+        if (devices.length < limit) {
+          if (!await _writeDevices(idToken, email, <String>[...devices, id])) {
+            deviceBlocked = true;
+            deviceBlockedAr =
+                'مش قادر أسجل الجهاز ده على حسابك. كلّم خدمة العملاء.';
+            deviceBlockedEn = 'This device could not be registered. Contact customer support.';
+          }
+        } else {
+          deviceBlocked = true;
+          deviceBlockedAr = 'حسابك شغال على $limit جهاز، ومش ممكن تسجل جهاز '
+              'تاني. كلّم خدمة العملاء لو محتاج تنقله لجهاز جديد.';
+          deviceBlockedEn = 'Your account is open on $limit devices. '
+              'Contact customer support to move it to a new one.';
+        }
+      }
+      if (deviceBlocked) {
+        courses = const <Course>[];
+        coursesLoaded = true;
+      } else {
+        await _loadCourses(idToken);
+      }
     }
     notifyListeners();
     return active;
@@ -590,6 +627,68 @@ class Subscriptions extends ChangeNotifier {
       errorEn = 'This account is not an active subscription';
     }
     notifyListeners();
+  }
+
+  /// This installation's identifier: made once, kept in the secure storage,
+  /// and the same for every launch until the app is uninstalled.
+  Future<String> deviceId() async {
+    final cached = _deviceCache;
+    if (cached != null) return cached;
+    String? stored;
+    try {
+      stored = await _store.read(key: kDeviceKey);
+    } catch (_) {}
+    if (stored != null && stored.length >= 16) {
+      _deviceCache = stored;
+      return stored;
+    }
+    final rnd = math.Random.secure();
+    final bytes = Uint8List(16);
+    for (var i = 0; i < bytes.length; i++) {
+      bytes[i] = rnd.nextInt(256);
+    }
+    final id = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    try {
+      await _store.write(key: kDeviceKey, value: id);
+    } catch (_) {}
+    _deviceCache = id;
+    return id;
+  }
+
+  String? _deviceCache;
+
+  /// Adds this device to the account's list. One field, nothing else: the
+  /// document's other values are not sent back, so nothing else can be
+  /// overwritten by this write.
+  Future<bool> _writeDevices(
+      String idToken, String email, List<String> devices) async {
+    final url = '$_kDocs/subscriptions/$email'
+        '?updateMask.fieldPaths=devices&key=$kFirebaseKey';
+    final body = jsonEncode({
+      'fields': {
+        'devices': {
+          'arrayValue': {
+            'values': [
+              for (final d in devices) {'stringValue': d},
+            ],
+          },
+        },
+      },
+    });
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final request = await client.patchUrl(Uri.parse(url));
+      request.headers.contentType = ContentType.json;
+      request.headers.set('Authorization', 'Bearer $idToken');
+      request.write(body);
+      final response = await request.close();
+      await response.transform(utf8.decoder).join();
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   /// What a package needs to be opened: its 32-byte key and its `.mshpkg`
@@ -2027,6 +2126,46 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         OutlinedButton(
           onPressed: () => _subs.signOut(),
           child: Text(ar ? 'خروج' : 'Sign out'),
+        ),
+      ]);
+    }
+    if (_subs.deviceBlocked) {
+      return _card(c, [
+        Icon(Icons.devices_other_rounded, size: 40, color: c.secondary),
+        const SizedBox(height: 10),
+        Text(
+          ar ? 'الجهاز ده مش مسجّل' : 'This device is not registered',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          (ar ? _subs.deviceBlockedAr : _subs.deviceBlockedEn),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12.5, height: 1.7, color: c.secondary),
+        ),
+        const SizedBox(height: 18),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            OutlinedButton(
+              onPressed: () => _subs.signOut(),
+              child: Text(ar ? 'خروج' : 'Sign out'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Support.open(context, ar: ar),
+              icon: const Icon(Icons.support_agent_rounded, size: 16),
+              label: Text(ar ? 'كلم خدمة العملاء' : 'Talk to customer support',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0A84FF),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
         ),
       ]);
     }
