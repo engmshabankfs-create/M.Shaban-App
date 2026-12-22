@@ -1,0 +1,58 @@
+name: staff build
+
+# Builds the staff (customer-service) app into a Windows installer and publishes it
+# to the fixed tag staff-latest. The student app's workflow and tag are untouched.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'staff/**'
+      - '.github/workflows/staff-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build the staff app folder
+        working-directory: staff
+        run: python build.py
+
+      - name: Read the version
+        id: ver
+        shell: pwsh
+        run: |
+          $m = Select-String -Path staff\src\core.js -Pattern "version:\s*'([0-9.]+)'"
+          $v = $m.Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build the installer
+        env:
+          STAFF_VERSION: ${{ steps.ver.outputs.version }}
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" staff\packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Publish the staff release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $exe = Get-ChildItem out\M.Shaban-Setup-*.exe | Select-Object -First 1
+          gh release delete staff-latest --yes --cleanup-tag 2>$null
+          gh release create staff-latest $exe.FullName --title "M.Shaban $ver" --notes "version: $ver`n`nM.Shaban staff build $ver"
