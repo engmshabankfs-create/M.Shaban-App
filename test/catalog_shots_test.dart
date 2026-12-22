@@ -77,6 +77,24 @@ const _courses = <Course>[
       package: 'fire'),
 ];
 
+// The documents his project holds right now, read from Firestore over REST on
+// 22 December 2026: one package called "fier" with no cover and no
+// description, and one course inside it.
+const _livePackages = <Package>[
+  Package(id: 'fire', title: 'fier', description: '', cover: '', order: 1),
+];
+
+const _liveCourses = <Course>[
+  Course(
+      id: 'cmxyr09tq',
+      title: 'fire',
+      description: '',
+      cover: '',
+      lessons: 10,
+      order: 0,
+      package: 'fire'),
+];
+
 Future<void> _shot(String name) async {
   final dir = Platform.environment['SHOTS'];
   if (dir == null) return;
@@ -195,6 +213,14 @@ void main() {
         name: 'catalog_closed_mobile',
         size: phone,
         home: CatalogPage(ar: true, subs: closed));
+
+    // The catalog exactly as his live documents stand right now.
+    final live = Subscriptions();
+    live.seedCatalogForTest(_livePackages, _liveCourses);
+    await _render(tester,
+        name: 'catalog_live_mobile',
+        size: phone,
+        home: CatalogPage(ar: true, subs: live));
 
     await tester.binding.setSurfaceSize(null);
   });

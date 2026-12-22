@@ -669,8 +669,8 @@ class _PlayerPageState extends State<PlayerPage> {
               const SizedBox(height: 10),
               Text(
                 _ar
-                    ? 'الدرس وقف لأن الاشتراك مش شغال دلوقتي.\nكلّم المهندس محمد، وأول ما الاشتراك يرجع هتقدر تكمّل.'
-                    : 'The lesson stopped because the subscription is not active.\nTalk to Eng. Mohamed; as soon as it is back you can continue.',
+                    ? 'الدرس وقف لأن الاشتراك مش شغال دلوقتي.\nكلّم خدمة العملاء، وأول ما الاشتراك يرجع هتقدر تكمّل.'
+                    : 'The lesson stopped because the subscription is not active.\nTalk to customer support; as soon as it is back you can continue.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 12.5, height: 1.8, color: Color(0xFF98989D)),
               ),

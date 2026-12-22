@@ -315,7 +315,7 @@ class Subscriptions extends ChangeNotifier {
       packages: open,
     );
     if (!active) {
-      errorAr = 'الحساب ده مش مشترك، كلّم المهندس محمد';
+      errorAr = 'الحساب ده مش مشترك، كلّم خدمة العملاء';
       errorEn = 'This account is not an active subscription';
       courses = const <Course>[];
       coursesLoaded = true;
@@ -520,7 +520,7 @@ class Subscriptions extends ChangeNotifier {
       packages: current.packages,
     );
     if (!value) {
-      errorAr = 'الحساب ده مش مشترك، كلّم المهندس محمد';
+      errorAr = 'الحساب ده مش مشترك، كلّم خدمة العملاء';
       errorEn = 'This account is not an active subscription';
     }
     notifyListeners();
@@ -536,7 +536,7 @@ class Subscriptions extends ChangeNotifier {
     final current = me;
     if (current == null || !current.active) {
       throw const PackageForbidden(
-        'الحساب ده مش مشترك، كلّم المهندس محمد',
+        'الحساب ده مش مشترك، كلّم خدمة العملاء',
         'This account is not an active subscription',
       );
     }
@@ -631,7 +631,7 @@ class Subscriptions extends ChangeNotifier {
     return courses.where((c) => c.package == packageId).toList();
   }
 
-  /// Reloads the courses by hand, for the retry button.
+  /// Reloads the courses by hand.
   Future<void> reloadCourses() async {
     final current = me;
     if (current == null) return;
@@ -639,6 +639,47 @@ class Subscriptions extends ChangeNotifier {
     notifyListeners();
     try {
       await _loadCourses(current.idToken);
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Re-reads everything that decides what the student sees, right now.
+  ///
+  /// The retry button used to re-read the course lists alone, so a change to
+  /// the account itself, such as a package opened for him, a renewal, or a
+  /// subscription that was stopped, never appeared until he signed out and
+  /// back in: the empty screen he was looking at is decided by the
+  /// subscription document, and nothing was re-reading it.
+  ///
+  /// It now mints a fresh id token from the stored refresh token first, so a
+  /// session that has been open for an hour is not answered with an expired
+  /// token, and then reads the subscription, the courses and the packages in
+  /// one pass.
+  Future<void> reloadAll() async {
+    final current = me;
+    if (current == null) return;
+    if (assumeOnlineForTest) return;
+    _start();
+    try {
+      var token = current.idToken;
+      try {
+        final refresh = await _store.read(key: _kTokenKey);
+        if (refresh != null && refresh.isNotEmpty) {
+          final next = await _refreshToken(refresh);
+          if (next != null) token = next.$1;
+        }
+      } catch (_) {
+        // No stored refresh token: the current one is the best we have.
+      }
+      await _load(token, current.email, null);
+    } on SubError catch (e) {
+      errorAr = e.ar;
+      errorEn = e.en;
+    } catch (_) {
+      errorAr = 'مش قادر أقرا بيانات الاشتراك';
+      errorEn = 'Could not read the subscription';
     } finally {
       busy = false;
       notifyListeners();
@@ -1141,8 +1182,8 @@ class _CatalogPageState extends State<CatalogPage> {
         icon: Icons.lock_outline_rounded,
         title: ar ? 'الكتالوج مش متاح للعرض دلوقتي' : 'The catalog is not open for browsing right now',
         body: ar
-            ? 'الدخول شغال عادي: اسم المستخدم والباسورد اللي المهندس محمد بعتهملك.'
-            : 'Signing in still works: use the username and password Mohamed sent you.',
+            ? 'الدخول شغال عادي: اسم المستخدم والباسورد اللي خدمة العملاء بعتهملك.'
+            : 'Signing in still works: use the username and password customer support sent you.',
       );
     }
     if (subs.catalogErrorAr != null) {
@@ -1686,8 +1727,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   const SizedBox(height: 4),
                   Text(
                     ar
-                        ? 'اكتب اسم المستخدم والباسورد اللي المهندس محمد بعتهملك.'
-                        : 'Enter the username and password Mohamed sent you.',
+                        ? 'اكتب اسم المستخدم والباسورد اللي خدمة العملاء بعتهملك.'
+                        : 'Enter the username and password customer support sent you.',
                     style: TextStyle(fontSize: 11.5, height: 1.6, color: c.secondary),
                   ),
                   const SizedBox(height: 14),
@@ -1746,8 +1787,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   Center(
                     child: Text(
                       ar
-                          ? 'الحساب والكلمة بيجوا من المهندس محمد.'
-                          : 'The account and password come from Mohamed.',
+                          ? 'الحساب والكلمة بيجوا من خدمة العملاء.'
+                          : 'The account and password come from customer support.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 11, color: c.secondary),
                     ),
@@ -1757,27 +1798,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ),
             const SizedBox(height: 14),
             _catalogBanner(c),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: const BoxDecoration(
-                      color: Color(0xFF30D158), shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    ar
-                        ? 'بسجل داخل خلال طول ما الاشتراك شغال'
-                        : 'Signed in for as long as the subscription is active',
-                    style: TextStyle(fontSize: 11, color: c.secondary),
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 24),
           ],
         ),
@@ -1919,8 +1939,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         const SizedBox(height: 6),
         Text(
           ar
-              ? 'كلّم المهندس محمد لو الاشتراك المفروض شغال.'
-              : 'Contact Mohamed if the subscription should be active.',
+              ? 'كلّم خدمة العملاء لو الاشتراك المفروض شغال.'
+              : 'Contact customer support if the subscription should be active.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12.5, height: 1.6, color: c.secondary),
         ),
@@ -2140,8 +2160,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           const SizedBox(height: 6),
           Text(
             ar
-                ? 'أول ما المهندس محمد يفتح لك باكدج هتلاقيه هنا، وجواه كل كورساته ودروسه.'
-                : 'As soon as Mohamed opens a package for you it appears here, with its courses and lessons.',
+                ? 'أول ما خدمة العملاء تفتح لك باكدج هتلاقيه هنا، وجواه كل كورساته ودروسه.'
+                : 'As soon as customer support opens a package for you it appears here, with its courses and lessons.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11.5, height: 1.7, color: c.secondary),
           ),
@@ -2152,7 +2172,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             runSpacing: 10,
             children: [
               OutlinedButton.icon(
-                onPressed: _subs.busy ? null : () => _subs.reloadCourses(),
+                onPressed: _subs.busy ? null : () => _subs.reloadAll(),
                 icon: const Icon(Icons.refresh_rounded, size: 16),
                 label: Text(ar ? 'تحديث' : 'Refresh',
                     style: const TextStyle(fontSize: 12.5)),
@@ -2160,7 +2180,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               FilledButton.icon(
                 onPressed: () => Support.open(context, ar: ar),
                 icon: const Icon(Icons.support_agent_rounded, size: 16),
-                label: Text(ar ? 'كلم المهندس محمد' : 'Talk to Mohamed',
+                label: Text(ar ? 'كلم خدمة العملاء' : 'Talk to customer support',
                     style: const TextStyle(
                         fontSize: 12.5, fontWeight: FontWeight.w700)),
                 style: FilledButton.styleFrom(
@@ -2229,20 +2249,30 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ],
           ),
         ),
-        TextButton(
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => PackagePage(
-                ar: ar,
-                packageId: pkg.id,
-                title: pkg.title,
-                courses: _subs.coursesOf(pkg.id),
-                subs: _subs,
+        SizedBox(
+          height: 38,
+          child: FilledButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => PackagePage(
+                  ar: ar,
+                  packageId: pkg.id,
+                  title: pkg.title,
+                  courses: _subs.coursesOf(pkg.id),
+                  subs: _subs,
+                ),
               ),
             ),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF0A84FF),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            child: Text(ar ? 'افتح الباكدج' : 'Open package',
+                style: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w800)),
           ),
-          child: Text(ar ? 'افتح الباكدج' : 'Open package',
-              style: const TextStyle(fontSize: 11.5)),
         ),
       ],
     );
