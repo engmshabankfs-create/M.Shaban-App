@@ -12,6 +12,7 @@ import 'mshv.dart';
 import 'player.dart';
 
 import 'auth_service.dart' show kFirebaseKey;
+import 'sub_session.dart';
 import 'strings.dart';
 import 'support.dart';
 import 'theme.dart';
@@ -37,8 +38,6 @@ const String _kRefreshUrl = 'https://securetoken.googleapis.com/v1/token';
 const String _kDocs =
     'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents';
 
-const String _kTokenKey = 'ms_sub_refresh';
-const String _kNameKey = 'ms_sub_username';
 
 /// What the app knows about the signed-in subscriber.
 class Subscriber {
@@ -153,7 +152,26 @@ class PackageForbidden implements Exception {
 
 class Subscriptions extends ChangeNotifier {
   Subscriptions({FlutterSecureStorage? store})
-      : _store = store ?? const FlutterSecureStorage();
+      : _store = store ?? const FlutterSecureStorage() {
+    subscriptionSessionEpoch.addListener(_onSessionDropped);
+  }
+
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    subscriptionSessionEpoch.removeListener(_onSessionDropped);
+    super.dispose();
+  }
+
+  /// A read that lands after the screen closed is not an error: it is a screen
+  /// that is no longer there to draw it.
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
 
   /// Fills the state directly, so the screens can be rendered and looked at
   /// without a network or an account. Only the screenshot harness uses it.
@@ -165,6 +183,7 @@ class Subscriptions extends ChangeNotifier {
   }) {
     restored = true;
     checking = false;
+    _boundFor = accountId;
     me = subscriber;
     courses = list;
     packages = packageList;
@@ -173,6 +192,50 @@ class Subscriptions extends ChangeNotifier {
   }
 
   final FlutterSecureStorage _store;
+
+  /// The app account that is signed in right now, as the section was opened.
+  /// A course session stored under a different one is not shown and not used.
+  String accountId = '';
+
+  /// The app account the stored session was already checked against, so a
+  /// screen that keeps reading does not go back to storage every time.
+  String? _boundFor;
+
+  /// A session that belongs to another app account is dropped here, before it
+  /// is read, before it is refreshed, and before any document is fetched with
+  /// it. Signing out of the app clears it too (see [clearSubscriptionSession]).
+  Future<bool> _boundToAccount() async {
+    if (_boundFor == accountId) return true;
+    String stored = '';
+    try {
+      stored = (await _store.read(key: kSubAccountKey)) ?? '';
+    } catch (_) {}
+    if (stored == accountId) {
+      _boundFor = accountId;
+      return true;
+    }
+    _boundFor = null;
+    await clearSubscriptionSession(store: _store);
+    me = null;
+    courses = const <Course>[];
+    packages = const <Package>[];
+    coursesLoaded = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// The app account signed out or changed: whatever this instance was holding
+  /// is let go of at once, so no screen keeps showing someone else's courses.
+  void _onSessionDropped() {
+    if (me == null && courses.isEmpty) return;
+    me = null;
+    courses = const <Course>[];
+    packages = const <Package>[];
+    coursesLoaded = false;
+    errorAr = null;
+    errorEn = null;
+    notifyListeners();
+  }
 
   Subscriber? me;
   List<Package> packages = const <Package>[];
@@ -223,10 +286,13 @@ class Subscriptions extends ChangeNotifier {
     checking = true;
     notifyListeners();
     try {
-      final refresh = await _store.read(key: _kTokenKey);
+      // Before the stored token is even read: a session that belongs to another
+      // app account is dropped, not restored.
+      if (!await _boundToAccount()) return;
+      final refresh = await _store.read(key: kSubTokenKey);
       if (refresh == null || refresh.isEmpty) return;
       final token = await _refreshToken(refresh);
-      final email = await _store.read(key: _kNameKey);
+      final email = await _store.read(key: kSubNameKey);
       if (token == null || email == null) return;
       await _load(token.$1, email, token.$2);
     } catch (_) {
@@ -255,8 +321,10 @@ class Subscriptions extends ChangeNotifier {
       if (token == null || refresh == null) {
         throw const SubError('الدخول فشل', 'Sign-in failed');
       }
-      await _store.write(key: _kTokenKey, value: refresh);
-      await _store.write(key: _kNameKey, value: email);
+      await _store.write(key: kSubTokenKey, value: refresh);
+      await _store.write(key: kSubNameKey, value: email);
+      await _store.write(key: kSubAccountKey, value: accountId);
+      _boundFor = accountId;
       return await _load(token, email, refresh);
     } on SubError catch (e) {
       _fail(e.ar, e.en);
@@ -274,10 +342,7 @@ class Subscriptions extends ChangeNotifier {
     me = null;
     errorAr = null;
     errorEn = null;
-    try {
-      await _store.delete(key: _kTokenKey);
-      await _store.delete(key: _kNameKey);
-    } catch (_) {}
+    await clearSubscriptionSession(store: _store);
     notifyListeners();
   }
 
@@ -299,6 +364,7 @@ class Subscriptions extends ChangeNotifier {
   }
 
   Future<bool> _load(String idToken, String email, String? refresh) async {
+    if (!await _boundToAccount()) return false;
     final username = email.split('@').first;
     final doc = await _get('$_kDocs/subscriptions/$email', idToken);
     final active = _boolField(doc, 'active');
@@ -665,7 +731,7 @@ class Subscriptions extends ChangeNotifier {
     try {
       var token = current.idToken;
       try {
-        final refresh = await _store.read(key: _kTokenKey);
+        final refresh = await _store.read(key: kSubTokenKey);
         if (refresh != null && refresh.isNotEmpty) {
           final next = await _refreshToken(refresh);
           if (next != null) token = next.$1;
@@ -778,7 +844,7 @@ class Subscriptions extends ChangeNotifier {
       final next = body['refresh_token'] as String?;
       if (token == null) return null;
       if (next != null && next.isNotEmpty) {
-        await _store.write(key: _kTokenKey, value: next);
+        await _store.write(key: kSubTokenKey, value: next);
       }
       return (token, next);
     } catch (_) {
@@ -1523,9 +1589,18 @@ class _Cover extends StatelessWidget {
 
 /// The section itself: sign in, then the subscriber's courses.
 class SubscriptionsPage extends StatefulWidget {
-  const SubscriptionsPage({super.key, this.ar = true, this.subscriptions});
+  const SubscriptionsPage({
+    super.key,
+    this.ar = true,
+    this.subscriptions,
+    this.accountId = '',
+  });
 
   final bool ar;
+
+  /// The app account that is signed in, so a course session opened under a
+  /// different one is never shown. Empty when nobody is signed in.
+  final String accountId;
 
   /// Supplied by the screenshot harness; the app leaves it null.
   final Subscriptions? subscriptions;
@@ -1536,6 +1611,7 @@ class SubscriptionsPage extends StatefulWidget {
 
 class _SubscriptionsPageState extends State<SubscriptionsPage> {
   late final Subscriptions _subs = widget.subscriptions ?? Subscriptions();
+
   final TextEditingController _user = TextEditingController();
   final TextEditingController _pass = TextEditingController();
   bool _obscure = true;
@@ -1545,6 +1621,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   @override
   void initState() {
     super.initState();
+    // Which app account this section belongs to, before anything is read: a
+    // course session opened under another account is dropped, not restored.
+    _subs.accountId = widget.accountId;
     _subs.addListener(_changed);
     _subs.restore();
   }

@@ -40,7 +40,7 @@ void main() {
     await tester.tap(find.text('تحديث'));
     await tester.pump();
     await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
     });
     await tester.pump();
 

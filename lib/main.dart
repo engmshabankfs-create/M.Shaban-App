@@ -779,7 +779,10 @@ class _RootShellState extends State<RootShell> {
     if (i == 4) {
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => SubscriptionsPage(ar: AppScope.of(context).ar),
+          builder: (_) => SubscriptionsPage(
+            ar: AppScope.of(context).ar,
+            accountId: AppScope.of(context).auth.user?.id ?? '',
+          ),
         ),
       );
       return;

@@ -5,6 +5,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'sub_session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:crypto/crypto.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -810,6 +812,10 @@ class AuthService extends ChangeNotifier {
     _idToken = null;
     notifyListeners();
     googleAccount = false;
+    // The course session belongs to this app account and goes with it. Without
+    // this, signing out and signing in as someone else left the previous
+    // student's courses open, because the subscription session is its own.
+    await clearSubscriptionSession();
     for (final k in [
       _kEmail,
       _kName,

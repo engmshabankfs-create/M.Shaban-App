@@ -165,7 +165,10 @@ class SettingsPage extends StatelessWidget {
                       value: state.ar ? 'الكورسات والفيديوهات' : 'Courses and videos',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => SubscriptionsPage(ar: state.ar),
+                          builder: (_) => SubscriptionsPage(
+                            ar: state.ar,
+                            accountId: state.auth.user?.id ?? '',
+                          ),
                         ),
                       ),
                     ),

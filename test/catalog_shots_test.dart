@@ -231,6 +231,9 @@ void main() {
       (tester) async {
     await _loadFonts();
     final subs = Subscriptions();
+    // Signed out, with the session check already finished: this test is about
+    // the banner and the catalog, not about storage.
+    subs.restored = true;
     subs.checking = false;
     subs.seedCatalogForTest(_packages, _courses);
     await tester.binding.setSurfaceSize(const Size(420, 900));
