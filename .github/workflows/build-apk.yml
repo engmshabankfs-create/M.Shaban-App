@@ -130,19 +130,22 @@ jobs:
           # A network security config shipped by a dependency forbids cleartext
           # outright, and that file OVERRIDES android:usesCleartextTraffic - so
           # the app ships its own config that allows cleartext to the loopback
-          # address only, and everything else stays https-only.
-          cfg=android/app/src/main/res/xml/network_security_config.xml
+          # address only, and everything else stays https-only. It has its own
+          # resource name so it cannot collide with the dependency's file.
+          cfg=android/app/src/main/res/xml/ms_loopback_nsc.xml
           mkdir -p "$(dirname "$cfg")"
-          printf '%s\n' \
-            '<?xml version="1.0" encoding="utf-8"?>' \
-            '<network-security-config>' \
-            '    <base-config cleartextTrafficPermitted="false" />' \
-            '    <domain-config cleartextTrafficPermitted="true">' \
-            '        <domain includeSubdomains="false">127.0.0.1</domain>' \
-            '        <domain includeSubdomains="false">localhost</domain>' \
-            '    </domain-config>' \
-            '</network-security-config>' > "$cfg"
-          sed -i 's|<application|<application android:networkSecurityConfig="@xml/network_security_config" android:usesCleartextTraffic="true"|' "$m"
+          cat > "$cfg" <<'MSNSC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <network-security-config>
+              <base-config cleartextTrafficPermitted="false" />
+              <domain-config cleartextTrafficPermitted="true">
+                  <domain includeSubdomains="false">127.0.0.1</domain>
+                  <domain includeSubdomains="false">localhost</domain>
+              </domain-config>
+          </network-security-config>
+          MSNSC
+          echo "loopback config:"; cat "$cfg"; wc -c "$cfg"
+          sed -i 's|<application|<application android:networkSecurityConfig="@xml/ms_loopback_nsc" android:usesCleartextTraffic="true"|' "$m"
           grep -q 'networkSecurityConfig' "$m" || { echo '::error::networkSecurityConfig was not injected'; exit 1; }
           sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />\n\n    <application|' "$m"
           grep -n 'REQUEST_INSTALL_PACKAGES\|xmlns:tools' "$m"
@@ -386,10 +389,11 @@ jobs:
             || { echo '::error::the APK manifest does not allow cleartext'; exit 1; }
           echo "$dump" | grep -q 'networkSecurityConfig' \
             || { echo '::error::the APK manifest carries no network security config'; exit 1; }
-          test -f android/app/src/main/res/xml/network_security_config.xml \
-            || { echo '::error::the loopback network security config is missing'; exit 1; }
-          grep -q '127.0.0.1' android/app/src/main/res/xml/network_security_config.xml \
+          cat android/app/src/main/res/xml/ms_loopback_nsc.xml
+          grep -q '127.0.0.1' android/app/src/main/res/xml/ms_loopback_nsc.xml \
             || { echo '::error::the network security config does not allow the loopback'; exit 1; }
+          echo "$dump" | grep -q 'ms_loopback_nsc' \
+            || { echo '::error::the manifest does not point at the loopback config'; exit 1; }
 
       - name: Check both architectures are inside the universal APK
         # Proves the file really is universal, and that no emulator-only
