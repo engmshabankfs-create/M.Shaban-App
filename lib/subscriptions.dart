@@ -151,6 +151,28 @@ class PackageForbidden implements Exception {
   final String en;
 }
 
+/// The exact request the device list is written with.
+///
+/// The rules allow an update only when the body carries `devices` and the diff
+/// touches nothing else, so both halves of this are load-bearing: the update
+/// mask names one field, and the body carries that one field and nothing more.
+@visibleForTesting
+String devicesPatchUrl(String email) => '$_kDocs/subscriptions/$email'
+    '?updateMask.fieldPaths=devices&key=$kFirebaseKey';
+
+@visibleForTesting
+Map<String, dynamic> devicesPatchBody(List<String> devices) => <String, dynamic>{
+      'fields': <String, dynamic>{
+        'devices': <String, dynamic>{
+          'arrayValue': <String, dynamic>{
+            'values': <Map<String, dynamic>>[
+              for (final d in devices) <String, dynamic>{'stringValue': d},
+            ],
+          },
+        },
+      },
+    };
+
 class Subscriptions extends ChangeNotifier {
   Subscriptions({FlutterSecureStorage? store})
       : _store = store ?? const FlutterSecureStorage() {
@@ -662,19 +684,8 @@ class Subscriptions extends ChangeNotifier {
   /// overwritten by this write.
   Future<bool> _writeDevices(
       String idToken, String email, List<String> devices) async {
-    final url = '$_kDocs/subscriptions/$email'
-        '?updateMask.fieldPaths=devices&key=$kFirebaseKey';
-    final body = jsonEncode({
-      'fields': {
-        'devices': {
-          'arrayValue': {
-            'values': [
-              for (final d in devices) {'stringValue': d},
-            ],
-          },
-        },
-      },
-    });
+    final url = devicesPatchUrl(email);
+    final body = jsonEncode(devicesPatchBody(devices));
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.patchUrl(Uri.parse(url));
