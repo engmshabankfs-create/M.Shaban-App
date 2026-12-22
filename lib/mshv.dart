@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:pointycastle/block/aes.dart';
 import 'package:pointycastle/api.dart' show AEADParameters, KeyParameter;
 import 'package:pointycastle/block/modes/gcm.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 /// The `.mshv` container and the `.mshpkg` package files, read-only.
 ///
@@ -322,6 +323,11 @@ class VideoServer {
 
   Uri get streamUri => Uri.parse('http://127.0.0.1:${_server.port}/v/$token');
 
+  /// The page this server hands the player. Test only, so the controls on it
+  /// can be checked without a device.
+  @visibleForTesting
+  static String get pageHtml => _page;
+
   static Future<void> stop() async {
     final live = _live;
     _live = null;
@@ -434,7 +440,13 @@ class VideoServer {
     await response.close();
   }
 
-  /// The player page: one video, the app's own colours, Arabic messages.
+  /// The player page: one video, the app's own controls, Arabic messages.
+  ///
+  /// The controls are drawn here, not by the browser. The browser's own video
+  /// menu carries Download and Picture in picture, and speed sits three taps
+  /// deep inside it; this page puts the speed buttons and the ten second jumps
+  /// on the surface itself, with a seek bar that maps onto the element's own
+  /// currentTime, so a jump is one range request to the loopback server.
   static const String _page = '''
 <!doctype html>
 <html lang="ar" dir="rtl">
@@ -442,37 +454,136 @@ class VideoServer {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;
+            font-family:system-ui,-apple-system,'Segoe UI',sans-serif;
+            -webkit-tap-highlight-color:transparent;user-select:none}
   video{position:fixed;inset:0;width:100%;height:100%;background:#000;object-fit:contain}
   #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
-       color:#98989d;font:14px/1.6 system-ui,sans-serif;text-align:center;padding:24px}
+       color:#98989d;font:14px/1.6 system-ui,sans-serif;text-align:center;padding:24px;
+       pointer-events:none}
+  #ui{position:fixed;left:0;right:0;bottom:0;padding:10px 12px 14px;
+      background:linear-gradient(to top,rgba(0,0,0,.9),rgba(0,0,0,.55),rgba(0,0,0,0));
+      transition:opacity .18s ease;opacity:1}
+  #ui.hide{opacity:0;pointer-events:none}
+  #row1{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  #seek{-webkit-appearance:none;appearance:none;flex:1;height:20px;background:transparent;margin:0}
+  #seek::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#48484a}
+  #seek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;
+      border-radius:50%;background:#0A84FF;box-shadow:0 0 0 3px rgba(10,132,255,.25)}
+  #time{color:#c7c7cc;font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #row2{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .b{appearance:none;border:0;background:rgba(255,255,255,.12);color:#fff;
+     height:34px;min-width:32px;padding:0 8px;border-radius:9px;font-size:13px;
+     font-weight:700;display:inline-flex;align-items:center;justify-content:center;
+     font-family:inherit}
+  .b:active{background:rgba(255,255,255,.26)}
+  #pp{background:#0A84FF}
+  #speeds{display:flex;gap:5px;margin-inline-start:auto;margin-inline-end:2px}
+  .sp{background:rgba(255,255,255,.10);color:#d1d1d6;height:30px;min-width:36px;
+      padding:0 4px;border-radius:8px;font-size:11.5px;font-weight:700;border:0;
+      font-family:inherit}
+  .sp.on{background:#0A84FF;color:#fff}
 </style>
 </head>
 <body>
-<video id="v" controls playsinline autoplay preload="metadata"></video>
+<video id="v" playsinline autoplay preload="metadata"></video>
 <div id="msg">جاري التحميل…</div>
+<div id="ui">
+  <div id="row1">
+    <input id="seek" type="range" min="0" max="1000" step="1" value="0">
+    <span id="time" dir="ltr">0:00 / --:--</span>
+  </div>
+  <div id="row2">
+    <button id="pp" class="b">▶</button>
+    <button id="back" class="b" dir="ltr">-10</button>
+    <button id="fwd" class="b" dir="ltr">+10</button>
+    <div id="speeds" dir="ltr">
+      <button class="sp" data-rate="0.5">0.5×</button>
+      <button class="sp on" data-rate="1">1×</button>
+      <button class="sp" data-rate="1.5">1.5×</button>
+      <button class="sp" data-rate="2">2×</button>
+    </div>
+    <button id="fs" class="b">⛶</button>
+  </div>
+</div>
 <script>
   var v = document.getElementById('v');
   var msg = document.getElementById('msg');
+  var ui = document.getElementById('ui');
+  var seek = document.getElementById('seek');
+  var time = document.getElementById('time');
+  var pp = document.getElementById('pp');
   v.src = location.href.replace('/play/', '/v/');
   function say(t){ try{ console.log('[msplayer] '+t); }catch(e){} }
+  function fmt(s){ if(!isFinite(s)||s<0) s=0; var m=Math.floor(s/60), sec=Math.floor(s%60);
+    return m+':'+(sec<10?'0':'')+sec; }
+  var dragging = false;
+  function paint(){
+    var d = v.duration, c = v.currentTime;
+    time.textContent = fmt(c) + ' / ' + (isFinite(d) ? fmt(d) : '--:--');
+    if(!dragging && isFinite(d) && d > 0){ seek.value = Math.round(c / d * 1000); }
+    pp.textContent = v.paused ? '▶' : '❚❚';
+  }
+  var hideT = null;
+  function show(){ ui.classList.remove('hide'); clearTimeout(hideT);
+    if(!v.paused){ hideT = setTimeout(function(){ ui.classList.add('hide'); }, 3200); } }
+  function jump(sec){ var d = v.duration, t = v.currentTime + sec;
+    if(isFinite(d)) t = Math.min(d - 0.2, t);
+    v.currentTime = Math.max(0, t); say('seek to ' + v.currentTime); show(); }
   v.addEventListener('loadstart', function(){ say('loadstart'); });
-  v.addEventListener('loadedmetadata', function(){ say('loadedmetadata duration='+v.duration); });
+  v.addEventListener('loadedmetadata', function(){ say('loadedmetadata duration=' + v.duration); paint(); });
   v.addEventListener('loadeddata', function(){ say('loadeddata'); msg.style.display = 'none'; });
   v.addEventListener('canplay', function(){ say('canplay'); });
-  v.addEventListener('playing', function(){ say('playing'); msg.style.display = 'none'; });
-  v.addEventListener('waiting', function(){ say('waiting at '+v.currentTime); msg.style.display = 'flex'; msg.textContent = 'جاري التحميل…'; });
+  v.addEventListener('playing', function(){ say('playing'); msg.style.display = 'none'; paint(); show(); });
+  v.addEventListener('pause', function(){ paint(); show(); });
+  v.addEventListener('timeupdate', function(){ paint(); });
+  v.addEventListener('waiting', function(){ say('waiting at ' + v.currentTime); msg.style.display = 'flex'; msg.textContent = 'جاري التحميل…'; });
   v.addEventListener('stalled', function(){ say('stalled'); });
-  v.addEventListener('suspend', function(){ say('suspend rs='+v.readyState+' ns='+v.networkState); });
+  v.addEventListener('suspend', function(){ say('suspend rs=' + v.readyState + ' ns=' + v.networkState); });
   v.addEventListener('error', function(){
     var c = v.error ? v.error.code : -1;
     var m = v.error ? v.error.message : '';
-    say('error code='+c+' '+m);
+    say('error code=' + c + ' ' + m);
     msg.style.display = 'flex';
-    msg.textContent = 'مش قادر يشغّل الفيديو (كود '+c+'). جرّب تاني.';
+    msg.textContent = 'مش قادر يشغّل الفيديو (كود ' + c + '). جرّب تاني.';
   });
-  say('src='+v.src);
+  seek.addEventListener('input', function(){
+    dragging = true;
+    var d = v.duration;
+    if(isFinite(d) && d > 0){ time.textContent = fmt(seek.value / 1000 * d) + ' / ' + fmt(d); }
+  });
+  seek.addEventListener('change', function(){
+    var d = v.duration;
+    if(isFinite(d) && d > 0){ v.currentTime = seek.value / 1000 * d; say('seek to ' + v.currentTime); }
+    dragging = false; show();
+  });
+  pp.addEventListener('click', function(){ if(v.paused){ v.play(); } else { v.pause(); } show(); });
+  document.getElementById('back').addEventListener('click', function(){ jump(-10); });
+  document.getElementById('fwd').addEventListener('click', function(){ jump(10); });
+  document.getElementById('fs').addEventListener('click', function(){
+    try{
+      if(document.fullscreenElement){ document.exitFullscreen(); }
+      else { var el = document.documentElement; if(el.requestFullscreen){ el.requestFullscreen(); } }
+    }catch(e){}
+    show();
+  });
+  var sps = document.querySelectorAll('.sp');
+  for(var i = 0; i < sps.length; i++){
+    sps[i].addEventListener('click', function(){
+      var r = parseFloat(this.getAttribute('data-rate'));
+      v.playbackRate = r;
+      for(var j = 0; j < sps.length; j++){ sps[j].className = 'sp'; }
+      this.className = 'sp on';
+      say('rate ' + r);
+      show();
+    });
+  }
+  v.addEventListener('click', function(){
+    if(ui.classList.contains('hide')){ show(); } else { ui.classList.add('hide'); }
+  });
+  say('src=' + v.src);
   v.load();
+  paint();
 </script>
 </body>
 </html>
