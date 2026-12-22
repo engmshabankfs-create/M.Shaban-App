@@ -393,10 +393,14 @@ jobs:
           aapt2=$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
           [ -n "$aapt2" ] || { echo '::error::aapt2 not found'; exit 1; }
           dump=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
-          echo "$dump" | grep -E 'usesCleartextTraffic|networkSecurityConfig' || true
-          echo "$dump" | grep -qE 'usesCleartextTraffic[^=]*=true' \
+          # Here-strings, not pipes: `grep -q` exits on its first match and the
+          # writer then dies of a broken pipe, which `pipefail` turns into a
+          # failed step even though the manifest is right. That is exactly how
+          # a good APK was reported as "does not allow cleartext" today.
+          grep -E 'usesCleartextTraffic|networkSecurityConfig' <<< "$dump" || true
+          grep -qE 'usesCleartextTraffic[^=]*=true' <<< "$dump" \
             || { echo '::error::the APK manifest does not allow cleartext'; exit 1; }
-          echo "$dump" | grep -q 'networkSecurityConfig' \
+          grep -q 'networkSecurityConfig' <<< "$dump" \
             || { echo '::error::the APK manifest carries no network security config'; exit 1; }
           cat android/app/src/main/res/xml/ms_loopback_nsc.xml
           grep -q '127.0.0.1' android/app/src/main/res/xml/ms_loopback_nsc.xml \
