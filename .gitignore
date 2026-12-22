@@ -28,3 +28,11 @@ android/key.properties
 
 # Screenshots rendered by the tests, not sources
 test/font_shots/
+
+# The release keystore and its passwords live in GitHub Actions secrets, never
+# in the tree: this repository is public, and a public signing key lets anyone
+# sign an update that installs over his.
+android_build_key.jks
+key.properties
+*.jks
+*.keystore
