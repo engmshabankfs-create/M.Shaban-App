@@ -13,6 +13,7 @@ import 'player.dart';
 
 import 'auth_service.dart' show kFirebaseKey;
 import 'strings.dart';
+import 'support.dart';
 import 'theme.dart';
 
 /// The Subscriptions section: a subscriber signs in with the username and
@@ -999,8 +1000,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
             child: ConstrainedBox(
               // Narrow enough to stay a comfortable column on a phone, wide
-              // enough that a desktop window shows two courses side by side.
-              constraints: const BoxConstraints(maxWidth: 700),
+              // enough that a desktop window shows three courses across.
+              constraints: const BoxConstraints(maxWidth: 1100),
               child: _subs.checking
                   ? _checking(c)
                   : (_subs.me == null ? _signIn(c, s) : _inside(c, s)),
@@ -1061,93 +1062,225 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
+  // ---------------------------------------------------------------- signed out
+  //
+  // The sign-in screen as he chose it: the mark, the name of the section, one
+  // line about what it holds, then the dark card with the two fields. No blue
+  // panel behind it.
+
   Widget _signIn(AppColors c, S s) {
     final busy = _subs.busy;
-    return _card(c, [
-      Icon(Icons.play_circle_outline_rounded, size: 40, color: c.accent),
-      const SizedBox(height: 10),
-      Text(
-        ar ? 'دخول الاشتراكات' : 'Subscriptions sign-in',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.text),
-      ),
-      const SizedBox(height: 6),
-      Text(
-        ar
-            ? 'اكتب اسم المستخدم والباسورد اللي المهندس محمد بعتهملك.'
-            : 'Enter the username and password Mohamed sent you.',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12.5, height: 1.6, color: c.secondary),
-      ),
-      const SizedBox(height: 18),
-      TextField(
-        controller: _user,
-        enabled: !busy,
-        textInputAction: TextInputAction.next,
-        autocorrect: false,
-        enableSuggestions: false,
-        decoration: InputDecoration(
-          labelText: ar ? 'اسم المستخدم' : 'Username',
-          prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
-          filled: true,
-          fillColor: c.page,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
-        ),
-        onSubmitted: (_) => _submit(),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _pass,
-        enabled: !busy,
-        obscureText: _obscure,
-        textInputAction: TextInputAction.done,
-        decoration: InputDecoration(
-          labelText: ar ? 'الباسورد' : 'Password',
-          prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
-          suffixIcon: IconButton(
-            icon: Icon(
-              _obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-              size: 20,
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 18),
+            Center(
+              child: Image.asset(
+                dark ? 'assets/logo_dark.png' : 'assets/logo.png',
+                width: 88,
+                height: 88,
+                filterQuality: FilterQuality.medium,
+              ),
             ),
-            onPressed: () => setState(() => _obscure = !_obscure),
-          ),
-          filled: true,
-          fillColor: c.page,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
-        ),
-        onSubmitted: (_) => _submit(),
-      ),
-      if (_subs.errorAr != null) ...[
-        const SizedBox(height: 12),
-        Text(
-          (ar ? _subs.errorAr : _subs.errorEn) ?? '',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12.5, color: Color(0xFFFF3B30), height: 1.5),
-        ),
-      ],
-      const SizedBox(height: 18),
-      SizedBox(
-        height: 46,
-        child: FilledButton(
-          onPressed: busy ? null : _submit,
-          style: FilledButton.styleFrom(
-            backgroundColor: c.accent,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-          ),
-          child: busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                )
-              : Text(
-                  ar ? 'دخول' : 'Sign in',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+            const SizedBox(height: 10),
+            Center(
+              child: Text(
+                'M . S H A B A N',
+                style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 3,
+                  fontWeight: FontWeight.w600,
+                  color: c.secondary,
                 ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Center(
+              child: Text(
+                ar ? 'الاشتراكات' : 'Subscriptions',
+                style: TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.w800, color: c.text),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Center(
+              child: Text(
+                ar
+                    ? 'كورساتك وفيديوهاتك في مكان واحد'
+                    : 'Your courses and videos in one place',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: c.secondary),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+              decoration: BoxDecoration(
+                color: c.card,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: c.separator),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    ar ? 'الدخول' : 'Sign in',
+                    style: TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w800, color: c.text),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    ar
+                        ? 'اكتب اسم المستخدم والباسورد اللي المهندس محمد بعتهملك.'
+                        : 'Enter the username and password Mohamed sent you.',
+                    style: TextStyle(fontSize: 11.5, height: 1.6, color: c.secondary),
+                  ),
+                  const SizedBox(height: 14),
+                  _field(
+                    c,
+                    controller: _user,
+                    enabled: !busy,
+                    label: ar ? 'اسم المستخدم' : 'Username',
+                    icon: Icons.person_outline_rounded,
+                    next: true,
+                  ),
+                  const SizedBox(height: 10),
+                  _field(
+                    c,
+                    controller: _pass,
+                    enabled: !busy,
+                    label: ar ? 'الباسورد' : 'Password',
+                    icon: Icons.lock_outline_rounded,
+                    obscure: _obscure,
+                    onToggle: () => setState(() => _obscure = !_obscure),
+                  ),
+                  if (_subs.errorAr != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      (ar ? _subs.errorAr : _subs.errorEn) ?? '',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          fontSize: 12, color: Color(0xFFFF453A), height: 1.5),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 46,
+                    child: FilledButton(
+                      onPressed: busy ? null : _submit,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF0A84FF),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: busy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            )
+                          : Text(
+                              ar ? 'دخول' : 'Sign in',
+                              style: const TextStyle(
+                                  fontSize: 14, fontWeight: FontWeight.w800),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Text(
+                      ar
+                          ? 'الحساب والكلمة بيجوا من المهندس محمد.'
+                          : 'The account and password come from Mohamed.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: c.secondary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: const BoxDecoration(
+                      color: Color(0xFF30D158), shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    ar
+                        ? 'بسجل داخل خلال طول ما الاشتراك شغال'
+                        : 'Signed in for as long as the subscription is active',
+                    style: TextStyle(fontSize: 11, color: c.secondary),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+          ],
         ),
       ),
-    ]);
+    );
   }
+
+  Widget _field(
+    AppColors c, {
+    required TextEditingController controller,
+    required bool enabled,
+    required String label,
+    required IconData icon,
+    bool next = false,
+    bool obscure = false,
+    VoidCallback? onToggle,
+  }) {
+    return TextField(
+      controller: controller,
+      enabled: enabled,
+      obscureText: obscure,
+      autocorrect: false,
+      enableSuggestions: false,
+      textInputAction: next ? TextInputAction.next : TextInputAction.done,
+      style: TextStyle(fontSize: 13.5, color: c.text),
+      decoration: InputDecoration(
+        hintText: label,
+        hintStyle: TextStyle(fontSize: 12.5, color: c.secondary),
+        prefixIcon: Icon(icon, size: 19, color: c.secondary),
+        suffixIcon: onToggle == null
+            ? null
+            : IconButton(
+                icon: Icon(
+                  obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                  size: 19,
+                  color: c.secondary,
+                ),
+                onPressed: onToggle,
+              ),
+        filled: true,
+        fillColor: c.page,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: c.separator),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: c.separator),
+        ),
+      ),
+      onSubmitted: (_) => next ? null : _submit(),
+    );
+  }
+
+  // ---------------------------------------------------------------- signed in
 
   Widget _inside(AppColors c, S s) {
     final me = _subs.me!;
@@ -1175,231 +1308,424 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         ),
       ]);
     }
-    // The subscriber's own view uses the wider page, so a desktop window can
-    // show two courses side by side.
-    return _cardBody(c, [
-      Row(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: c.page,
-            child: Icon(Icons.person_rounded, size: 20, color: c.accent),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  me.name,
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.text),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  me.until == null
-                      ? (ar ? 'اشتراك شغال' : 'Subscription active')
-                      : (ar ? 'شغال لحد ${me.until}' : 'Active until ${me.until}'),
-                  style: TextStyle(fontSize: 11.5, color: c.secondary),
-                ),
-              ],
+    final open = _subs.myPackages;
+    final courses = <Course>[
+      for (final pkg in open) ..._subs.coursesOf(pkg.id),
+    ];
+    final lessons = courses.fold<int>(0, (sum, x) => sum + x.lessons);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _accountCard(c, me, open.length, courses.length, lessons),
+        const SizedBox(height: 16),
+        if (open.isEmpty) _emptyPackages(c) else ..._packages(c, open),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  /// The blue card: who he is, that the account is live, until when, and the
+  /// four numbers. Four in a row on a desktop window, two by two on a phone.
+  Widget _accountCard(
+      AppColors c, Subscriber me, int packages, int courses, int lessons) {
+    final days = _daysLeft(me.until);
+    final tiles = <Widget>[
+      _tile(c, ar ? 'باكدجات' : 'Packages', '$packages'),
+      _tile(c, ar ? 'كورسات' : 'Courses', '$courses'),
+      _tile(c, ar ? 'دروس' : 'Lessons', '$lessons'),
+      _tile(c, ar ? 'أيام متبقية' : 'Days left', '$days'),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= 620;
+        return Container(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(0xFF0A84FF), Color(0xFF0B4FD8)],
             ),
+            borderRadius: BorderRadius.circular(18),
           ),
-          IconButton(
-            tooltip: ar ? 'خروج' : 'Sign out',
-            icon: Icon(Icons.logout_rounded, size: 19, color: c.secondary),
-            onPressed: () => _subs.signOut(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 21,
+                    backgroundColor: Colors.white.withValues(alpha: 0.18),
+                    child: const Icon(Icons.person_rounded,
+                        size: 22, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ar ? 'أهلاً يا ${me.name}' : 'Welcome, ${me.name}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          me.until == null || me.until!.isEmpty
+                              ? (ar ? 'اشتراك شغال' : 'Subscription active')
+                              : (ar
+                                  ? 'حسابك شغال لحد ${me.until}'
+                                  : 'Active until ${me.until}'),
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.white.withValues(alpha: 0.85)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                              color: Color(0xFF30D158),
+                              shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          ar ? 'نشط' : 'Active',
+                          style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: ar ? 'خروج' : 'Sign out',
+                    icon: Icon(Icons.logout_rounded,
+                        size: 18, color: Colors.white.withValues(alpha: 0.9)),
+                    onPressed: () => _subs.signOut(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (wide)
+                Row(children: [
+                  for (var i = 0; i < tiles.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    Expanded(child: tiles[i]),
+                  ],
+                ])
+              else
+                Column(children: [
+                  Row(children: [
+                    Expanded(child: tiles[0]),
+                    const SizedBox(width: 10),
+                    Expanded(child: tiles[1]),
+                  ]),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(child: tiles[2]),
+                    const SizedBox(width: 10),
+                    Expanded(child: tiles[3]),
+                  ]),
+                ]),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _tile(AppColors c, String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+                fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+                fontSize: 10.5, color: Colors.white.withValues(alpha: 0.85)),
           ),
         ],
       ),
-      const SizedBox(height: 18),
-      ..._courses(c),
-    ]);
+    );
   }
 
-  /// The course list, its empty state, and its failure state. One of the three
-  /// is always drawn: never a spinner that could sit there for ever.
-  List<Widget> _courses(AppColors c) {
-    if (!_subs.coursesLoaded) {
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          child: Center(
-            child: SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
-            ),
-          ),
-        ),
-      ];
+  int _daysLeft(String? until) {
+    if (until == null || until.isEmpty) return 0;
+    try {
+      final d = DateTime.parse(until);
+      final days = d.difference(DateTime.now()).inDays;
+      return days < 0 ? 0 : days;
+    } catch (_) {
+      return 0;
     }
-    if (_subs.coursesErrorAr != null) {
-      return [
-        Text(
-          (ar ? _subs.coursesErrorAr : _subs.coursesErrorEn) ?? '',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12.5, height: 1.6, color: c.secondary),
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton(
-          onPressed: _subs.busy ? null : () => _subs.reloadCourses(),
-          child: Text(ar ? 'جرّب تاني' : 'Try again'),
-        ),
-      ];
-    }
-    final open = _subs.myPackages;
-    if (open.isEmpty) {
-      return [
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 22, 16, 22),
-          decoration: BoxDecoration(
-            color: c.page,
-            borderRadius: BorderRadius.circular(16),
+  }
+
+  /// No package open on this account: the mark, one line, and the two ways
+  /// forward — refresh, or talk to him.
+  Widget _emptyPackages(AppColors c) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 26, 20, 26),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.separator),
+      ),
+      child: Column(
+        children: [
+          Image.asset(
+            dark ? 'assets/logo_dark.png' : 'assets/logo.png',
+            width: 58,
+            height: 58,
+            filterQuality: FilterQuality.medium,
           ),
-          child: Column(
+          const SizedBox(height: 14),
+          Text(
+            ar ? 'مفيش باكدج مفتوح لسه' : 'No package open yet',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 14, fontWeight: FontWeight.w800, color: c.text),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            ar
+                ? 'أول ما المهندس محمد يفتح لك باكدج هتلاقيه هنا، وجواه كل كورساته ودروسه.'
+                : 'As soon as Mohamed opens a package for you it appears here, with its courses and lessons.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11.5, height: 1.7, color: c.secondary),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
             children: [
-              Text(
-                ar ? 'باكدجاتك هتظهر هنا' : 'Your packages will appear here',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: c.text,
+              OutlinedButton.icon(
+                onPressed: _subs.busy ? null : () => _subs.reloadCourses(),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(ar ? 'تحديث' : 'Refresh',
+                    style: const TextStyle(fontSize: 12.5)),
+              ),
+              FilledButton.icon(
+                onPressed: () => Support.open(context, ar: ar),
+                icon: const Icon(Icons.support_agent_rounded, size: 16),
+                label: Text(ar ? 'كلم المهندس محمد' : 'Talk to Mohamed',
+                    style: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w700)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF0A84FF),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
               ),
-              const SizedBox(height: 6),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Every package the account holds, each with its courses as picture cards.
+  List<Widget> _packages(AppColors c, List<Package> open) {
+    final out = <Widget>[];
+    for (final pkg in open) {
+      final lessons = _subs.coursesOf(pkg.id);
+      final total = lessons.fold<int>(0, (sum, x) => sum + x.lessons);
+      out.add(_packageHeader(c, pkg, lessons.length, total));
+      out.add(const SizedBox(height: 10));
+      out.add(_courseGrid(c, lessons, pkg.id));
+      out.add(const SizedBox(height: 18));
+    }
+    return out;
+  }
+
+  Widget _packageHeader(AppColors c, Package pkg, int courses, int lessons) {
+    return Row(
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: const Color(0xFF0A84FF).withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: const Icon(Icons.folder_rounded,
+              size: 16, color: Color(0xFF0A84FF)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                ar
-                    ? 'أول ما يتفتح لك باكدج هتلاقيه في المكان ده، وجواه كورساته.'
-                    : 'As soon as a package is opened for you it shows up here, with its courses inside.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, height: 1.6, color: c.secondary),
+                pkg.title.isEmpty
+                    ? (ar ? 'باكدج بدون اسم' : 'Untitled package')
+                    : pkg.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w800, color: c.text),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                courses == 0
+                    ? (ar ? 'الكورسات جاية قريب' : 'Courses coming soon')
+                    : (ar
+                        ? '$courses كورسات · $lessons درس'
+                        : '$courses courses · $lessons lessons'),
+                style: TextStyle(fontSize: 10.5, color: c.secondary),
               ),
             ],
           ),
         ),
-      ];
-    }
-    return [
-      LayoutBuilder(
-        builder: (context, box) {
-          // One column on a phone, two on a desktop window.
-          if (box.maxWidth < 620) {
-            return Column(
-              children: [
-                for (final pkg in open)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _packageCard(c, pkg),
-                  ),
-              ],
-            );
-          }
-          final width = (box.maxWidth - 14) / 2;
-          return Wrap(
-            spacing: 14,
-            runSpacing: 14,
-            children: [
-              for (final pkg in open)
-                SizedBox(width: width, child: _packageCard(c, pkg)),
-            ],
-          );
-        },
-      ),
-    ];
+        TextButton(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => PackagePage(
+                ar: ar,
+                packageId: pkg.id,
+                title: pkg.title,
+                courses: _subs.coursesOf(pkg.id),
+                subs: _subs,
+              ),
+            ),
+          ),
+          child: Text(ar ? 'افتح الباكدج' : 'Open package',
+              style: const TextStyle(fontSize: 11.5)),
+        ),
+      ],
+    );
   }
 
-  /// A package card: the picture, the name, what is inside it, and a button
-  /// that opens the package's own page.
-  Widget _packageCard(AppColors c, Package pkg) {
-    final lessons = _subs.coursesOf(pkg.id);
-    final total = lessons.fold<int>(0, (sum, course) => sum + course.lessons);
+  /// Picture cards: 16:9 cover, a play button, the course name, its lessons.
+  /// Two across on a phone, three across on a desktop window.
+  Widget _courseGrid(AppColors c, List<Course> courses, String packageId) {
+    if (courses.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: c.separator),
+        ),
+        child: Center(
+          child: Text(
+            ar ? 'الكورسات جاية قريب' : 'Courses coming soon',
+            style: TextStyle(fontSize: 11.5, color: c.secondary),
+          ),
+        ),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth;
+        final columns = w >= 900 ? 3 : (w >= 560 ? 2 : 2);
+        const gap = 12.0;
+        final cardW = (w - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final course in courses)
+              SizedBox(
+                width: cardW,
+                child: _courseCard(c, course, packageId),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _courseCard(AppColors c, Course course, String packageId) {
     return Container(
       decoration: BoxDecoration(
-        // Light theme: a grey card inside the white panel. Dark theme: the
-        // same tone as the panel, held apart by its border, so it does not
-        // read as a black hole.
-        color: c.dark ? c.card : c.page,
-        borderRadius: BorderRadius.circular(16),
+        color: c.card,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: c.separator),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (pkg.cover.isEmpty)
-            const _PackageBand()
-          else
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: pkg.cover.startsWith('assets/')
-                  ? Image.asset(pkg.cover,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const _PackageBand())
-                  : Image.network(pkg.cover,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const _PackageBand()),
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                course.cover.isEmpty
+                    ? const _PackageBand()
+                    : (course.cover.startsWith('assets/')
+                        ? Image.asset(course.cover,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const _PackageBand())
+                        : Image.network(course.cover,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const _PackageBand())),
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.42),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.play_arrow_rounded,
+                        size: 26, color: Colors.white),
+                  ),
+                ),
+              ],
             ),
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  pkg.title.isEmpty ? (ar ? 'باكدج بدون اسم' : 'Untitled package') : pkg.title,
+                  course.title.isEmpty
+                      ? (ar ? 'كورس بدون اسم' : 'Untitled course')
+                      : course.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                      color: c.text),
                 ),
-                if (pkg.description.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    pkg.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, height: 1.55, color: c.secondary),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Text(
-                      lessons.isEmpty
-                          ? (ar ? 'الكورسات جاية قريب' : 'Courses coming soon')
-                          : (ar
-                              ? '${lessons.length} كورس · $total درس'
-                              : '${lessons.length} courses · $total lessons'),
-                      style: TextStyle(fontSize: 11, color: c.secondary),
-                    ),
-                    const Spacer(),
-                    SizedBox(
-                      height: 34,
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => PackagePage(
-                              ar: ar,
-                              packageId: pkg.id,
-                              title: pkg.title,
-                              courses: lessons,
-                              subs: _subs,
-                            ),
-                          ),
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: c.accent,
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: Text(
-                          ar ? 'افتح' : 'Open',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 6),
+                Text(
+                  ar ? '${course.lessons} دروس' : '${course.lessons} lessons',
+                  style: TextStyle(fontSize: 10.5, color: c.secondary),
                 ),
               ],
             ),
@@ -1408,5 +1734,4 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       ),
     );
   }
-
 }
