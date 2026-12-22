@@ -122,6 +122,15 @@ jobs:
           set -euo pipefail
           m=android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="[^"]*"/android:label="M.Shaban"/' "$m"
+          # A launcher that asks for a round icon - the recents card on some
+          # phones asks for exactly that - gets his mark instead of falling back
+          # to the system's own default. The activity carries the pair too: the
+          # task icon is read from the activity, and nothing is left to
+          # inheritance.
+          sed -i 's|android:icon="@mipmap/ic_launcher"|android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"|' "$m"
+          sed -i 's|^\([[:space:]]*\)android:name="\.MainActivity"$|\1android:name=".MainActivity"\n\1android:icon="@mipmap/ic_launcher"\n\1android:roundIcon="@mipmap/ic_launcher_round"|' "$m"
+          grep -c 'android:roundIcon' "$m" | grep -qx 2 \
+            || { echo "::error::the round icon is not declared on both the application and the activity"; exit 1; }
           # The app installs the APK it downloads itself, which Android only
           # allows with this permission. The FileProvider comes from the
           # open_filex plugin's own manifest, so nothing else is needed here.
@@ -233,6 +242,42 @@ jobs:
           printf '%s\n' 'package com.mshaban.m_shaban_app' '' 'import android.media.AudioAttributes' 'import android.media.AudioManager' 'import android.os.Build' 'import android.os.Bundle' 'import android.view.WindowManager' 'import io.flutter.embedding.android.FlutterFragmentActivity' 'import io.flutter.embedding.engine.FlutterEngine' 'import io.flutter.plugin.common.MethodChannel' '' 'class MainActivity : FlutterFragmentActivity() {' '    override fun onCreate(savedInstanceState: Bundle?) {' '        // Which theme the app runs in is written by Flutter before it draws.' '        // Reading it here lets the launch window and Android 12 s own splash' '        // take the same colour, so nothing white appears before the intro.' '        val dark = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)' '            .getBoolean("flutter.ms_dark", false)' '        setTheme(if (dark) R.style.LaunchThemeDark else R.style.LaunchTheme)' '        super.onCreate(savedInstanceState)' '        // Nothing in this app is for a camera or a recorder. FLAG_SECURE makes' '        // every screenshot, screen recording, external-display mirror and ADB' '        // capture of it come out black, with no message and no warning.' '        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)' '        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {' '            // Internal audio capture gets silence: a recorder that grabs the' '            // device audio records nothing of the lesson.' '            val am = getSystemService(AUDIO_SERVICE) as AudioManager' '            am.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)' '        }' '    }' '' '    // The app updates itself, and which APK to download depends on what this' '    // phone can run: Build.SUPPORTED_ABIS is Android s own answer, most' '    // preferred first. Read here and handed to Dart, never guessed.' '    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {' '        super.configureFlutterEngine(flutterEngine)' '        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "m.shaban/abi")' '            .setMethodCallHandler { call, result ->' '                if (call.method == "supportedAbis") {' '                    result.success(Build.SUPPORTED_ABIS.toList())' '                } else if (call.method == "installedSplits") {' '                    // Whether this copy came from split APKs: the update flow' '                    // asks before it hands a single APK to the installer.' '                    // Read by reflection on purpose: the split-name fields' '                    // move between SDK levels, and a build that cannot see a' '                    // constant must not fail over a question this small.' '                    try {' '                        val ai = packageManager.getApplicationInfo(packageName, 0)' '                        val names = ai.javaClass.getField("splitNames").get(ai) as? Array<*>' '                        result.success(names?.mapNotNull { it as? String } ?: emptyList<String>())' '                    } catch (e: Exception) {' '                        result.success(emptyList<String>())' '                    }' '                } else if (call.method == "batterySettings") {' '                    // The system screen where this app can be exempted from' '                    // battery optimisation. Opened from Settings, never' '                    // asked for silently.' '                    try {' '                        startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        result.success(false)' '                    }' '                } else {' '                    result.notImplemented()' '                }' '            }' '    }' '}' > "$kt"
           grep -q 'LaunchThemeDark' "$kt" || { echo "::error::MainActivity not patched"; exit 1; }
           grep -q 'FLAG_SECURE' "$kt" || { echo "::error::the app does not block screenshots and recording"; exit 1; }
+          # The recents card draws the icon in its own header from the task
+          # description. With none it falls back to Android's default robot,
+          # whatever the launcher entry looks like - which is exactly what he
+          # saw. This puts his mark in the description, read from the round
+          # mipmap (a real bitmap: on API 26+ the square ic_launcher is the
+          # adaptive xml, and decoding that gives nothing).
+          python3 - "$kt" <<'PYEOF'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          if "setTaskDescription" not in s:
+              s = s.replace(
+                  "import android.os.Bundle",
+                  "import android.app.ActivityManager\n"
+                  "import android.graphics.BitmapFactory\n"
+                  "import android.os.Bundle", 1)
+              anchor = "        super.onCreate(savedInstanceState)\n"
+              task = (anchor +
+                      "        // The header icon of the recents card comes from here.\n"
+                      "        try {\n"
+                      "            val mark = BitmapFactory.decodeResource(\n"
+                      "                resources, R.mipmap.ic_launcher_round)\n"
+                      "                ?: BitmapFactory.decodeResource(\n"
+                      "                    resources, R.mipmap.ic_launcher)\n"
+                      "            if (mark != null) {\n"
+                      "                setTaskDescription(\n"
+                      "                    ActivityManager.TaskDescription(\"M.Shaban\", mark))\n"
+                      "            }\n"
+                      "        } catch (e: Exception) {\n"
+                      "            // A header icon is never worth failing the app over.\n"
+                      "        }\n")
+              s = s.replace(anchor, task, 1)
+              p.write_text(s)
+          PYEOF
+          grep -q 'setTaskDescription' "$kt" || { echo "::error::the recents header icon is not set"; exit 1; }
+          grep -q 'ic_launcher_round' "$kt" || { echo "::error::the recents header icon is not the app's mark"; exit 1; }
           grep -q 'ALLOW_CAPTURE_BY_NONE' "$kt" || { echo "::error::internal audio capture is not blocked"; exit 1; }
           grep -q 'SUPPORTED_ABIS' "$kt" || { echo "::error::MainActivity has no ABI channel"; exit 1; }
           for f in values values-night values-v31 values-night-v31; do
@@ -350,6 +395,32 @@ jobs:
       - name: Launcher icon
         run: dart run flutter_launcher_icons
 
+      - name: Round launcher icon
+        # flutter_launcher_icons writes the square icon and the adaptive one,
+        # and no round icon at all. The launcher and the recents card on his
+        # phone ask for a round one, so it is drawn here from the same artwork:
+        # the mark on a white disc, nothing outside the circle.
+        run: |
+          set -euo pipefail
+          src=assets/logo.png
+          test -s "$src" || { echo "::error::missing $src"; exit 1; }
+          command -v convert >/dev/null || { echo "::error::ImageMagick is not available"; exit 1; }
+          for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            d=${pair%%:*}
+            px=${pair##*:}
+            out=android/app/src/main/res/mipmap-$d/ic_launcher_round.png
+            mkdir -p "$(dirname "$out")"
+            convert "$src" -resize ${px}x${px} -background white -alpha remove -alpha off \
+              \( -size ${px}x${px} xc:none -fill white -draw "circle $((px/2)),$((px/2)) $((px/2)),0" \) \
+              -alpha set -compose DstIn -composite PNG32:"$out"
+            test -s "$out" || { echo "::error::$out was not written"; exit 1; }
+            echo "round icon: $out $(identify -format '%wx%h %[channels]' "$out")"
+          done
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            test -s "android/app/src/main/res/mipmap-$d/ic_launcher_round.png" \
+              || { echo "::error::the round icon is missing from mipmap-$d"; exit 1; }
+          done
+
       - name: Read the app version
         id: version
         # bash explicitly: on Windows the default shell is PowerShell, where
@@ -412,6 +483,14 @@ jobs:
           # still carry the file the manifest points at.
           "$aapt2" dump resources "$apk" | grep -i 'ms_loopback_nsc' \
             || echo '::notice::the resource table does not print the config by name (it may be obfuscated); the source check above stands'
+          # Both icons, in the file he installs: the square one and the round
+          # one the launcher asks for.
+          grep -qi 'roundIcon' <<< "$dump" \
+            || { echo '::error::the APK manifest carries no round icon'; exit 1; }
+          "$aapt2" dump resources "$apk" | grep -q 'ic_launcher_round' \
+            || { echo '::error::the round icon is not in the APK resources'; exit 1; }
+          "$aapt2" dump resources "$apk" | grep -q 'ic_launcher' \
+            || { echo '::error::the launcher icon is not in the APK resources'; exit 1; }
 
       - name: Check both architectures are inside the universal APK
         # Proves the file really is universal, and that no emulator-only
@@ -460,6 +539,12 @@ jobs:
             || { echo "::error::RECEIVE_BOOT_COMPLETED is missing - the background check would not survive a restart"; exit 1; }
           grep -q 'android.permission.WAKE_LOCK' "$f" \
             || { echo "::error::WAKE_LOCK is missing - the background check could not wake the phone"; exit 1; }
+          # The launcher icon and the round one, on the application and on the
+          # activity: the recents card reads the activity's, and a phone that
+          # asks for a round icon must find it.
+          grep -q 'android:roundIcon="@mipmap/ic_launcher_round"' "$f" \
+            || { echo "::error::the merged manifest has no round icon"; exit 1; }
+          echo "round icon references: $(grep -o 'android:roundIcon' "$f" | wc -l)"
           echo "--- permissions the app declares ---"
           grep -oE 'android.permission.[A-Z_]+' "$f" | sort -u
 
