@@ -1,18 +1,24 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'play_protect_guide.dart';
 
-import 'main.dart' show AppScope;
-import 'notices.dart';
 import 'installed_package.dart';
 import 'theme.dart';
+
+/// The download page, the one place a failed update can always fall back to:
+/// it carries all three files under the same names.
+const String kDownloadPageUrl =
+    'https://engmshabankfs-create.github.io/M.Shaban/app/';
 
 /// The version this build was made from. CI passes the pubspec version with
 /// --dart-define=APP_VERSION=..., so the app can tell whether the release on
@@ -22,8 +28,12 @@ const String kAppVersion =
 
 /// His releases live under one moving tag, so the version is read from the
 /// release notes ("version: 1.2.0") rather than from the tag name.
-const String _releaseApi =
+const String _releaseApiDefault =
     'https://api.github.com/repos/engmshabankfs-create/M.Shaban-App/releases/tags/apk-latest';
+
+/// Where the release is read from. Only a test ever changes it; the app always
+/// asks GitHub.
+String releaseApiUrl = _releaseApiDefault;
 
 /// One newer build of the app, as GitHub describes it.
 class AppUpdate {
@@ -43,8 +53,10 @@ class AppUpdate {
   final String? digest;
 }
 
-bool get _onAndroid => Platform.isAndroid;
-bool get _onWindows => Platform.isWindows;
+// Flutter's own platform, not dart:io's: the same answer on a real phone and
+// on a real Windows machine, and one a widget test can stand in for.
+bool get _onAndroid => defaultTargetPlatform == TargetPlatform.android;
+bool get _onWindows => defaultTargetPlatform == TargetPlatform.windows;
 
 /// Asks GitHub whether a newer build exists for this platform. Null means
 /// nothing to do: no newer version, another platform, or the check could not
@@ -56,7 +68,7 @@ Future<AppUpdate?> findAppUpdate() async {
   if (!_knowsOwnVersion) return null;
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   try {
-    final request = await client.getUrl(Uri.parse(_releaseApi));
+    final request = await client.getUrl(Uri.parse(releaseApiUrl));
     request.headers.set('Accept', 'application/vnd.github+json');
     request.headers.set('User-Agent', 'M.Shaban-App');
     final response = await request.close();
@@ -156,7 +168,7 @@ Map<String, dynamic>? _pickAsset(
 Future<String?> latestReleaseVersion() async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   try {
-    final request = await client.getUrl(Uri.parse(_releaseApi));
+    final request = await client.getUrl(Uri.parse(releaseApiUrl));
     request.headers.set('Accept', 'application/vnd.github+json');
     request.headers.set('User-Agent', 'M.Shaban-App');
     final response = await request.close();
@@ -291,7 +303,7 @@ class _Words {
   String body(String v) {
     if (windows) {
       return ar
-          ? 'فيه نسخة أحدث من البرنامج ($v). هنزّلها وأفتح المثبت على طول — '
+          ? 'فيه نسخة أحدث من البرنامج ($v). هنزّلها وأفتح المثبت على طول، '
               'كمّل خطوات التثبيت والبرنامج هيرجع يفتح لوحده.'
           : 'A newer version ($v) is available. It downloads and the installer '
               'opens by itself; finish the steps and the app reopens.';
@@ -302,7 +314,14 @@ class _Words {
   }
 
   String get update => ar ? 'تحديث' : 'Update';
-  String get later => ar ? 'بعدين' : 'Later';
+  String get retry => ar ? 'حاول تاني' : 'Try again';
+  String get closeForNow => ar ? 'بعد كده' : 'Not now';
+  String get stillOld => ar
+      ? 'التطبيق هيفضل على النسخة القديمة لحد ما التحديث يتم.'
+      : 'The app stays on the old version until the update goes through.';
+  String get downloadHere => ar
+      ? 'حمّل النسخة من هنا'
+      : 'Download the build from here';
   String get downloading => ar ? 'بينزّل التحديث…' : 'Downloading the update…';
   String get downloadFailed => ar
       ? 'تعذّر تنزيل التحديث، يُرجى المحاولة مرة أخرى'
@@ -333,44 +352,92 @@ Future<bool> _hasConnection() async {
   }
 }
 
+/// The check the app runs by itself, on both platforms: once, two seconds
+/// after the app is up (not while the opening is still playing), then every
+/// half hour for as long as it stays open. Nothing here needs a tap - the one
+/// place he could have pressed was Settings, and that is exactly how a
+/// published version went unnoticed. Returns the timers so whoever started
+/// them can stop them again.
+List<Timer> startUpdateChecks(
+  BuildContext? Function() context, {
+  required bool Function(BuildContext) arOf,
+}) {
+  void check() {
+    final c = context();
+    if (c == null || !c.mounted) return;
+    unawaited(maybeShowAppUpdate(c, ar: arOf(c)));
+  }
+
+  return [
+    Timer(const Duration(seconds: 2), check),
+    Timer.periodic(const Duration(minutes: 30), (_) => check()),
+  ];
+}
+
 /// Called once when the app opens, after the first frame. Offline it does
 /// nothing at all - no check, no spinner, no message - and it only ever
 /// speaks up when a newer build is waiting.
+/// True while the update prompt is on screen. The check runs on a timer, so
+/// this is what keeps it from stacking a second copy on top of the first.
+bool _promptOpen = false;
+
 Future<void> maybeShowAppUpdate(BuildContext context,
     {required bool ar}) async {
   if (!_onAndroid && !_onWindows) return;
+  if (_promptOpen) return;
   if (!await _hasConnection()) return;
   final update = await findAppUpdate();
   if (update == null || !context.mounted) return;
-  final w = _Words(ar, _onWindows);
-  final go = await showDialog<bool>(
-    context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.45),
-    builder: (context) => _UpdateCard(update: update, w: w),
-  );
-  if (go != true) {
-    // He said later: the update waits in the bell as one unread notice, so it
-    // is not lost and the count stays at one until he opens it.
-    if (context.mounted) {
-      try {
-        AppScope.of(context).addNotice(
-          AppNotice(
-            id: 'update-${update.version}',
-            kind: NoticeKind.update,
-            title: w.title,
-            body: w.body(update.version),
-            updateAvailable: true,
-          ),
-        );
-      } catch (_) {}
-    }
-    return;
+  _promptOpen = true;
+  try {
+    final w = _Words(ar, _onWindows);
+    // There is no "later" any more: the app is on the old build until this is
+    // done, and the one tap that starts it is the only choice offered.
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (context) => PopScope(
+        canPop: false,
+        child: _UpdateCard(update: update, w: w),
+      ),
+    );
+    if (!context.mounted) return;
+    await _downloadAndInstall(context, update, w);
+  } finally {
+    _promptOpen = false;
   }
-  if (!context.mounted) return;
-  await _downloadAndInstall(context, update, w);
 }
 
 Future<void> _downloadAndInstall(
+  BuildContext context,
+  AppUpdate update,
+  _Words w,
+) async {
+  // A failed download is not the end of the update: it is one attempt that
+  // says what went wrong and offers the same thing again, with the app still
+  // on the old build and the reason in front of him.
+  while (true) {
+    final failure = await _attemptUpdate(context, update, w);
+    if (failure == null) return;
+    if (!context.mounted) return;
+    final again = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (context) => PopScope(
+        canPop: false,
+        child: _RetryCard(message: failure, w: w),
+      ),
+    );
+    if (again != true || !context.mounted) return;
+  }
+}
+
+/// One attempt: download, check the file, then hand it to the installer.
+/// Null when it got as far as it can - the installer is opening, or the app is
+/// closing to let it work - and the sentence to show when it did not.
+Future<String?> _attemptUpdate(
   BuildContext context,
   AppUpdate update,
   _Words w,
@@ -431,7 +498,7 @@ Future<void> _downloadAndInstall(
       onProgress: (percent) => progress.value = percent,
     );
     await closeProgress();
-    if (!context.mounted) return;
+    if (!context.mounted) return null;
     if (_onWindows) {
       // He already tapped update, so that tap is the consent: check the file
       // against the release, start the installer, and close the app so the
@@ -441,14 +508,9 @@ Future<void> _downloadAndInstall(
         try {
           await file.delete();
         } catch (_) {}
-        if (context.mounted) _tell(context, w.badFile);
-        return;
+        return w.badFile;
       }
-      if (!await _launchInstaller(file)) {
-        if (context.mounted) _tell(context, w.installFailed);
-        return;
-      }
-      if (context.mounted) _tell(context, w.opening);
+      if (!await _launchInstaller(file)) return w.installFailed;
       await Future<void>.delayed(const Duration(milliseconds: 600));
       exit(0);
     }
@@ -457,25 +519,24 @@ Future<void> _downloadAndInstall(
     // between a plain instruction and the installer's generic failure.
     final splits = await installedSplits();
     if (splits.isNotEmpty) {
-      if (!context.mounted) return;
+      if (!context.mounted) return null;
       await showSplitReinstall(context, ar: w.ar);
-      return;
+      return null;
     }
-    if (!context.mounted) return;
+    if (!context.mounted) return null;
     // The two Google screens come before the installer, so he already knows
     // the taps he is about to make. Nothing opens until he taps OK.
-    if (!await showPlayProtectGuide(context, ar: w.ar)) return;
-    if (!context.mounted) return;
+    if (!await showPlayProtectGuide(context, ar: w.ar)) return null;
+    if (!context.mounted) return null;
     final result = await OpenFilex.open(
       file.path,
       type: 'application/vnd.android.package-archive',
     );
-    if (result.type != ResultType.done && context.mounted) {
-      _tell(context, w.installFailed);
-    }
+    if (result.type != ResultType.done) return w.installFailed;
+    return null;
   } catch (_) {
     await closeProgress();
-    if (context.mounted) _tell(context, w.downloadFailed);
+    return w.downloadFailed;
   } finally {
     progress.dispose();
   }
@@ -524,12 +585,6 @@ Future<bool> _launchInstaller(File file) async {
   }
 }
 
-void _tell(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-  );
-}
-
 /// The update prompt, in the app's own language: a rounded card with the
 /// icon, the version in a small pill, two lines about it, and one clear button
 /// beside a quiet way out.
@@ -563,7 +618,7 @@ class _UpdateCard extends StatelessWidget {
         SizedBox(
           height: 46,
           child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => Navigator.of(context).pop(),
             style: FilledButton.styleFrom(
               backgroundColor: kBlue,
               shape: RoundedRectangleBorder(
@@ -580,16 +635,87 @@ class _UpdateCard extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// What he sees when the update itself fails: the reason, one button to try
+/// the same thing again, and a quiet way out so a dead connection is never a
+/// dead app. The next check brings the prompt straight back.
+class _RetryCard extends StatelessWidget {
+  const _RetryCard({required this.message, required this.w});
+
+  final String message;
+  final _Words w;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+    return _Card(
+      children: [
+        const _CardIcon(icon: Icons.error_outline_rounded),
+        const SizedBox(height: 14),
+        _CardTitle(text: message),
+        const SizedBox(height: 10),
+        Text(
+          w.stillOld,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12.5, height: 1.6, color: c.secondary),
+        ),
+        const SizedBox(height: 18),
+        SizedBox(
+          height: 46,
+          child: FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: kBlue,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            child: Text(
+              w.retry,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 44,
+          child: OutlinedButton(
+            onPressed: () {
+              launchUrl(
+                Uri.parse(kDownloadPageUrl),
+                mode: LaunchMode.externalApplication,
+              ).catchError((_) => false);
+            },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: kBlue,
+              side: BorderSide(color: kBlue.withValues(alpha: 0.5)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            child: Text(
+              w.downloadHere,
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
         const SizedBox(height: 2),
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
           child: Text(
-            w.later,
+            w.closeForNow,
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: AppColors(Theme.of(context).brightness == Brightness.dark)
-                  .secondary,
+              color: c.secondary,
             ),
           ),
         ),

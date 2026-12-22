@@ -583,6 +583,10 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
               GlobalWidgetsLocalizations.delegate,
               GlobalCupertinoLocalizations.delegate,
             ],
+            // The update prompt is opened from the root, not from whatever
+            // page happens to be on screen: a page that goes away must never
+            // be the reason he never hears about a new version.
+            navigatorKey: kAppNavigatorKey,
             theme: buildTheme(false),
             darkTheme: buildTheme(true),
             themeMode: _state.dark ? ThemeMode.dark : ThemeMode.light,
@@ -593,6 +597,9 @@ class _MSAppState extends State<MSApp> with WidgetsBindingObserver {
     );
   }
 }
+
+/// The app's own navigator, reachable from outside any page.
+final GlobalKey<NavigatorState> kAppNavigatorKey = GlobalKey<NavigatorState>();
 
 /// Splash, then the lock (if it is on) or the app shell. Re-locks whenever the
 /// app goes to the background.
@@ -757,8 +764,6 @@ class _RootShellState extends State<RootShell> {
   @override
   void initState() {
     super.initState();
-    // One check per app start against his GitHub release. It only speaks up
-    // when there is a newer build to install.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       // On the first launch after the welcome screen, one short line asks for
@@ -769,8 +774,34 @@ class _RootShellState extends State<RootShell> {
       // that was not announced before.
       unawaited(checkForNews(foreground: true));
       if (!mounted) return;
-      maybeShowAppUpdate(context, ar: AppScope.of(context).ar);
+      _startUpdateChecks();
     });
+  }
+
+  Timer? _updateFirst;
+  Timer? _updateEvery;
+
+  /// The update check runs by itself on both platforms: two seconds after the
+  /// app is up (not while the opening is still playing), then every half hour
+  /// for as long as it stays open. He never has to press anything - the one
+  /// place he could press was Settings, and that is exactly how a published
+  /// version went unnoticed.
+  void _startUpdateChecks() {
+    _updateFirst?.cancel();
+    _updateEvery?.cancel();
+    final timers = startUpdateChecks(
+      () => kAppNavigatorKey.currentContext,
+      arOf: (root) => AppScope.of(root).ar,
+    );
+    _updateFirst = timers[0];
+    _updateEvery = timers[1];
+  }
+
+  @override
+  void dispose() {
+    _updateFirst?.cancel();
+    _updateEvery?.cancel();
+    super.dispose();
   }
 
   void _go(int i) {
