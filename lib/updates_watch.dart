@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -187,6 +188,10 @@ Future<void> checkForNews({bool foreground = false}) async {
 /// about every six hours, network permitting, whether or not the app is open.
 @pragma('vm:entry-point')
 void newsCallbackDispatcher() {
+  // The background isolate is a second Dart engine: without this line its
+  // method channels have no plugin behind them, so the notification call
+  // throws and nothing ever appears on the phone.
+  DartPluginRegistrant.ensureInitialized();
   Workmanager().executeTask((task, inputData) async {
     await initNotifications();
     await checkForNews();

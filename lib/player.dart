@@ -184,6 +184,10 @@ class _PlayerPageState extends State<PlayerPage> {
         // The lesson carries the student's own name across it the whole time.
         // His subscription username is his phone number.
         watermark: widget.subs.username,
+        // A phone screen is smaller, so the name on it is too. The desktop
+        // window keeps the size it had.
+        markSize:
+            defaultTargetPlatform == TargetPlatform.android ? '11.5px' : '13px',
       );
       if (!mounted) {
         await VideoServer.stop();

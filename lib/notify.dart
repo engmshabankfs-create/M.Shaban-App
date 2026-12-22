@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'dart_log.dart';
+
 /// The phone's own notifications: one channel for news about the app, and the
 /// permission ask that Android 13 and later require before anything can be
 /// posted. Nothing here talks to a server - these are local notifications,
@@ -43,9 +45,11 @@ Future<void> initNotifications() async {
       },
     );
     _ready = true;
-  } catch (_) {
-    // A phone that refuses the setup simply gets no notifications; the app
-    // keeps working exactly as before.
+  } catch (e) {
+    // A phone that refuses the setup simply gets no notifications, and the
+    // app keeps working exactly as before - but the reason is written down,
+    // because a silent failure here is a notification nobody ever sees.
+    DartLog.line('dart: notifications init failed: $e');
   }
 }
 
@@ -105,5 +109,7 @@ Future<void> showNews({
       notificationDetails: details,
       payload: payload,
     );
-  } catch (_) {}
+  } catch (e) {
+    DartLog.line('dart: notification $id was not shown: $e');
+  }
 }

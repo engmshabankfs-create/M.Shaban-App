@@ -292,7 +292,8 @@ class MshvSource {
 /// seeking, buffering, all of it. What it never gets is a file — the bytes are
 /// decrypted as they are handed over, and the server dies with the page.
 class VideoServer {
-  VideoServer._(this._server, this._source, this.token, this.watermark);
+  VideoServer._(this._server, this._source, this.token, this.watermark,
+      this.markSize);
 
   final HttpServer _server;
   final MshvSource _source;
@@ -301,6 +302,10 @@ class VideoServer {
   /// The subscriber's own name, drawn across the lesson the whole time it
   /// plays. A copy of the video carries it too, which is the point.
   final String watermark;
+
+  /// How big that name is drawn. The phone gets a smaller one; the desktop
+  /// window keeps the size it had.
+  final String markSize;
 
   /// What the server actually did, so the player's failure screen can say
   /// whether the video was ever asked for and how many bytes left the socket.
@@ -313,11 +318,12 @@ class VideoServer {
   static VideoServer? _live;
 
   /// Serves [source] and returns the running server.
-  static Future<VideoServer> start(MshvSource source, {String watermark = ''}) async {
+  static Future<VideoServer> start(MshvSource source,
+      {String watermark = '', String markSize = '13px'}) async {
     await stop();
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final token = _randomToken();
-    final live = VideoServer._(server, source, token, watermark);
+    final live = VideoServer._(server, source, token, watermark, markSize);
     server.listen(live._handle);
     _live = live;
     return live;
@@ -382,7 +388,9 @@ class VideoServer {
   Future<void> _servePage(HttpRequest request) async {
     request.response.headers.contentType = ContentType.html;
     request.response.headers.set('Cache-Control', 'no-store');
-    request.response.write(_page.replaceAll('__WATERMARK__', _escapeHtml(watermark)));
+    request.response.write(_page
+        .replaceAll('__WATERMARK__', _escapeHtml(watermark))
+        .replaceAll('__MARKSIZE__', markSize));
     await request.response.close();
   }
 
@@ -393,6 +401,7 @@ class VideoServer {
     var start = 0;
     var end = total - 1;
     var partial = false;
+    var openEnded = false;
     if (range != null && range.startsWith('bytes=')) {
       final spec = range.substring(6).split(',')[0].trim();
       final dash = spec.indexOf('-');
@@ -402,6 +411,7 @@ class VideoServer {
         if (from.isNotEmpty) {
           start = int.tryParse(from) ?? 0;
           if (to.isNotEmpty) end = math.min(int.tryParse(to) ?? end, total - 1);
+          if (to.isEmpty) openEnded = true;
         } else if (to.isNotEmpty) {
           // A suffix range: the last N bytes.
           final n = int.tryParse(to) ?? 0;
@@ -417,6 +427,15 @@ class VideoServer {
       }
     }
 
+    // An open-ended range asks for everything to the end of the lesson. The
+    // player only ever needs a window of it, and decrypting the rest for one
+    // seek is what made the progress bar feel stuck: hand it eight megabytes
+    // and let it ask for the next window when it wants one.
+    const openWindow = 8 * 1024 * 1024;
+    if (openEnded && end - start + 1 > openWindow) {
+      end = start + openWindow - 1;
+    }
+
     final length = end - start + 1;
     final response = request.response;
     response.statusCode = partial ? HttpStatus.partialContent : HttpStatus.ok;
@@ -430,7 +449,10 @@ class VideoServer {
 
     // Handed over in chunks so a two-hour lesson never sits in memory whole,
     // and so a player that stops reading does not keep us decrypting.
-    const chunk = 256 * 1024;
+    // Small enough that decrypting one piece never holds the event loop long
+    // enough to be seen, and a yield between pieces so the window keeps
+    // drawing while a seek is being served.
+    const chunk = 64 * 1024;
     var at = start;
     var written = 0;
     while (at <= end) {
@@ -441,6 +463,7 @@ class VideoServer {
       await response.flush();
       at += bytes.length;
       written += bytes.length;
+      await Future<void>.delayed(Duration.zero);
     }
     bytesServed += written;
     if (written < length) {
@@ -495,22 +518,16 @@ class VideoServer {
       padding:0 4px;border-radius:8px;font-size:11.5px;font-weight:700;border:0;
       font-family:inherit}
   .sp.on{background:#0A84FF;color:#fff}
-  /* His own name, drifting across the lesson. It covers nothing and nothing
-     covers it, and it keeps moving so a crop cannot take it out of the frame. */
+  /* His own name, crossing the lesson. It covers nothing and nothing covers
+     it, and it keeps moving so a crop cannot take it out of the frame. It
+     moves in one step every four seconds with a short transition: an endless
+     animation on top of the video costs a compositor frame every frame. */
   #mark{position:fixed;z-index:4;pointer-events:none;left:0;top:0;
-        color:rgba(255,255,255,.34);font-size:13px;font-weight:700;
+        color:rgba(48,209,88,.55);font-size:__MARKSIZE__;font-weight:700;
         letter-spacing:.5px;white-space:nowrap;
         text-shadow:0 1px 3px rgba(0,0,0,.55);
-        animation:drift 26s linear infinite}
-  @keyframes drift{
-    0%{transform:translate(6vw,14vh)}
-    18%{transform:translate(58vw,38vh)}
-    36%{transform:translate(12vw,64vh)}
-    54%{transform:translate(62vw,78vh)}
-    72%{transform:translate(8vw,34vh)}
-    88%{transform:translate(56vw,12vh)}
-    100%{transform:translate(6vw,14vh)}
-  }
+        transition:transform .7s ease;
+        transform:translate(6vw,14vh)}
 </style>
 </head>
 <body>
@@ -610,6 +627,18 @@ class VideoServer {
   v.addEventListener('click', function(){
     if(ui.classList.contains('hide')){ show(); } else { ui.classList.add('hide'); }
   });
+  // The mark's six stops, one every four seconds. The same six the old
+  // animation used, so it still crosses the whole frame and never sits still.
+  var mark = document.getElementById('mark');
+  var stops = [[6,14],[58,38],[12,64],[62,78],[8,34],[56,12]];
+  var stopAt = 0;
+  if(mark){
+    setInterval(function(){
+      stopAt = (stopAt + 1) % stops.length;
+      mark.style.transform = 'translate(' + stops[stopAt][0] + 'vw,' +
+                             stops[stopAt][1] + 'vh)';
+    }, 4000);
+  }
   say('src=' + v.src);
   v.load();
   paint();

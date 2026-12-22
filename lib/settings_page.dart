@@ -11,7 +11,6 @@ import 'strings.dart';
 import 'subscriptions.dart';
 import 'welcome_page.dart';
 import 'hover.dart';
-import 'background_settings.dart';
 import 'support.dart';
 import 'theme.dart';
 import 'update_check.dart';
@@ -248,24 +247,6 @@ class SettingsPage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                // The background check is a WorkManager job, and on a phone
-                // that manages apps aggressively it can be delayed. This opens
-                // the two screens that actually help.
-                _Group(
-                  c: c,
-                  children: [
-                    _Row(
-                      c: c,
-                      icon: Icons.battery_saver_rounded,
-                      color: const Color(0xFFFF9F0A),
-                      title: state.ar
-                          ? 'الفحص في الخلفية'
-                          : 'Background check',
-                      onTap: () => _backgroundCheck(context, state),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
                 // How to reach him about a problem with the tools. Near the
                 // bottom, above the danger zone, which stays last.
                 _Group(
@@ -323,66 +304,6 @@ class SettingsPage extends StatelessWidget {
   /// What the background check is, why the phone may delay it, and the two
   /// screens that help. One line of explanation, one button, one honest note
   /// for the phones that need the note most.
-  Future<void> _backgroundCheck(BuildContext context, AppState state) async {
-    final ar = state.ar;
-    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
-    final opened = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          ar ? 'الفحص في الخلفية' : 'Background check',
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              ar
-                  ? 'التطبيق يسأل عن نسخة جديدة كل 6 ساعات، حتى وهو مقفول. '
-                      'لو الموبايل بيوقف التطبيقات في الخلفية، الفحص ممكن يتأخر '
-                      'لحد ما تفتح التطبيق تاني.'
-                  : 'The app checks for a new version every 6 hours, even when '
-                      'it is closed. If the phone stops apps in the background, '
-                      'the check can be delayed until you open the app again.',
-              style: TextStyle(fontSize: 12, color: c.text, height: 1.6),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              ar
-                  ? 'لو الموبايل Infinix أو Tecno أو itel: لازم تضيف التطبيق في '
-                      'قائمة التطبيقات المحمية في إعدادات الموبايل، وده أهم سبب '
-                      'إن الفحص ميوصلش.'
-                  : 'On an Infinix, Tecno or itel phone: add the app to the '
-                      "phone's own protected apps list. That is the single "
-                      'biggest reason the check does not arrive.',
-              style: TextStyle(fontSize: 12, color: c.secondary, height: 1.6),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(ar ? 'إغلاق' : 'Close',
-                style: TextStyle(fontSize: 12.5, color: c.secondary)),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: kBlue),
-            child: Text(
-              ar ? 'إعدادات البطارية' : 'Battery settings',
-              style: const TextStyle(fontSize: 12.5),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (opened == true) {
-      await openBatterySettings();
-    }
-  }
-
   /// Changes the account password: the current one is checked with Firebase
   /// first, so a wrong one changes nothing, and the answer is always spoken.
   Future<void> _changePassword(BuildContext context, AppState state) async {
