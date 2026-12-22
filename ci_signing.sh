@@ -19,7 +19,12 @@ MANIFEST="android/app/src/main/AndroidManifest.xml"
 test -f "$GRADLE" || { echo "missing $GRADLE"; exit 1; }
 test -f "$MANIFEST" || { echo "missing $MANIFEST"; exit 1; }
 test -f "key.properties" || { echo "missing key.properties"; exit 1; }
-test -f "android_build_key.jks" || { echo "missing android_build_key.jks"; exit 1; }
+# The keystore is not in the tree any more: it is decoded from a repository
+# secret into a temp folder before this runs, and key.properties points at it.
+# Whichever path it names is the one that has to exist.
+storefile=$(sed -n 's/^storeFile=//p' key.properties | tr -d '\r')
+test -n "$storefile" || { echo "key.properties has no storeFile"; exit 1; }
+test -f "$storefile" || { echo "the keystore key.properties names is not there: $storefile"; exit 1; }
 
 python3 - "$GRADLE" <<'PY'
 import re
@@ -38,13 +43,13 @@ if 'mshabanRelease' not in src:
 
     block = '''    signingConfigs {
         create("mshabanRelease") {
-            storeFile = file("../../android_build_key.jks")
+            storeFile = file("%s")
             storePassword = "%s"
             keyAlias = "%s"
             keyPassword = "%s"
         }
     }
-''' % (props['storePassword'], props['keyAlias'], props['keyPassword'])
+''' % (props['storeFile'], props['storePassword'], props['keyAlias'], props['keyPassword'])
 
     if '    buildTypes {' not in src:
         raise SystemExit('buildTypes block not found in ' + gradle)

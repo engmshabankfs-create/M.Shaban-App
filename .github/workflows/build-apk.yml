@@ -164,6 +164,39 @@ jobs:
           sed -i 's|windowSplashScreenBackground">#000000|windowSplashScreenBackground">#000000</item><item name="android:windowSplashScreenAnimationDuration">0|' android/app/src/main/res/values-night-v31/styles.xml
           rm -f test/widget_test.dart
 
+      - name: Materialise the signing key
+        # The keystore is a repository secret now, not a file in the tree: a
+        # public repo with its signing key inside it hands anyone the ability
+        # to sign an update that installs over his. The secret is decoded into
+        # the runner's temp folder, and key.properties is written to point at
+        # it, so nothing about the build changes except where the file lives.
+        # Until the two tracked files are removed, a missing secret falls back
+        # to them and says so out loud; once they are gone, this fails instead.
+        run: |
+          set -euo pipefail
+          echo "keystore secret present: ${{ secrets.RELEASE_KEYSTORE_B64 != '' }}"
+          echo "password secret present: ${{ secrets.RELEASE_KEY_PASSWORD != '' }}"
+          if [ -n "${{ secrets.RELEASE_KEYSTORE_B64 }}" ] && [ -n "${{ secrets.RELEASE_KEY_PASSWORD }}" ]; then
+            keydir="${RUNNER_TEMP}/signing"
+            mkdir -p "$keydir"
+            printf '%s' "${{ secrets.RELEASE_KEYSTORE_B64 }}" | base64 -d > "$keydir/mshaban-release.jks"
+            test -s "$keydir/mshaban-release.jks" || { echo "::error::the keystore secret did not decode to a file"; exit 1; }
+            keytool -list -keystore "$keydir/mshaban-release.jks" -storepass "${{ secrets.RELEASE_KEY_PASSWORD }}" > /dev/null \
+              || { echo "::error::the keystore secret does not open with the password secret"; exit 1; }
+            keytool -list -v -keystore "$keydir/mshaban-release.jks" -storepass "${{ secrets.RELEASE_KEY_PASSWORD }}" \
+              | grep -E 'SHA256:|Alias name:' | sed 's/^ *//'
+            cat > key.properties <<PROPS
+          storePassword=${{ secrets.RELEASE_KEY_PASSWORD }}
+          keyPassword=${{ secrets.RELEASE_KEY_PASSWORD }}
+          keyAlias=mshaban
+          storeFile=$keydir/mshaban-release.jks
+          PROPS
+            echo "signing from the repository secret"
+          else
+            echo "::warning::the release secrets are not set yet - falling back to the tracked keystore"
+            test -f android_build_key.jks || { echo "::error::no keystore at all: neither the secret nor the tracked file is there"; exit 1; }
+          fi
+
       - name: Release signing
         run: bash ci_signing.sh
 
