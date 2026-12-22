@@ -180,6 +180,24 @@ class Subscriptions extends ChangeNotifier {
   bool coursesLoaded = false;
   String? coursesErrorAr;
   String? coursesErrorEn;
+
+  // ------------------------------------------------------------- the catalog
+  //
+  // What the section shows before anyone signs in: the packages and the
+  // courses inside them, read without a token. Nothing here is a course file,
+  // a key, or anything about a student: it is the same display metadata the
+  // signed-in screens draw, and the rules are what decide whether the read is
+  // allowed at all.
+  List<Package> catalogPackages = const <Package>[];
+  List<Course> catalogCourses = const <Course>[];
+  bool catalogLoaded = false;
+  bool catalogBusy = false;
+  String? catalogErrorAr;
+  String? catalogErrorEn;
+
+  /// The rules refused the anonymous read. Not an error the visitor can fix,
+  /// so the catalog says so plainly and offers the sign-in screen instead.
+  bool catalogClosed = false;
   bool busy = false;
   String? errorAr;
   String? errorEn;
@@ -316,51 +334,8 @@ class Subscriptions extends ChangeNotifier {
     coursesErrorAr = null;
     coursesErrorEn = null;
     try {
-      final body = await _get('$_kDocs/courses', idToken);
-      final list = <Course>[];
-      final docs = body?['documents'];
-      if (docs is List) {
-        for (final doc in docs) {
-          if (doc is! Map) continue;
-          final map = doc.cast<String, dynamic>();
-          list.add(Course(
-            id: (map['name'] as String? ?? '').split('/').last,
-            title: _stringField(map, 'title'),
-            description: _stringField(map, 'description'),
-            cover: _stringField(map, 'cover'),
-            lessons: _intField(map, 'lessons'),
-            order: _intField(map, 'order'),
-            package: _stringField(map, 'package'),
-          ));
-        }
-      }
-      list.sort((a, b) {
-        if (a.order != b.order) return a.order.compareTo(b.order);
-        return a.title.compareTo(b.title);
-      });
-      courses = list;
-
-      final pkgs = <Package>[];
-      final pbody = await _get('$_kDocs/packages', idToken);
-      final pdocs = pbody?['documents'];
-      if (pdocs is List) {
-        for (final doc in pdocs) {
-          if (doc is! Map) continue;
-          final map = doc.cast<String, dynamic>();
-          pkgs.add(Package(
-            id: (map['name'] as String? ?? '').split('/').last,
-            title: _stringField(map, 'title'),
-            description: _stringField(map, 'description'),
-            cover: _stringField(map, 'cover'),
-            order: _intField(map, 'order'),
-          ));
-        }
-      }
-      pkgs.sort((a, b) {
-        if (a.order != b.order) return a.order.compareTo(b.order);
-        return a.title.compareTo(b.title);
-      });
-      packages = pkgs;
+      courses = _coursesFrom(await _get('$_kDocs/courses', idToken));
+      packages = _packagesFrom(await _get('$_kDocs/packages', idToken));
     } on SubError {
       courses = const <Course>[];
       coursesErrorAr = 'مش قادر أجيب الكورسات دلوقتي';
@@ -371,6 +346,133 @@ class Subscriptions extends ChangeNotifier {
       coursesErrorEn = 'Could not load the courses, check the connection';
     }
     coursesLoaded = true;
+  }
+
+  /// Turns a /courses response into courses, ordered by the order field when
+  /// he set one and by title otherwise.
+  static List<Course> _coursesFrom(Map<String, dynamic>? body) {
+    final list = <Course>[];
+    final docs = body?['documents'];
+    if (docs is List) {
+      for (final doc in docs) {
+        if (doc is! Map) continue;
+        final map = doc.cast<String, dynamic>();
+        list.add(Course(
+          id: (map['name'] as String? ?? '').split('/').last,
+          title: _stringField(map, 'title'),
+          description: _stringField(map, 'description'),
+          cover: _stringField(map, 'cover'),
+          lessons: _intField(map, 'lessons'),
+          order: _intField(map, 'order'),
+          package: _stringField(map, 'package'),
+        ));
+      }
+    }
+    list.sort((a, b) {
+      if (a.order != b.order) return a.order.compareTo(b.order);
+      return a.title.compareTo(b.title);
+    });
+    return list;
+  }
+
+  /// Turns a /packages response into packages, same ordering rule.
+  static List<Package> _packagesFrom(Map<String, dynamic>? body) {
+    final list = <Package>[];
+    final docs = body?['documents'];
+    if (docs is List) {
+      for (final doc in docs) {
+        if (doc is! Map) continue;
+        final map = doc.cast<String, dynamic>();
+        list.add(Package(
+          id: (map['name'] as String? ?? '').split('/').last,
+          title: _stringField(map, 'title'),
+          description: _stringField(map, 'description'),
+          cover: _stringField(map, 'cover'),
+          order: _intField(map, 'order'),
+        ));
+      }
+    }
+    list.sort((a, b) {
+      if (a.order != b.order) return a.order.compareTo(b.order);
+      return a.title.compareTo(b.title);
+    });
+    return list;
+  }
+
+  /// Reads /packages and /courses with no token at all, for the catalog the
+  /// section shows before sign-in.
+  ///
+  /// It is the same two documents the signed-in screens read, so whatever the
+  /// rules expose to a visitor is exactly what appears here. When the rules
+  /// still require a subscriber, the read comes back 403 and the catalog says
+  /// so instead of pretending the shelf is empty.
+  Future<void> loadCatalog() async {
+    if (catalogBusy) return;
+    catalogBusy = true;
+    catalogErrorAr = null;
+    catalogErrorEn = null;
+    catalogClosed = false;
+    notifyListeners();
+    try {
+      final (cs, cbody) = await _getPublic('$_kDocs/courses');
+      if (cs == 401 || cs == 403) {
+        _catalogRefused();
+        return;
+      }
+      if (cs != 200) {
+        throw const SubError('مش قادر أجيب الكتالوج', 'Could not load the catalog');
+      }
+      final (ps, pbody) = await _getPublic('$_kDocs/packages');
+      if (ps == 401 || ps == 403) {
+        _catalogRefused();
+        return;
+      }
+      if (ps != 200) {
+        throw const SubError('مش قادر أجيب الكتالوج', 'Could not load the catalog');
+      }
+      catalogCourses = _coursesFrom(cbody);
+      catalogPackages = _packagesFrom(pbody);
+      catalogLoaded = true;
+    } on SubError catch (e) {
+      catalogErrorAr = e.ar;
+      catalogErrorEn = e.en;
+    } catch (_) {
+      catalogErrorAr = 'مش قادر أجيب الكتالوج، اتأكد من النت';
+      catalogErrorEn = 'Could not load the catalog, check the connection';
+    } finally {
+      catalogBusy = false;
+      notifyListeners();
+    }
+  }
+
+  void _catalogRefused() {
+    catalogLoaded = false;
+    catalogClosed = true;
+    catalogErrorAr = 'الكتالوج مش متاح للعرض دلوقتي';
+    catalogErrorEn = 'The catalog is not open for browsing right now';
+  }
+
+  /// The courses inside one package, in the catalog's own copy.
+  List<Course> catalogCoursesOf(String packageId) =>
+      catalogCourses.where((c) => c.package == packageId).toList();
+
+  /// Courses whose package field matches no package document. They are still
+  /// his courses, so the catalog shows them at the end rather than dropping
+  /// them off the shelf without a word.
+  List<Course> get catalogLooseCourses {
+    final ids = catalogPackages.map((p) => p.id).toSet();
+    return catalogCourses.where((c) => !ids.contains(c.package)).toList();
+  }
+
+  /// Test only: the catalog without a network, for the screenshots.
+  @visibleForTesting
+  void seedCatalogForTest(List<Package> packageList, List<Course> list) {
+    catalogPackages = packageList;
+    catalogCourses = list;
+    catalogLoaded = true;
+    catalogBusy = false;
+    catalogClosed = false;
+    notifyListeners();
   }
 
   /// Whether the account is live right now. The player and the section both
@@ -604,6 +706,22 @@ class Subscriptions extends ChangeNotifier {
         throw const SubError('مش قادر أقرا بيانات الاشتراك', 'Could not read the subscription');
       }
       return text.isEmpty ? null : (jsonDecode(text) as Map).cast<String, dynamic>();
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// A document read with no Authorization header at all: what a visitor who
+  /// has not signed in can see. The status comes back with it, because a
+  /// refusal here is a rules decision, not a broken connection.
+  Future<(int, Map<String, dynamic>?)> _getPublic(String url) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final request = await client.getUrl(Uri.parse('$url?key=$kFirebaseKey'));
+      final response = await request.close();
+      final text = await response.transform(utf8.decoder).join();
+      final doc = text.isEmpty ? null : (jsonDecode(text) as Map).cast<String, dynamic>();
+      return (response.statusCode, doc);
     } finally {
       client.close(force: true);
     }
@@ -929,6 +1047,439 @@ class _CourseTile extends StatelessWidget {
   }
 }
 
+/// The catalog: the packages and the courses inside them, shown to someone
+/// who has not signed in yet.
+///
+/// It reads the same two documents the signed-in screens read, with no token,
+/// and it shows nothing a visitor could open: no lesson files, no keys, no
+/// student data. A course row is a picture, a name, a description and a
+/// lesson count. The one button is the way to the sign-in screen.
+class CatalogPage extends StatefulWidget {
+  const CatalogPage({super.key, required this.ar, required this.subs});
+
+  final bool ar;
+  final Subscriptions subs;
+
+  @override
+  State<CatalogPage> createState() => _CatalogPageState();
+}
+
+class _CatalogPageState extends State<CatalogPage> {
+  bool get ar => widget.ar;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.subs.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!widget.subs.catalogLoaded && !widget.subs.catalogBusy) {
+        widget.subs.loadCatalog();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.subs.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final c = AppColors(dark);
+    return Scaffold(
+      backgroundColor: c.page,
+      appBar: AppBar(
+        backgroundColor: c.page,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          ar ? 'الكتالوج' : 'Catalog',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.text),
+        ),
+        iconTheme: IconThemeData(color: c.text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            child: Text(
+              ar ? 'دخول' : 'Sign in',
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0A84FF)),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1100),
+              child: _body(c),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(AppColors c) {
+    final subs = widget.subs;
+    if (subs.catalogBusy && !subs.catalogLoaded) return _loading(c);
+    if (subs.catalogClosed) {
+      return _notice(
+        c,
+        icon: Icons.lock_outline_rounded,
+        title: ar ? 'الكتالوج مش متاح للعرض دلوقتي' : 'The catalog is not open for browsing right now',
+        body: ar
+            ? 'الدخول شغال عادي: اسم المستخدم والباسورد اللي المهندس محمد بعتهملك.'
+            : 'Signing in still works: use the username and password Mohamed sent you.',
+      );
+    }
+    if (subs.catalogErrorAr != null) {
+      return _notice(
+        c,
+        icon: Icons.wifi_off_rounded,
+        title: (ar ? subs.catalogErrorAr : subs.catalogErrorEn) ?? '',
+        body: ar ? 'جرّب تاني بعد شوية.' : 'Try again in a moment.',
+      );
+    }
+    if (subs.catalogPackages.isEmpty && subs.catalogCourses.isEmpty) {
+      return _notice(
+        c,
+        icon: Icons.inventory_2_outlined,
+        title: ar ? 'الكتالوج فاضي دلوقتي' : 'The catalog is empty right now',
+        body: ar
+            ? 'الباكدجات والكورسات هتظهر هنا أول ما تنزل.'
+            : 'Packages and courses appear here as soon as they are published.',
+      );
+    }
+    return _packages(c);
+  }
+
+  Widget _loading(AppColors c) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 64),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            ar ? 'بجيب الكتالوج…' : 'Loading the catalog…',
+            style: TextStyle(fontSize: 12.5, color: c.secondary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// One card per package, side by side when the window is wide enough for
+  /// two to be read comfortably.
+  Widget _packages(AppColors c) {
+    final subs = widget.subs;
+    final cards = <Widget>[
+      for (final pkg in subs.catalogPackages)
+        _packageCard(c, pkg, subs.catalogCoursesOf(pkg.id)),
+      if (subs.catalogLooseCourses.isNotEmpty)
+        _packageCard(c, null, subs.catalogLooseCourses),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 900) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < cards.length; i++) ...[
+                if (i > 0) const SizedBox(height: 14),
+                cards[i],
+              ],
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < cards.length; i += 2) ...[
+                    if (i > 0) const SizedBox(height: 14),
+                    cards[i],
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 1; i < cards.length; i += 2) ...[
+                    if (i > 1) const SizedBox(height: 14),
+                    cards[i],
+                  ],
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// A package as the catalog draws it: the big cover, the name, the numbers,
+  /// the description, then its courses line by line, and one way forward.
+  ///
+  /// A null package is the group for courses whose package field matches no
+  /// package document; they still appear rather than vanish off the shelf.
+  Widget _packageCard(AppColors c, Package? pkg, List<Course> courses) {
+    final lessons = courses.fold<int>(0, (sum, x) => sum + x.lessons);
+    final title = pkg == null
+        ? (ar ? 'كورسات متاحة' : 'Available courses')
+        : (pkg.title.isEmpty ? (ar ? 'باكدج بدون اسم' : 'Untitled package') : pkg.title);
+    final description = pkg?.description ?? '';
+    return Container(
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: c.separator),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: _Cover(path: pkg?.cover ?? '', big: true),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.w800, color: c.text),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  courses.isEmpty
+                      ? (ar ? 'الكورسات جاية قريب' : 'Courses coming soon')
+                      : (ar
+                          ? '${courses.length} كورسات · $lessons درس'
+                          : '${courses.length} courses · $lessons lessons'),
+                  style: TextStyle(fontSize: 11, color: c.secondary),
+                ),
+                if (description.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    description,
+                    style: TextStyle(fontSize: 12, height: 1.75, color: c.secondary),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                for (var i = 0; i < courses.length; i++) ...[
+                  if (i > 0)
+                    Divider(height: 18, thickness: 1, color: c.separator),
+                  _courseRow(c, courses[i]),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF0A84FF),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: Text(
+                      ar ? 'اشترك' : 'Subscribe',
+                      style: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _courseRow(AppColors c, Course course) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: 64,
+            height: 64,
+            child: _Cover(path: course.cover),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                course.title.isEmpty
+                    ? (ar ? 'كورس بدون اسم' : 'Untitled course')
+                    : course.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.45,
+                    color: c.text),
+              ),
+              if (course.description.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  course.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, height: 1.6, color: c.secondary),
+                ),
+              ],
+              const SizedBox(height: 4),
+              Text(
+                ar ? '${course.lessons} دروس' : '${course.lessons} lessons',
+                style: TextStyle(fontSize: 10.5, color: c.secondary),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _notice(
+    AppColors c, {
+    required IconData icon,
+    required String title,
+    required String body,
+  }) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: c.separator),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, size: 34, color: c.secondary),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w800, color: c.text),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11.5, height: 1.7, color: c.secondary),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: widget.subs.catalogBusy
+                      ? null
+                      : () => widget.subs.loadCatalog(),
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: Text(ar ? 'تحديث' : 'Refresh',
+                      style: const TextStyle(fontSize: 12.5)),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF0A84FF),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text(
+                    ar ? 'دخول' : 'Sign in',
+                    style: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A cover picture that fills the box it is given. When there is no picture,
+/// or it will not load, it draws the app's navy with a quiet mark instead of a
+/// broken image or an empty hole.
+class _Cover extends StatelessWidget {
+  const _Cover({required this.path, this.big = false});
+
+  final String path;
+
+  /// The package cover: a larger mark than the small course thumbnails.
+  final bool big;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF0B3A66), Color(0xFF07203A)],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        big ? Icons.inventory_2_outlined : Icons.play_lesson_outlined,
+        size: big ? 34 : 20,
+        color: Colors.white70,
+      ),
+    );
+    if (path.isEmpty) return fallback;
+    if (path.startsWith('assets/')) {
+      return Image.asset(path, fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback);
+    }
+    return Image.network(path, fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => fallback);
+  }
+}
+
 /// The section itself: sign in, then the subscriber's courses.
 class SubscriptionsPage extends StatefulWidget {
   const SubscriptionsPage({super.key, this.ar = true, this.subscriptions});
@@ -1204,6 +1755,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 ],
               ),
             ),
+            const SizedBox(height: 14),
+            _catalogBanner(c),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -1227,6 +1780,76 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ),
             const SizedBox(height: 24),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// The way into the catalog, right under the sign-in card: the blue banner
+  /// he chose. Someone who does not know what the packages are can look at the
+  /// shelf before he signs in.
+  Widget _catalogBanner(AppColors c) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => CatalogPage(ar: ar, subs: _subs),
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(0xFF0A84FF), Color(0xFF0B4FD8)],
+            ),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(Icons.storefront_rounded,
+                    size: 20, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      ar ? 'مش عارف الباكدجات؟' : 'Not sure about the packages?',
+                      style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      ar
+                          ? 'اتفرج على الكتالوج وشوف الكورسات قبل ما تشترك.'
+                          : 'Browse the catalog and see the courses before you subscribe.',
+                      style: TextStyle(
+                          fontSize: 11,
+                          height: 1.5,
+                          color: Colors.white.withValues(alpha: 0.88)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(Icons.arrow_back_rounded,
+                  size: 18, color: Colors.white.withValues(alpha: 0.9)),
+            ],
+          ),
         ),
       ),
     );
