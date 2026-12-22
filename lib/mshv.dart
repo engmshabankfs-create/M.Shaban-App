@@ -297,6 +297,14 @@ class VideoServer {
   final MshvSource _source;
   final String token;
 
+  /// What the server actually did, so the player's failure screen can say
+  /// whether the video was ever asked for and how many bytes left the socket.
+  int requests = 0;
+  int bytesServed = 0;
+  String lastNote = '';
+
+  int get port => _server.port;
+
   static VideoServer? _live;
 
   /// Serves [source] and returns the running server.
@@ -362,6 +370,7 @@ class VideoServer {
   }
 
   Future<void> _serveVideo(HttpRequest request) async {
+    requests++;
     final total = _source.length;
     final range = request.headers.value(HttpHeaders.rangeHeader);
     var start = 0;
@@ -406,6 +415,7 @@ class VideoServer {
     // and so a player that stops reading does not keep us decrypting.
     const chunk = 256 * 1024;
     var at = start;
+    var written = 0;
     while (at <= end) {
       final size = math.min(chunk, end - at + 1);
       final bytes = await _source.read(at, size);
@@ -413,6 +423,13 @@ class VideoServer {
       response.add(bytes);
       await response.flush();
       at += bytes.length;
+      written += bytes.length;
+    }
+    bytesServed += written;
+    if (written < length) {
+      // A response closed short of its own Content-Length leaves the player
+      // waiting for bytes that will never come: say so instead of hanging.
+      lastNote = 'short response: $written of $length bytes';
     }
     await response.close();
   }
@@ -438,12 +455,24 @@ class VideoServer {
   var v = document.getElementById('v');
   var msg = document.getElementById('msg');
   v.src = location.href.replace('/play/', '/v/');
-  v.addEventListener('playing', function(){ msg.style.display = 'none'; });
-  v.addEventListener('waiting', function(){ msg.style.display = 'flex'; msg.textContent = 'جاري التحميل…'; });
+  function say(t){ try{ console.log('[msplayer] '+t); }catch(e){} }
+  v.addEventListener('loadstart', function(){ say('loadstart'); });
+  v.addEventListener('loadedmetadata', function(){ say('loadedmetadata duration='+v.duration); });
+  v.addEventListener('loadeddata', function(){ say('loadeddata'); msg.style.display = 'none'; });
+  v.addEventListener('canplay', function(){ say('canplay'); });
+  v.addEventListener('playing', function(){ say('playing'); msg.style.display = 'none'; });
+  v.addEventListener('waiting', function(){ say('waiting at '+v.currentTime); msg.style.display = 'flex'; msg.textContent = 'جاري التحميل…'; });
+  v.addEventListener('stalled', function(){ say('stalled'); });
+  v.addEventListener('suspend', function(){ say('suspend rs='+v.readyState+' ns='+v.networkState); });
   v.addEventListener('error', function(){
+    var c = v.error ? v.error.code : -1;
+    var m = v.error ? v.error.message : '';
+    say('error code='+c+' '+m);
     msg.style.display = 'flex';
-    msg.textContent = 'مش قادر يشغّل الفيديو. جرّب تاني.';
+    msg.textContent = 'مش قادر يشغّل الفيديو (كود '+c+'). جرّب تاني.';
   });
+  say('src='+v.src);
+  v.load();
 </script>
 </body>
 </html>

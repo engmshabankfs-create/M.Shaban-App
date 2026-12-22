@@ -1,9 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
@@ -55,9 +54,48 @@ class _PlayerPageState extends State<PlayerPage> {
   _Phase _phase = _Phase.checking;
   VideoServer? _server;
   WebViewEnvironment? _environment;
+  InAppWebViewController? _web;
+
+  /// True once the video element has data: the spinner is only dismissed then,
+  /// never just because a webview object exists.
   bool _ready = false;
 
+  /// Where the opening got to, in plain words. Shown on the failure screen
+  /// behind "تفاصيل" so a stuck lesson is never a silent spinner again.
+  String _stage = 'بدء';
+  String _detail = '';
+  bool _showDetail = false;
+  Timer? _guard;
+  Timer? _probe;
+  String _videoState = '';
+
   bool get _ar => widget.ar;
+
+  /// How long the page gets to put a frame of video on screen before the
+  /// player gives up and says so.
+  static const Duration _loadLimit = Duration(seconds: 20);
+
+  void _stageTo(String s) {
+    _stage = s;
+    // The platform console gets every stage, on every platform.
+    debugPrint('[player] stage="$s" port=${_server?.port} '
+        'requests=${_server?.requests} bytes=${_server?.bytesServed}');
+    if (mounted) setState(() {});
+  }
+
+  void _fail(String why) {
+    _guard?.cancel();
+    _probe?.cancel();
+    _detail = why;
+    debugPrint('[player] FAILED at "$_stage": $why '
+        '(port=${_server?.port} requests=${_server?.requests} '
+        'bytes=${_server?.bytesServed} video=$_videoState)');
+    if (!mounted) return;
+    setState(() {
+      _phase = _Phase.failed;
+      _ready = false;
+    });
+  }
 
   @override
   void initState() {
@@ -69,6 +107,8 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void dispose() {
     widget.subs.removeListener(_onSubs);
+    _guard?.cancel();
+    _probe?.cancel();
     VideoServer.stop();
     super.dispose();
   }
@@ -83,6 +123,8 @@ class _PlayerPageState extends State<PlayerPage> {
   /// A revoked account stops the video immediately: the server dies, so the
   /// player's next read fails even if the page is still on screen.
   Future<void> _lock() async {
+    _guard?.cancel();
+    _probe?.cancel();
     await VideoServer.stop();
     _server = null;
     if (!mounted) return;
@@ -95,6 +137,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _begin() async {
     // The check before the first byte. A stale session that lost its
     // subscription never reaches the key, let alone the video.
+    _stageTo('التحقق من الاشتراك');
     final live = await widget.subs.refresh();
     if (!mounted) return;
     if (!live) {
@@ -102,27 +145,118 @@ class _PlayerPageState extends State<PlayerPage> {
       return;
     }
     try {
+      _stageTo('فتح الملف');
       final source = await widget.open();
+      _stageTo('تشغيل السيرفر الداخلي');
       final server = await VideoServer.start(source);
       if (!mounted) {
         await VideoServer.stop();
         return;
       }
       _server = server;
+      // Windows hosts the player in WebView2, and the environment has to exist
+      // before the webview is built - creating it afterwards leaves a webview
+      // that never appears.
+      if (defaultTargetPlatform == TargetPlatform.windows) {
+        _stageTo('تجهيز WebView2');
+        try {
+          _environment = await WebViewEnvironment.create();
+          final version = await WebViewEnvironment.getAvailableVersion();
+          if (version == null || version.isEmpty) {
+            _fail('WebView2 runtime مش متاح على الجهاز — نصّبه من '
+                'go.microsoft.com/fwlink/p/?LinkId=2124703');
+            return;
+          }
+          debugPrint('[player] WebView2 runtime $version');
+        } catch (e) {
+          _fail('WebView2 مش متاح على الجهاز: $e');
+          return;
+        }
+      }
       setState(() {
         _phase = _Phase.playing;
-        // The harness draws the surface itself, so there is no webview to wait
-        // for; in the app the spinner stays until it is created.
+        // The harness draws the surface itself, so there is nothing to wait
+        // for; in the app the spinner stays until the video has data.
         _ready = widget.surfaceBuilder != null;
       });
+      _stageTo('تحميل صفحة المشغّل');
+      _armGuard();
     } on PackageForbidden {
       // The rules said no: that is a revoked subscription, and it looks
       // exactly like one.
       await _lock();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _phase = _Phase.failed);
+    } catch (e) {
+      _fail('$e');
     }
+  }
+
+  /// The hard limit: twenty seconds to reach a playable video, then a real
+  /// message. Nothing is left spinning forever.
+  void _armGuard() {
+    _guard?.cancel();
+    _guard = Timer(_loadLimit, () {
+      if (!mounted || _phase != _Phase.playing || _ready) return;
+      final served = _server?.bytesServed ?? 0;
+      final reqs = _server?.requests ?? 0;
+      if (reqs == 0) {
+        _fail('المشغّل طلب الفيديو ولا مرة — الصفحة نفسها ما وصلتش (WebView2 أو المنفذ)');
+      } else if (served == 0) {
+        _fail('المشغّل طلب الفيديو لكن ولا بايت خرج من السيرفر');
+      } else {
+        _fail('الفيديو اتحمّل $served بايت لكن المشغّل ما شغّلهوش: $_videoState');
+      }
+    });
+  }
+
+  /// Watches the page's own video element, so the failure screen can say what
+  /// the player itself thinks: readyState, networkState, error code.
+  void _startProbe() {
+    _probe?.cancel();
+    _probe = Timer.periodic(const Duration(milliseconds: 700), (t) async {
+      final web = _web;
+      if (web == null || !mounted) return;
+      if (_phase != _Phase.playing || _ready) {
+        t.cancel();
+        return;
+      }
+      try {
+        final raw = await web.evaluateJavascript(source: '''
+(function(){
+  var v=document.getElementById('v');
+  if(!v) return 'no-video';
+  return JSON.stringify({rs:v.readyState,ns:v.networkState,
+    err:v.error?v.error.code:0,msg:v.error?v.error.message:'',
+    ct:v.currentTime,t:v.duration,
+    buf:(v.buffered&&v.buffered.length)?v.buffered.end(v.buffered.length-1):0});
+})()''');
+        if (raw == null) return;
+        final text = raw.toString();
+        if (text == 'no-video') {
+          _videoState = 'الصفحة مفتوحة لكن مفيش عنصر فيديو';
+          return;
+        }
+        final map = jsonDecode(text) as Map<String, dynamic>;
+        final rs = (map['rs'] as num?)?.toInt() ?? 0;
+        final ns = (map['ns'] as num?)?.toInt() ?? 0;
+        final err = (map['err'] as num?)?.toInt() ?? 0;
+        final buf = (map['buf'] as num?)?.toDouble() ?? 0;
+        _videoState = 'readyState=$rs networkState=$ns error=$err '
+            'buffered=${buf.toStringAsFixed(1)}s';
+        debugPrint('[player] video $_videoState');
+        if (err != 0) {
+          _fail('المشغّل رفض الفيديو (كود $err): ${map['msg'] ?? ''}');
+          return;
+        }
+        if (rs >= 2) {
+          _guard?.cancel();
+          t.cancel();
+          if (mounted) setState(() => _ready = true);
+          _stageTo('شغّال');
+        }
+      } catch (e) {
+        debugPrint('[player] probe failed: $e');
+      }
+    });
   }
 
   @override
@@ -141,15 +275,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 children: [
                   if (_phase == _Phase.playing) _surface(),
                   if (_phase == _Phase.checking) _centred(c, _ar ? 'بنتأكد من اشتراكك…' : 'Checking your subscription…'),
-                  if (_phase == _Phase.failed)
-                    _message(
-                      c,
-                      icon: Icons.error_outline,
-                      title: _ar ? 'مش قادر يفتح الدرس' : 'Could not open the lesson',
-                      body: _ar
-                          ? 'الملف مش موجود أو النت قطع. جرّب تاني.'
-                          : 'The file is missing or the connection dropped. Try again.',
-                    ),
+                  if (_phase == _Phase.failed) _failedScreen(c),
                   if (_phase == _Phase.locked) _locked(c),
                   if (_phase == _Phase.playing && !_ready)
                     const Center(
@@ -221,13 +347,24 @@ class _PlayerPageState extends State<PlayerPage> {
         allowUniversalAccessFromFileURLs: false,
         useShouldInterceptRequest: false,
       ),
-      onWebViewCreated: (_) async {
-        if (defaultTargetPlatform == TargetPlatform.windows) {
-          try {
-            _environment = await WebViewEnvironment.create();
-          } catch (_) {}
+      onWebViewCreated: (controller) {
+        _web = controller;
+        _stageTo('اتعمل الـ WebView');
+        _startProbe();
+      },
+      onLoadStart: (_, url) => _stageTo('بدأ تحميل الصفحة'),
+      onLoadStop: (_, url) => _stageTo('الصفحة اتفتحت'),
+      onReceivedError: (_, request, error) {
+        if (request.isForMainFrame ?? true) {
+          _fail('الصفحة نفسها ما فتحتش: ${error.description}');
+        } else {
+          debugPrint('[player] resource error: ${error.description} '
+              'url=${request.url}');
+          _detail = 'خطأ في تحميل الفيديو: ${error.description}';
         }
-        if (mounted) setState(() => _ready = true);
+      },
+      onConsoleMessage: (_, message) {
+        debugPrint('[player-page] ${message.messageLevel}: ${message.message}');
       },
     );
   }
@@ -241,31 +378,68 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _message(
-    AppColors c, {
-    required IconData icon,
-    required String title,
-    required String body,
-  }) {
+  /// The failure screen: a plain sentence, then "تفاصيل" for the stage, the
+  /// port, the bytes served and the player's own error code.
+  Widget _failedScreen(AppColors c) {
+    final served = _server?.bytesServed ?? 0;
+    final reqs = _server?.requests ?? 0;
+    final lines = <String>[
+      'المرحلة: $_stage',
+      if (_server != null) 'المنفذ: ${_server!.port}',
+      'طلبات الفيديو: $reqs',
+      'البايتات اللي خرجت: $served',
+      if (_videoState.isNotEmpty) 'حالة المشغّل: $_videoState',
+      if (_detail.isNotEmpty) 'الخطأ: $_detail',
+    ];
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(26),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 34, color: Colors.white38),
+            const Icon(Icons.error_outline, size: 34, color: Colors.white38),
             const SizedBox(height: 14),
             Text(
-              title,
+              _ar ? 'مش قادر يفتح الدرس' : 'Could not open the lesson',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
+              style: const TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
             ),
             const SizedBox(height: 8),
             Text(
-              body,
+              _ar
+                  ? 'الملف مش موجود أو النت قطع. جرّب تاني.'
+                  : 'The file is missing or the connection dropped. Try again.',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 12.5, height: 1.7, color: Colors.white54),
             ),
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: () => setState(() => _showDetail = !_showDetail),
+              child: Text(
+                _ar ? 'تفاصيل' : 'Details',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF0A84FF)),
+              ),
+            ),
+            if (_showDetail)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1C1C1E),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: SelectableText(
+                  lines.join('\n'),
+                  textDirection: TextDirection.rtl,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    height: 1.7,
+                    color: Color(0xFF98989D),
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ),
           ],
         ),
       ),

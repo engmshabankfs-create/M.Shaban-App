@@ -126,6 +126,9 @@ jobs:
           # allows with this permission. The FileProvider comes from the
           # open_filex plugin's own manifest, so nothing else is needed here.
           sed -i 's|xmlns:android="http://schemas.android.com/apk/res/android"|xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"|' "$m"
+          # The lesson player serves the video from a loopback HTTP server, and
+          # Android blocks cleartext HTTP for a WebView by default.
+          sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$m"
           sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />\n\n    <application|' "$m"
           grep -n 'REQUEST_INSTALL_PACKAGES\|xmlns:tools' "$m"
           # The launch window is the first thing Android draws, before Flutter's
