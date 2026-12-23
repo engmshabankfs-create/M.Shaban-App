@@ -115,6 +115,61 @@
         }
       };
 
+      // The phone's fingerprint belongs to the app, not to the page: an
+      // Android WebView has no WebAuthn platform authenticator, so
+      // isUserVerifyingPlatformAuthenticatorAvailable() answers false there
+      // even on a phone with a fingerprint enrolled, and the page's own check
+      // then says "no fingerprint on this device". Inside the app the four
+      // functions go through local_auth instead (lib/biometrics.dart).
+      var bioBridge = function () {
+        return !!(window.flutter_inappwebview && window.flutter_inappwebview.callHandler);
+      };
+      var bioAsk = function (what, reason) {
+        try {
+          return window.flutter_inappwebview.callHandler('msBio', what, reason || '');
+        } catch (e) { return Promise.resolve(false); }
+      };
+      var bioReason = function () {
+        try {
+          return (typeof state !== 'undefined' && state.prefs && state.prefs.lang === 'en')
+            ? 'Unlock the staff app' : 'افتح قفل التطبيق';
+        } catch (e) { return 'افتح قفل التطبيق'; }
+      };
+      var pageBioPossible = window.bioPossible;
+      var pageBioReady = window.bioReady;
+      var pageBioEnroll = window.bioEnroll;
+      var pageBioVerify = window.bioVerify;
+
+      window.bioPossible = function () {
+        if (bioBridge()) return true;
+        try { return pageBioPossible ? pageBioPossible() : false; } catch (e) { return false; }
+      };
+      window.bioReady = async function () {
+        if (bioBridge()) {
+          try { return !!(await bioAsk('available')); } catch (e) { return false; }
+        }
+        try { return pageBioReady ? await pageBioReady() : false; } catch (e) { return false; }
+      };
+      window.bioEnroll = async function () {
+        if (bioBridge()) {
+          try {
+            if (!(await bioAsk('available'))) return false;
+            localStorage.setItem('msstaff.bio', 'device');
+            return true;
+          } catch (e) { return false; }
+        }
+        try { return pageBioEnroll ? await pageBioEnroll() : false; } catch (e) { return false; }
+      };
+      window.bioVerify = async function () {
+        if (bioBridge()) {
+          try {
+            if (!localStorage.getItem('msstaff.bio')) return false;
+            return !!(await bioAsk('auth', bioReason()));
+          } catch (e) { return false; }
+        }
+        try { return pageBioVerify ? await pageBioVerify() : false; } catch (e) { return false; }
+      };
+
       window.startUpdate = function () {
         var u = state.update;
         if (!u || !u.url) return;

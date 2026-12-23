@@ -11,7 +11,8 @@
 #   3. the app's own name on the launcher;
 #   4. INTERNET, for Firebase and GitHub, and REQUEST_INSTALL_PACKAGES, without
 #      which Android refuses to open the installer for the APK the app
-#      downloads itself;
+#      downloads itself, and USE_BIOMETRIC for the fingerprint prompt the lock
+#      screen asks the system for;
 #   5. MainActivity.kt, which carries the two answers the update button needs
 #      (can this app install packages, and where is the switch).
 set -euo pipefail
@@ -96,10 +97,12 @@ if 'android.permission.INTERNET' not in src:
     src = re.sub(
         r'(<manifest[^>]*>)',
         r'\1\n    <uses-permission android:name="android.permission.INTERNET" />\n'
-        '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />',
+        '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
+        '    <uses-permission android:name="android.permission.USE_BIOMETRIC" />',
         src, count=1)
 open(path, 'w').write(src)
-for p in ('android.permission.INTERNET', 'android.permission.REQUEST_INSTALL_PACKAGES'):
+for p in ('android.permission.INTERNET', 'android.permission.REQUEST_INSTALL_PACKAGES',
+          'android.permission.USE_BIOMETRIC'):
     if p not in open(path).read():
         raise SystemExit('the manifest is missing ' + p)
 print('manifest: name and both permissions in place')

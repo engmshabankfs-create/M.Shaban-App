@@ -4,7 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -15,8 +15,12 @@ import io.flutter.plugin.common.MethodChannel
  * inside a page: whether Android lets this app install packages at all, and
  * where the screen that grants it lives. The download and the installer
  * itself are in Dart (lib/installer.dart).
+ *
+ * It is a FlutterFragmentActivity because the fingerprint prompt
+ * (local_auth, lib/biometrics.dart) needs a FragmentActivity to show its
+ * BiometricPrompt; a plain FlutterActivity cannot.
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "m.shaban.staff/install")

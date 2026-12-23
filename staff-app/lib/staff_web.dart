@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show rootBundle, SystemNavigator, Clipboa
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'biometrics.dart';
 import 'installer.dart';
 import 'shell_words.dart';
 import 'update_watch.dart';
@@ -102,6 +103,8 @@ class _StaffWebPageState extends State<StaffWebPage>
 
   StaffUpdate? _found;
 
+  final Biometrics _biometrics = LocalAuthBiometrics();
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
@@ -143,35 +146,25 @@ class _StaffWebPageState extends State<StaffWebPage>
     }
   }
 
-  /// Makes sure the page reads the release this app actually installs from,
-  /// and that its "تحديث" button comes back to the app instead of opening a
-  /// browser. The injected shim normally does this at document start; this is
-  /// the same wiring applied once the page is up, for the case where that
-  /// script did not run.
+  /// Makes sure the page has the app's wiring.
+  ///
+  /// The shim is normally injected at document start. When it did not run -
+  /// the one case where the page would read the wrong release, open a browser
+  /// for an update, and ask WebAuthn for a fingerprint an Android WebView does
+  /// not have - the very same script is run once the page is up.
   Future<bool> _wirePage() async {
     final controller = _controller;
     if (controller == null) return false;
-    final js = '(function () { try {'
-        " if (typeof state === 'undefined' || typeof render !== 'function') return 'no';"
-        " if (window.__msStaffShim) return 'ok';"
-        " if (typeof UPDATE === 'object' && UPDATE) UPDATE.api = ${jsonEncode(kStaffApkReleaseApi)};"
-        ' window.startUpdate = function () {'
-        ' var u = state.update;'
-        ' if (!u || !u.url) return;'
-        ' state.updateSeen = true;'
-        ' try {'
-        ' if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {'
-        " window.flutter_inappwebview.callHandler('msInstall', String(u.url),"
-        " String(u.version || ''), String(u.notes || ''));"
-        ' }'
-        ' } catch (e) {}'
-        ' render();'
-        ' };'
-        " return 'ok';"
-        " } catch (e) { return 'err'; } })()";
     try {
-      final raw = await controller.evaluateJavascript(source: js);
-      return '${raw ?? ''}'.contains('ok');
+      final raw = await controller.evaluateJavascript(
+          source: 'String(!!window.__msStaffShim)');
+      if ('${raw ?? ''}'.contains('true')) return true;
+      final shim = _shim;
+      if (shim == null || shim.isEmpty) return false;
+      await controller.evaluateJavascript(source: shim);
+      final again = await controller.evaluateJavascript(
+          source: 'String(!!window.__msStaffShim)');
+      return '${again ?? ''}'.contains('true');
     } catch (_) {
       return false;
     }
@@ -360,6 +353,26 @@ class _StaffWebPageState extends State<StaffWebPage>
                       if (text.isEmpty) return null;
                       await Clipboard.setData(ClipboardData(text: text));
                       return null;
+                    },
+                  );
+                  // The page's lock screen asks for the phone's fingerprint
+                  // here. An Android WebView has no WebAuthn platform
+                  // authenticator, so the page's own check would always answer
+                  // "no fingerprint on this device" - on a phone that has one.
+                  controller.addJavaScriptHandler(
+                    handlerName: 'msBio',
+                    callback: (args) async {
+                      final what = args.isNotEmpty ? '${args[0]}' : '';
+                      if (what == 'available') {
+                        return await _biometrics.isAvailable();
+                      }
+                      if (what == 'auth') {
+                        final reason = args.length > 1 && '${args[1]}'.isNotEmpty
+                            ? '${args[1]}'
+                            : 'افتح قفل التطبيق';
+                        return await _biometrics.authenticate(reason);
+                      }
+                      return false;
                     },
                   );
                   controller.addJavaScriptHandler(
