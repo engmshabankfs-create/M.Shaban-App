@@ -47,6 +47,10 @@
 
       if (typeof checkUpdate !== 'function' || typeof state === 'undefined') return;
 
+      // Says the page has this wiring already, so the app does not apply its
+      // own copy of it after the page loads.
+      window.__msStaffShim = 1;
+
       // Copying is the one page function a WebView cannot be trusted with:
       // navigator.clipboard is not always there, and the page says "copied"
       // whether it worked or not. The device id and the new password are

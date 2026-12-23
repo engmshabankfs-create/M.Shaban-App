@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:collection';
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'installer.dart';
 import 'shell_words.dart';
+import 'update_watch.dart';
 import 'version.dart';
 
 /// The staff page, inside the app.
@@ -41,7 +43,8 @@ class StaffWebPage extends StatefulWidget {
   State<StaffWebPage> createState() => _StaffWebPageState();
 }
 
-class _StaffWebPageState extends State<StaffWebPage> {
+class _StaffWebPageState extends State<StaffWebPage>
+    with WidgetsBindingObserver {
   InAppWebViewController? _controller;
   bool _loading = true;
   bool _failed = false;
@@ -55,7 +58,13 @@ class _StaffWebPageState extends State<StaffWebPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadShim();
+    // The app asks about a new build itself, from the moment it opens, instead
+    // of leaving that to a timer inside the page: the page's own check is one
+    // quiet attempt a couple of seconds after it loads, and a phone that is
+    // still waking up can miss it for half an hour.
+    unawaited(_watchForUpdate());
     // A page that never reports back must not leave a spinner for ever.
     _stuck = Timer(const Duration(seconds: 25), () {
       if (!mounted || !_loading) return;
@@ -84,8 +93,117 @@ class _StaffWebPageState extends State<StaffWebPage> {
     setState(() => _shim = script);
   }
 
+  /// Whether the app is asking the release right now.
+  bool _checking = false;
+
+  /// When the last check finished: a resume a moment after the last one is
+  /// not worth another request.
+  DateTime? _checkedAt;
+
+  StaffUpdate? _found;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final last = _checkedAt;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 45)) {
+      return;
+    }
+    unawaited(_watchForUpdate());
+  }
+
+  /// One check with a few tries behind it, then the answer is put in the page.
+  ///
+  /// A failed request is retried (a phone that has just started, or a network
+  /// that is not up yet, is exactly the case this exists for). Being up to
+  /// date is not retried: the release was read and there is nothing newer.
+  Future<void> _watchForUpdate() async {
+    if (_checking) return;
+    _checking = true;
+    try {
+      for (var attempt = 0; attempt < 4; attempt++) {
+        try {
+          final update = await findStaffUpdate();
+          _checkedAt = DateTime.now();
+          if (update == null) return;
+          _found = update;
+          if (await _showUpdateInPage(update)) return;
+          // The page was not ready to be told; try again on the next attempt.
+        } catch (_) {
+          // Retried below.
+        }
+        if (attempt < 3) {
+          await Future<void>.delayed(Duration(seconds: 3 + attempt * 6));
+        }
+      }
+      _checkedAt = DateTime.now();
+    } finally {
+      _checking = false;
+    }
+  }
+
+  /// Makes sure the page reads the release this app actually installs from,
+  /// and that its "تحديث" button comes back to the app instead of opening a
+  /// browser. The injected shim normally does this at document start; this is
+  /// the same wiring applied once the page is up, for the case where that
+  /// script did not run.
+  Future<bool> _wirePage() async {
+    final controller = _controller;
+    if (controller == null) return false;
+    final js = '(function () { try {'
+        " if (typeof state === 'undefined' || typeof render !== 'function') return 'no';"
+        " if (window.__msStaffShim) return 'ok';"
+        " if (typeof UPDATE === 'object' && UPDATE) UPDATE.api = ${jsonEncode(kStaffApkReleaseApi)};"
+        ' window.startUpdate = function () {'
+        ' var u = state.update;'
+        ' if (!u || !u.url) return;'
+        ' state.updateSeen = true;'
+        ' try {'
+        ' if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {'
+        " window.flutter_inappwebview.callHandler('msInstall', String(u.url),"
+        " String(u.version || ''), String(u.notes || ''));"
+        ' }'
+        ' } catch (e) {}'
+        ' render();'
+        ' };'
+        " return 'ok';"
+        " } catch (e) { return 'err'; } })()";
+    try {
+      final raw = await controller.evaluateJavascript(source: js);
+      return '${raw ?? ''}'.contains('ok');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Puts the found build into the page's own state, so the card the staff
+  /// member already knows is what appears - the page's words, the page's
+  /// button, the page's own install path. False when the page has no state to
+  /// write to yet.
+  Future<bool> _showUpdateInPage(StaffUpdate update) async {
+    final controller = _controller;
+    if (controller == null) return false;
+    final js = '(function () { try {'
+        " if (typeof state === 'undefined' || typeof render !== 'function') return 'no';"
+        ' state.update = { version: ${jsonEncode(update.version)},'
+        ' url: ${jsonEncode(update.url)},'
+        ' notes: ${jsonEncode(update.notes)} };'
+        ' state.updateSeen = false;'
+        ' render();'
+        " return 'ok';"
+        " } catch (e) { return 'err'; } })()";
+    try {
+      final raw = await controller.evaluateJavascript(source: js);
+      return '${raw ?? ''}'.contains('ok');
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stuck?.cancel();
     super.dispose();
   }
@@ -266,6 +384,16 @@ class _StaffWebPageState extends State<StaffWebPage> {
                 onLoadStop: (controller, url) async {
                   _stuck?.cancel();
                   if (mounted && _loading) setState(() => _loading = false);
+                  // A page that has just loaded is the first moment the card
+                  // can be written into it, and it is also the moment a check
+                  // is worth making when the app found nothing yet.
+                  await _wirePage();
+                  final found = _found;
+                  if (found != null) {
+                    await _showUpdateInPage(found);
+                  } else {
+                    unawaited(_watchForUpdate());
+                  }
                 },
                 onProgressChanged: (controller, progress) {
                   if (progress >= 100 && mounted && _loading) {
