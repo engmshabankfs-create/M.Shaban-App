@@ -1,0 +1,43 @@
+name: staff
+description: M.Shaban Staff - the staff build of the M.Shaban app, as an Android app
+publish_to: 'none'
+
+# The version follows staff/src/core.js CFG.version, and CI rewrites this line
+# from it on every build, so the number on the phone, the number the staff page
+# shows and the number in the release notes are always the same one. The +N
+# build number is major*10000 + minor*100 + patch, so it only ever goes up.
+version: 1.1.2+10102
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_inappwebview: ^6.1.5
+  open_filex: ^5.0.0
+  url_launcher: ^6.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_launcher_icons: ^0.14.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    # The staff page itself: staff/build.py writes it, the workflow copies it
+    # here before the build, so the app carries exactly the page the Windows
+    # staff build carries.
+    - assets/staff/
+    - assets/icon.png
+    # What the app adds to that page (see assets/shim.js).
+    - assets/shim.js
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icon.png"
+  min_sdk_android: 21

@@ -1,0 +1,275 @@
+name: staff apk
+
+# The staff app on a phone: the same staff page the Windows build runs, inside
+# an Android app, with its own release tag (staff-apk-latest) and its own
+# workflow. The student app's pipeline (build-apk.yml), its tag (apk-latest) and
+# the Windows staff release (staff-latest) are not touched from here.
+
+concurrency:
+  group: staff-apk-main
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main]
+    # The APK carries the staff page, so a change to the page is a change to
+    # this app and has to rebuild it. The Windows staff build watches staff/**
+    # too, and both are meant to: one page, two ways to run it. Neither of them
+    # is build-apk.yml, which watches only lib/, assets/, test/ and the
+    # pubspec, so a staff commit never starts the student app's pipeline.
+    paths:
+      - 'staff-app/**'
+      - 'staff/src/**'
+      - 'staff/fonts/**'
+      - 'staff/build.py'
+      - 'staff/packaging/staff-icon.png'
+      - '.github/workflows/staff-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the staff page
+        # staff/build.py is the one thing that turns staff/src into the page,
+        # and it is the same script the Windows build runs. Nothing about the
+        # page is written by this workflow: it is built, then carried.
+        run: |
+          set -euo pipefail
+          ( cd staff && python3 build.py )
+          page=staff/dist/M.Shaban/index.html
+          test -s "$page" || { echo "::error::the staff page was not built"; exit 1; }
+          mkdir -p staff-app/assets/staff
+          cp "$page" staff-app/assets/staff/index.html
+          test -s staff/packaging/staff-icon.png || { echo "::error::no staff icon"; exit 1; }
+          cp staff/packaging/staff-icon.png staff-app/assets/icon.png
+          echo "page: $(wc -c < staff-app/assets/staff/index.html) bytes"
+          # The page must be the finished one: every placeholder filled in, and
+          # the version the release is about to name.
+          head -c 15 staff-app/assets/staff/index.html | grep -qi '<!doctype html>' \
+            || { echo "::error::the built page is not an html page"; exit 1; }
+          if grep -q '__FONTS__\|__CORE__\|__UI__' staff-app/assets/staff/index.html; then
+            echo "::error::the built page still has an unfilled placeholder"; exit 1
+          fi
+
+      - name: Read the staff version
+        id: ver
+        # The staff page's own version is the app's version: the number in
+        # "إعداداتي", the number the update check compares against, and the
+        # number in the release notes are one value, read from one place.
+        run: |
+          set -euo pipefail
+          v=$(grep -oE "version: *'[0-9]+\.[0-9]+\.[0-9]+'" staff/src/core.js | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          [ -n "$v" ] || { echo "::error::no CFG.version in staff/src/core.js"; exit 1; }
+          code=$(python3 - "$v" <<'PY'
+          import sys
+          major, minor, patch = [int(x) for x in sys.argv[1].split('.')[:3]]
+          print(major * 10000 + minor * 100 + patch)
+          PY
+          )
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "staff version: $v   version code: $code"
+          # One version in one place: the app's pubspec follows the page.
+          sed -i "s/^version: .*/version: $v+$code/" staff-app/pubspec.yaml
+          grep '^version:' staff-app/pubspec.yaml
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate the Android project files
+        working-directory: staff-app
+        run: flutter create --platforms=android --org com.mshaban --project-name staff .
+
+      - name: Materialise the signing key
+        # The same release key the student app is signed with, decoded from the
+        # same repository secret. A phone only installs an update signed by the
+        # key it already has, so this is what makes the update button work.
+        working-directory: staff-app
+        run: |
+          set -euo pipefail
+          echo "keystore secret present: ${{ secrets.RELEASE_KEYSTORE_B64 != '' }}"
+          if [ -z "${{ secrets.RELEASE_KEYSTORE_B64 }}" ] || [ -z "${{ secrets.RELEASE_KEY_PASSWORD }}" ]; then
+            echo "::error::the release keystore secrets are not set, so the APK cannot be signed with the key phones already have"
+            exit 1
+          fi
+          keydir="${RUNNER_TEMP}/signing"
+          mkdir -p "$keydir"
+          printf '%s' "${{ secrets.RELEASE_KEYSTORE_B64 }}" | base64 -d > "$keydir/mshaban-release.jks"
+          test -s "$keydir/mshaban-release.jks" || { echo "::error::the keystore secret did not decode to a file"; exit 1; }
+          keytool -list -keystore "$keydir/mshaban-release.jks" -storepass "${{ secrets.RELEASE_KEY_PASSWORD }}" > /dev/null \
+            || { echo "::error::the keystore secret does not open with the password secret"; exit 1; }
+          keytool -list -v -keystore "$keydir/mshaban-release.jks" -storepass "${{ secrets.RELEASE_KEY_PASSWORD }}" \
+            | grep -E 'SHA256:|Alias name:' | sed 's/^ *//'
+          cat > key.properties <<PROPS
+          storePassword=${{ secrets.RELEASE_KEY_PASSWORD }}
+          keyPassword=${{ secrets.RELEASE_KEY_PASSWORD }}
+          keyAlias=mshaban
+          storeFile=$keydir/mshaban-release.jks
+          PROPS
+
+      - name: Release signing, permissions and the shell's own activity
+        working-directory: staff-app
+        run: bash ci_signing.sh
+
+      - name: Dependencies
+        working-directory: staff-app
+        run: flutter pub get
+
+      - name: Patch the webview plugin for AGP 9
+        # The same patch the student app's build applies: AGP 9 refuses
+        # getDefaultProguardFile('proguard-android.txt'), which
+        # flutter_inappwebview_android still uses, and wants a current compileSdk.
+        run: |
+          set -euo pipefail
+          f=$(ls -d "$HOME"/.pub-cache/hosted/pub.dev/flutter_inappwebview_android-*/android/build.gradle | head -1)
+          test -n "$f" || { echo "::error::webview plugin build.gradle not found"; exit 1; }
+          echo "patching $f"
+          sed -i \
+            -e "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g" \
+            -e "s/compileSdk 34/compileSdk 36/g" \
+            "$f"
+          grep -n 'compileSdk\|proguard-android' "$f"
+
+      - name: Launcher icon
+        working-directory: staff-app
+        run: dart run flutter_launcher_icons
+
+      - name: Analyse and report problems
+        # A compile error otherwise only says "exit code 1" in a public repo's
+        # annotations. This turns the analyzer's own lines into annotations.
+        working-directory: staff-app
+        run: |
+          set +e
+          out=$(flutter analyze 2>&1)
+          echo "$out" | tail -60
+          echo "$out" | grep -E '(error|warning) •' | head -15 | while IFS= read -r line; do
+            echo "::error title=analyse::$line"
+          done
+          exit 0
+
+      - name: Build the APK
+        working-directory: staff-app
+        run: |
+          set +e
+          out=$(flutter build apk --release --target-platform android-arm,android-arm64 \
+            --build-number=${{ steps.ver.outputs.code }} \
+            --dart-define=APP_VERSION=${{ steps.ver.outputs.value }} 2>&1)
+          code=$?
+          echo "$out" | tail -80
+          echo "$out" | grep -iE 'error|failure|exception|what went wrong|Caused by' | head -15 | while IFS= read -r line; do
+            echo "::error title=apk::$line"
+          done
+          exit $code
+
+      - name: Collect the APK and read its identity
+        # The name is the one the release carries and the one he sees in the
+        # download: M.Shaban-Staff.apk. The package and version are read out of
+        # the file itself, not out of the project it was built from.
+        working-directory: staff-app
+        run: |
+          set -euo pipefail
+          d=build/app/outputs/flutter-apk
+          cp "$d/app-release.apk" M.Shaban-Staff.apk
+          ls -l M.Shaban-Staff.apk
+          echo "bytes: $(wc -c < M.Shaban-Staff.apk)"
+          echo "sha256: $(sha256sum M.Shaban-Staff.apk | cut -d' ' -f1)"
+          for a in lib/arm64-v8a lib/armeabi-v7a; do
+            n=$(unzip -l M.Shaban-Staff.apk | grep -c "$a/.*\.so" || true)
+            echo "$a: $n native libraries"
+            [ "$n" -gt 0 ] || { echo "::error::the APK has no $a libraries"; exit 1; }
+          done
+          unzip -l M.Shaban-Staff.apk | grep -q 'assets/flutter_assets/assets/staff/index.html' \
+            || { echo "::error::the staff page is not inside the APK"; exit 1; }
+          aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | tail -1)
+          aapt1=$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | tail -1)
+          echo "--- aapt badging ---"
+          if [ -n "$aapt1" ]; then "$aapt1" dump badging M.Shaban-Staff.apk | grep -E "^package:|^application-label:" || true; fi
+          if [ -n "$aapt" ]; then
+            "$aapt" dump badging M.Shaban-Staff.apk 2>/dev/null | grep -E '^package:' || true
+            "$aapt" dump permissions M.Shaban-Staff.apk 2>/dev/null | head -20 || true
+          fi
+          f=$(find build/app/intermediates -name AndroidManifest.xml -path '*merged*' | head -1)
+          echo "merged manifest: $f"
+          grep -o 'android.permission.REQUEST_INSTALL_PACKAGES' "$f" | head -1
+          grep -o 'com.crazecase\|com.crazecoder.openfile.FileProvider' "$f" | head -1 || true
+
+      - name: Keep the APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: M.Shaban-Staff-APK
+          path: staff-app/M.Shaban-Staff.apk
+          if-no-files-found: error
+
+      - name: Is this version already published?
+        id: guard
+        # The app only offers an update when the release notes name a higher
+        # version than the one installed, so publishing the same version again
+        # would reach nobody. It still builds - the build is the test - and
+        # says here why nothing was published.
+        run: |
+          set -euo pipefail
+          cur="${{ steps.ver.outputs.value }}"
+          published=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/${{ github.repository }}/releases/tags/staff-apk-latest" \
+            | python3 -c 'import json,re,sys; body=(json.load(sys.stdin).get("body") or ""); m=re.search(r"version:\s*v?([0-9]+(?:\.[0-9]+)*)", body, re.I); print(m.group(1) if m else "")' || true)
+          echo "built:     $cur"
+          echo "published: ${published:-<none>}"
+          if [ -z "$published" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "no staff APK published yet: publishing"
+            exit 0
+          fi
+          if python3 - "$cur" "$published" <<'PY'
+          import sys
+          a = [int(x) for x in sys.argv[1].split('.')]
+          b = [int(x) for x in sys.argv[2].split('.')]
+          n = max(len(a), len(b))
+          a += [0] * (n - len(a))
+          b += [0] * (n - len(b))
+          sys.exit(0 if a > b else 1)
+          PY
+          then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "newer than the published one: publishing"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=not published::$cur is not newer than the published $published. Bump CFG.version in staff/src/core.js for this build to reach a phone."
+          fi
+
+      - name: Publish the staff APK
+        if: steps.guard.outputs.publish == 'true'
+        # The phone's update check reads this tag and the version line in these
+        # notes, and picks the file by its .apk name, so both stay exactly as
+        # they are. staff-latest (Windows) and apk-latest (student app) are
+        # never written from here.
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: staff-apk-latest
+          name: M.Shaban Staff - latest build
+          make_latest: false
+          files: |
+            staff-app/M.Shaban-Staff.apk
+          body: |
+            Staff app (Android) of the M.Shaban app: the staff build, the same
+            screens and the same functions as the Windows version.
+            version: ${{ steps.ver.outputs.value }}
+            staff-version: ${{ steps.ver.outputs.value }}
+
+            **M.Shaban-Staff.apk** is the phone file. It installs on any Android
+            phone, 64-bit or 32-bit, and updates itself from this release.
