@@ -939,7 +939,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.2.14',
+  version: '1.2.15',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -2326,12 +2326,20 @@ function render() {
   app.innerHTML = state.session && state.staff ? (state.deviceBlocked ? deviceView() : shell()) : loginView();
   // the update notice shows on the sign-in screen too: nobody should miss it
   if (!(state.session && state.staff) && state.update && !state.updateSeen) app.innerHTML += updateModal();
+  // every message the app shows goes through here: without this line a refused
+  // save or a wrong password said nothing at all, on any screen
+  app.innerHTML += toastHtml();
   wire();
 }
 
 /* ---------- the app is locked ---------- */
 function toastHtml() {
-  return state.toast ? `<div class="toast ${state.toast.kind === 'err' ? 'err' : 'ok'}">${esc(state.toast.msg)}</div>` : '';
+  // the message has to sit on the screen, not at the end of the page: #toasts
+  // is the fixed layer the stylesheet already describes, and without it every
+  // toast was drawn below the content where nobody could see it
+  return state.toast
+    ? `<div id="toasts"><div class="toast ${state.toast.kind === 'err' ? 'err' : 'ok'}">${esc(state.toast.msg)}</div></div>`
+    : '';
 }
 
 function lockView() {
@@ -2851,7 +2859,9 @@ function wire() {
       if (m === 'sub1') { actUntil(modal.id, addMonths(modal.until || todayStr(), -1)); return; }
       if (m === 'set') { actUntil(modal.id, document.getElementById('un-date').value); return; }
       if (m === 'savepkgs') {
-        const picked = Array.from(document.querySelectorAll('[data-mpkg]')).filter((c) => c.checked).map((c) => c.value);
+        // the id lives on data-mpkg: a checkbox with no value attribute hands
+        // back the string "on", and every save was refused as an unknown package
+        const picked = Array.from(document.querySelectorAll('[data-mpkg]')).filter((c) => c.checked).map((c) => c.dataset.mpkg);
         if (!picked.length) { toast(t('act.pkgs.empty'), 'err'); return; }
         actPackages(modal.id, picked);
         return;
