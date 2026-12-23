@@ -27,7 +27,10 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-CloseApplications=no
+CloseApplications=yes
+RestartApplications=no
+; Only this app's own files are checked, not every exe on the machine.
+CloseApplicationsFilter=M.Shaban.exe,index.html,M.Shaban.cmd
 MinVersion=10.0
 
 [Languages]
@@ -51,3 +54,36 @@ Filename: "{app}\M.Shaban.cmd"; Description: "{cm:LaunchProgram,{#AppName}}"; Fl
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\data"
+
+[Code]
+// The Windows staff build is the staff page in an Edge/Chrome app window, started
+// by M.Shaban.cmd with its own profile at {app}\data\profile. That window is the
+// old copy, and Restart Manager cannot see it: the browser holds the profile
+// folder, not one of the files this installer replaces. So it is closed here, by
+// the profile path it was started with, before the first file is written. Only
+// that window is closed; the staff member's own browser windows do not carry
+// this profile argument and are left alone.
+function CloseStaffWindow(): Boolean;
+var
+  ResultCode: Integer;
+  ProfileDir: String;
+  Script: String;
+begin
+  ProfileDir := ExpandConstant('{app}') + '\data\profile';
+  Script :=
+    '$pat = ''' + ProfileDir + '''.ToLower(); ' +
+    'Get-CimInstance Win32_Process | ' +
+    'Where-Object { $_.CommandLine -and $_.CommandLine.ToLower().Contains($pat) } | ' +
+    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }';
+  Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Script + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // The window has to be gone before its files are replaced.
+  Sleep(1200);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  CloseStaffWindow();
+  Result := '';
+end;
