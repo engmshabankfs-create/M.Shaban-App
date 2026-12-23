@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'biometrics.dart';
 import 'installer.dart';
+import 'splash_screen.dart';
 import 'shell_words.dart';
 import 'update_watch.dart';
 import 'version.dart';
@@ -48,6 +49,11 @@ class _StaffWebPageState extends State<StaffWebPage>
     with WidgetsBindingObserver {
   InAppWebViewController? _controller;
   bool _loading = true;
+
+  /// The opening runs once per launch, for its whole three seconds, over the
+  /// page while it loads. Nothing shortens it when the page is ready early and
+  /// nothing waits for the page when it is slow: the two run side by side.
+  bool _introDone = false;
   bool _failed = false;
   Timer? _stuck;
 
@@ -111,8 +117,27 @@ class _StaffWebPageState extends State<StaffWebPage>
 
   final Biometrics _biometrics = LocalAuthBiometrics();
 
+  /// Writes the page's "locked" flag when the app leaves the foreground.
+  ///
+  /// The page locks itself on a visibility change, but a WebView can be
+  /// destroyed while the app is in the background without ever firing one:
+  /// this is the flag that survives that, so the next launch opens on the
+  /// lock screen instead of the subscriber list.
+  Future<void> _markLocked() async {
+    final c = _controller;
+    if (c == null) return;
+    try {
+      await c.evaluateJavascript(
+          source: 'window.msStaffLockWrite && window.msStaffLockWrite()');
+    } catch (_) {}
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      unawaited(_markLocked());
+      return;
+    }
     if (state != AppLifecycleState.resumed) return;
     if (_awaitingPermission) {
       _awaitingPermission = false;
@@ -464,7 +489,15 @@ class _StaffWebPageState extends State<StaffWebPage>
                   }
                 },
               ),
-            if (_loading)
+            if (!_introDone)
+              Positioned.fill(
+                child: SplashScreen(
+                  onDone: () {
+                    if (mounted) setState(() => _introDone = true);
+                  },
+                ),
+              ),
+            if (_loading && _introDone)
               Positioned.fill(
                 child: ColoredBox(
                   color: dark ? const Color(0xFF101014) : Colors.white,

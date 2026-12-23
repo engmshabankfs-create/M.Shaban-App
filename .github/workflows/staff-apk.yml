@@ -65,6 +65,8 @@ jobs:
           cp "$page" staff-app/assets/staff/index.html
           test -s staff/packaging/staff-icon.png || { echo "::error::no staff icon"; exit 1; }
           cp staff/packaging/staff-icon.png staff-app/assets/icon.png
+          test -s staff/packaging/staff-icon-adaptive.png || { echo "::error::no adaptive icon"; exit 1; }
+          cp staff/packaging/staff-icon-adaptive.png staff-app/assets/icon-adaptive.png
           echo "page: $(wc -c < staff-app/assets/staff/index.html) bytes"
           # The page must be the finished one: every placeholder filled in, and
           # the version the release is about to name.
