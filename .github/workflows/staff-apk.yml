@@ -9,6 +9,11 @@ concurrency:
   group: staff-apk-main
   cancel-in-progress: true
 
+# A Gradle plugin fetch occasionally fails on a bad network moment ("Gradle
+# threw an error while downloading artifacts from the network"), and nothing in
+# the build is wrong when it does. The run is started again by pushing to main;
+# the API's re-run endpoint needs a token wider than the one this work has.
+
 on:
   push:
     branches: [main]
