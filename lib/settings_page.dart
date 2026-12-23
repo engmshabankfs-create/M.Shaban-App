@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'brand_icon.dart';
@@ -462,6 +464,10 @@ class SettingsPage extends StatelessWidget {
         return;
       }
       await lock.setPasscode(first);
+      // The same code goes to the student's own document, so support can read
+      // it back to him if he forgets it. A failed write changes nothing here:
+      // the lock is already set and works.
+      unawaited(saveBackupCode(first));
     }
     if (!lock.biometricsAvailable && context.mounted) {
       final proceed = await showDialog<bool>(
@@ -512,6 +518,7 @@ class SettingsPage extends StatelessWidget {
       return;
     }
     await state.lock.setPasscode(first);
+    unawaited(saveBackupCode(first));
     if (context.mounted) _toast(context, s.lockOnToast);
   }
 

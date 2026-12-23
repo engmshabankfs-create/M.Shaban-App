@@ -173,6 +173,84 @@ Map<String, dynamic> devicesPatchBody(List<String> devices) => <String, dynamic>
       },
     };
 
+/// The exact request the backup passcode is written with.
+///
+/// Not on the subscriber's document: the staff build reads those, and the
+/// passcode is for the admin build alone. A document of its own under applock/
+/// is the only thing Firestore can keep from one reader and show to another.
+/// The update mask names both fields, so a write here can touch nothing else.
+@visibleForTesting
+String backupCodePatchUrl(String email) => '$_kDocs/applock/$email'
+    '?updateMask.fieldPaths=code&updateMask.fieldPaths=updatedAt'
+    '&key=$kFirebaseKey';
+
+@visibleForTesting
+Map<String, dynamic> backupCodePatchBody(String code, {DateTime? at}) =>
+    <String, dynamic>{
+      'fields': <String, dynamic>{
+        'code': <String, dynamic>{'stringValue': code},
+        'updatedAt': <String, dynamic>{
+          'timestampValue': (at ?? DateTime.now()).toUtc().toIso8601String(),
+        },
+      },
+    };
+
+/// Writes the backup passcode to applock/{email}, the one place the admin build
+/// reads and the staff build does not.
+///
+/// The passcode itself never leaves the device otherwise (only a salted hash is
+/// kept, in secure storage), so this is the one place the plain code is sent.
+/// It uses the session already on the device: the stored refresh token is
+/// exchanged for a fresh idToken, which is why it works from Settings with the
+/// subscriptions screen closed. False when nobody is signed in or the write was
+/// refused - the lock keeps working either way.
+Future<bool> saveBackupCode(String code) async {
+  final value = code.trim();
+  if (value.isEmpty) return false;
+  const store = FlutterSecureStorage();
+  String? refresh;
+  String? email;
+  try {
+    refresh = await store.read(key: kSubTokenKey);
+    email = await store.read(key: kSubNameKey);
+  } catch (_) {
+    return false;
+  }
+  if (refresh == null || refresh.isEmpty || email == null || email.isEmpty) {
+    return false;
+  }
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  try {
+    final refreshRequest = await client.postUrl(
+        Uri.parse('$_kRefreshUrl?key=$kFirebaseKey'));
+    refreshRequest.headers.contentType = ContentType.json;
+    refreshRequest.write(jsonEncode(<String, String>{
+      'grant_type': 'refresh_token',
+      'refresh_token': refresh,
+    }));
+    final refreshResponse = await refreshRequest.close();
+    final refreshText =
+        await refreshResponse.transform(utf8.decoder).join();
+    if (refreshResponse.statusCode != 200) return false;
+    final refreshJson =
+        (jsonDecode(refreshText) as Map).cast<String, dynamic>();
+    final token = refreshJson['id_token'] as String?;
+    if (token == null || token.isEmpty) return false;
+
+    final request = await client.patchUrl(Uri.parse(backupCodePatchUrl(email)));
+    request.headers.contentType = ContentType.json;
+    request.headers.set('Authorization', 'Bearer $token');
+    request.write(jsonEncode(backupCodePatchBody(value)));
+    final response = await request.close();
+    await response.transform(utf8.decoder).join();
+    return response.statusCode == 200;
+  } catch (_) {
+    return false;
+  } finally {
+    client.close(force: true);
+  }
+}
+
 class Subscriptions extends ChangeNotifier {
   Subscriptions({FlutterSecureStorage? store})
       : _store = store ?? const FlutterSecureStorage() {
