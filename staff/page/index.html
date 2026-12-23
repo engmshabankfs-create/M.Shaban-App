@@ -1395,6 +1395,16 @@ async function boot() {
     const ok = await loadStaff();
     if (ok && await ensureDevice()) await loadAll();
   }
+  // the switch only stays on when a number or a fingerprint really exists:
+  // a stored flag with neither of them is cleared here instead of shown as on
+  if (state.prefs.lock && state.prefs.lock.on) {
+    const hasPin = !!(state.staff && state.staff.appLockPin) || !!localPin();
+    const hasBio = !!bioSaved();
+    if (!hasPin && !hasBio) {
+      state.prefs.lock = Object.assign({}, state.prefs.lock, { on: false });
+      savePrefs();
+    }
+  }
   // a locked copy stays locked across a restart, until the number is entered
   if (state.session && localStorage.getItem('msstaff.locked') === '1') state.locked = true;
   render();
@@ -2070,7 +2080,7 @@ function render() {
   applyTheme();
   const app = document.getElementById('app');
   if (state.session && state.staff && state.locked) {
-    app.innerHTML = lockView() + modalView() + toastHtml();
+    app.innerHTML = lockView() + (state.update && !state.updateSeen && !state.modal ? updateModal() : '') + modalView() + toastHtml();
     wire();
     if (lockMethod() === 'bio' && bioSaved() && bioPossible() && !state.bioTried) {
       state.bioTried = true;
