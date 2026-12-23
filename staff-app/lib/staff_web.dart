@@ -103,17 +103,52 @@ class _StaffWebPageState extends State<StaffWebPage>
 
   StaffUpdate? _found;
 
+  /// True from the moment the update was sent to Android's "install unknown
+  /// apps" screen until the app comes back: the card must not be lost while
+  /// he is granting the permission, and the download continues by itself once
+  /// it is granted.
+  bool _awaitingPermission = false;
+
   final Biometrics _biometrics = LocalAuthBiometrics();
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
+    if (_awaitingPermission) {
+      _awaitingPermission = false;
+      unawaited(_resumePendingUpdate());
+      return;
+    }
     final last = _checkedAt;
     if (last != null &&
         DateTime.now().difference(last) < const Duration(seconds: 45)) {
       return;
     }
     unawaited(_watchForUpdate());
+  }
+
+  /// Back from the permission screen: finish what he started.
+  ///
+  /// The permission is granted now, so the download and the installer run
+  /// without another tap. If it is still refused, the card comes back so he
+  /// can grant it or ask for the update again - never a blank screen with
+  /// nothing to press.
+  Future<void> _resumePendingUpdate() async {
+    final u = _found;
+    if (u == null) {
+      await _watchForUpdate();
+      return;
+    }
+    if (!await Installer.canInstall()) {
+      await _showUpdateInPage(u);
+      return;
+    }
+    final w = await _words();
+    if (!mounted) return;
+    await Installer.start(context, url: u.url, version: u.version, w: w);
+    if (mounted && !await Installer.canInstall()) {
+      _awaitingPermission = true;
+    }
   }
 
   /// One check with a few tries behind it, then the answer is put in the page.
@@ -390,6 +425,12 @@ class _StaffWebPageState extends State<StaffWebPage>
                         version: version,
                         w: w,
                       );
+                      // Sent to the settings screen to allow installing? Then
+                      // the app owes him the rest of the update the moment it
+                      // comes back, not a lost card.
+                      if (mounted && !await Installer.canInstall()) {
+                        _awaitingPermission = true;
+                      }
                       return null;
                     },
                   );

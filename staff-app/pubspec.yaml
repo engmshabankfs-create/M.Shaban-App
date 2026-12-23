@@ -32,6 +32,8 @@ flutter:
     # staff build carries.
     - assets/staff/
     - assets/icon.png
+    - assets/playprotect_step1.jpg
+    - assets/playprotect_step2.jpg
     # What the app adds to that page (see assets/shim.js).
     - assets/shim.js
 

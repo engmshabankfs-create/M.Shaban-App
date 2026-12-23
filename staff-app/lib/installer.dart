@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 
+import 'play_protect_guide.dart';
 import 'shell_words.dart';
 
 /// Downloads the new staff APK and hands it to Android's installer.
@@ -92,9 +93,12 @@ class Installer {
       return;
     }
 
-    // The two taps Android is about to ask for are named before anything
-    // opens, so nothing happens that he did not agree to.
+    // The two Google screens come before the installer, so he already knows
+    // the taps he is about to make - the same guide the student app shows.
     if (!context.mounted) return;
+    if (!await showPlayProtectGuide(context, ar: w.ar)) return;
+    if (!context.mounted) return;
+
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
