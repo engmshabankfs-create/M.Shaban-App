@@ -567,6 +567,9 @@ const I18N = {
     'act.del': 'حذف',
     'del.q': 'تحذف المشترك {name} نهائياً؟ الوثيقة والقايمة بتاعته بتتشال خلاص.',
     'del.done': 'المشترك اتحذف.',
+    'del.nodoc': 'مفيش وثيقة اشتراك بالاسم ده على السيرفر — يمكن تكون اتحذفت قبل كده. اتنضفت القوايم والعدّاد.',
+    'del.failed': 'الحذف ماتمّش: وثيقة الاشتراك لسه موجودة على السيرفر.',
+    'del.unknown': 'مش قادر أتأكد من وثيقة الاشتراك على السيرفر. ماتحذفش حاجة — اعمل تحديث وكرّر.',
     'act.suspend': 'إيقاف',
     'act.reactivate': 'تفعيل',
     'name.title': 'تعديل اسم المشترك',
@@ -779,6 +782,9 @@ const I18N = {
     'act.del': 'Delete',
     'del.q': 'Delete {name} for good? The document and its list entry are removed.',
     'del.done': 'The subscriber was deleted.',
+    'del.nodoc': 'There is no subscription document with that name on the server - it may have been deleted already. The lists and the counter were cleaned.',
+    'del.failed': 'The delete did not go through: the subscription document is still on the server.',
+    'del.unknown': 'Could not check the subscription document on the server. Nothing was deleted - refresh and try again.',
     'act.suspend': 'Suspend',
     'act.reactivate': 'Reactivate',
     'name.title': 'Edit the subscriber name',
@@ -1836,44 +1842,97 @@ async function actSubDelDevice(id, devId) {
   finally { state.busy = false; render(); }
 }
 
+/* The row comes from the package mirror, and the mirror's email is not always
+   the subscription document's own id. A :commit delete of a name that does not
+   exist succeeds without an error, which is how a "deleted" subscriber kept
+   working: the mirror row went, the document stayed. So the document is found
+   first, that exact document is deleted, and the delete is read back before
+   the app says anything. */
+async function findSubDoc(email) {
+  const want = String(email || '').trim().toLowerCase();
+  if (!want) return { unknown: true };
+  const tried = [];
+  const variants = [String(email || ''), String(email || '').trim(), want];
+  for (let i = 0; i < variants.length; i++) {
+    const v = variants[i];
+    if (!v || tried.indexOf(v) >= 0) continue;
+    tried.push(v);
+    const d = await fsGetDoc('subscriptions', v);
+    if (d) return { id: v, doc: d };
+  }
+  // nothing at the obvious names: ask the collection itself, and match the id
+  // or the email field with no regard to case or surrounding spaces
+  let list;
+  try { list = await fsList('subscriptions'); } catch (e) { return { unknown: true }; }
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i];
+    const byId = String(d._id || '').trim().toLowerCase();
+    const byEmail = String(d.email || '').trim().toLowerCase();
+    if (byId === want || byEmail === want) return { id: d._id, doc: d };
+  }
+  return { none: true };
+}
+
 async function actDeleteSub(id) {
   const s = subById(id);
   if (!s) return;
   if (!confirm(t('del.q', { name: s.name || s._id }))) return;
   state.busy = true;
   try {
+    let hadDoc = true;
     if (!state.prefs.testMode) {
+      const found = await findSubDoc(id);
+      if (found.unknown) throw new AppError('unknown', t('del.unknown'));
       const uid = myUid();
       const q = state.quota;
       const mine = s && String(s.addedBy || '') === uid;
-      const writes = [{ delete: fsName('subscriptions', id) }];
-      if (mine && q && Math.floor(Number(q.used) || 0) > 0) {
-        writes.push({
-          update: {
-            name: fsName('staffQuota', uid),
-            fields: { used: intV(Math.floor(Number(q.used) || 0) - 1), updatedAt: strV(new Date().toISOString()) },
-          },
-          currentDocument: q._updateTime ? { exists: true, updateTime: q._updateTime } : { exists: true },
-        });
-      }
-      try {
-        await fsCommit(writes);
-      } catch (e) {
-        // the counter moved under us: retry once, and if it still refuses, let
-        // the subscriber go anyway - a stuck delete is worse than a stale count
-        await loadQuota().catch(() => null);
-        const q2 = state.quota;
-        if (q2 && mine && Math.floor(Number(q2.used) || 0) > 0) {
-          const retry = [writes[0], {
+      const targetId = found.id || null;
+      hadDoc = !!targetId;
+      if (targetId) {
+        const writes = [{ delete: fsName('subscriptions', targetId) }];
+        if (mine && q && Math.floor(Number(q.used) || 0) > 0) {
+          writes.push({
             update: {
               name: fsName('staffQuota', uid),
-              fields: { used: intV(Math.floor(Number(q2.used) || 0) - 1), updatedAt: strV(new Date().toISOString()) },
+              fields: { used: intV(Math.floor(Number(q.used) || 0) - 1), updatedAt: strV(new Date().toISOString()) },
             },
-            currentDocument: q2._updateTime ? { exists: true, updateTime: q2._updateTime } : { exists: true },
-          }];
-          try { await fsCommit(retry); } catch (e2) { await fsFetch('/subscriptions/' + encodeURIComponent(id), { method: 'DELETE' }); }
-        } else {
-          await fsFetch('/subscriptions/' + encodeURIComponent(id), { method: 'DELETE' });
+            currentDocument: q._updateTime ? { exists: true, updateTime: q._updateTime } : { exists: true },
+          });
+        }
+        try {
+          await fsCommit(writes);
+        } catch (e) {
+          // the counter moved under us: retry once, and if it still refuses, let
+          // the subscriber go anyway - a stuck delete is worse than a stale count
+          await loadQuota().catch(() => null);
+          const q2 = state.quota;
+          if (q2 && mine && Math.floor(Number(q2.used) || 0) > 0) {
+            const retry = [writes[0], {
+              update: {
+                name: fsName('staffQuota', uid),
+                fields: { used: intV(Math.floor(Number(q2.used) || 0) - 1), updatedAt: strV(new Date().toISOString()) },
+              },
+              currentDocument: q2._updateTime ? { exists: true, updateTime: q2._updateTime } : { exists: true },
+            }];
+            try { await fsCommit(retry); } catch (e2) { await fsFetch('/subscriptions/' + encodeURIComponent(targetId), { method: 'DELETE' }); }
+          } else {
+            await fsFetch('/subscriptions/' + encodeURIComponent(targetId), { method: 'DELETE' });
+          }
+        }
+        // the document has to be gone before the app claims it is
+        let after = null;
+        try { after = await fsGetDoc('subscriptions', targetId); } catch (e) { after = null; }
+        if (after) throw new AppError('still-there', t('del.failed'));
+      } else {
+        // no subscription document anywhere under that name: clear the counter
+        // if this row was his, and say plainly that there was nothing to delete
+        if (mine && q && Math.floor(Number(q.used) || 0) > 0) {
+          try {
+            await fsPatch('staffQuota', uid, {
+              used: intV(Math.floor(Number(q.used) || 0) - 1),
+              updatedAt: strV(new Date().toISOString()),
+            }, ['used', 'updatedAt']);
+          } catch (e) { /* the counter is best effort here; the row is the truth */ }
         }
       }
       await loadQuota().catch(() => null);
@@ -1881,8 +1940,11 @@ async function actDeleteSub(id) {
     }
     state.subs = state.subs.filter((x) => x._id !== id);
     await logAction('del', id, (s.name || ''), 'ok');
-    toast(t('del.done'));
-  } catch (e) { toast(friendly(e), 'err'); }
+    toast(hadDoc ? t('del.done') : t('del.nodoc'), 'ok');
+  } catch (e) {
+    const own = e && (e.code === 'unknown' || e.code === 'still-there');
+    toast(own ? e.message : friendly(e), 'err');
+  }
   finally { state.busy = false; state.modal = null; render(); }
 }
 
