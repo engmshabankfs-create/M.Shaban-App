@@ -533,6 +533,13 @@ const I18N = {
     'me.user': 'اسم المستخدم',
     'me.pkgs': 'الباكدجات المسموحة لك',
     'me.all': 'كل الباكدجات',
+    'me.subs': 'عدد المشتركين المسموح له',
+    'me.subs.free': 'بلا حد',
+    'me.subs.used': '{n} من {max}',
+    'me.subs.usedOnly': '(أضفت {n})',
+    'add.left': 'الباقي لك {n} من {max} مشترك',
+    'add.limit': 'وصلت الحد الأقصى المسموح ليك ({max}). كلّم الأدمن عشان يزوّد لك الحد.',
+    'add.limitSub': 'استخدم {n} من {max}',
     'me.devices': 'عدد الأجهزة المسموحة',
     'me.logout': 'خروج',
     'dev.blocked.title': 'الجهاز ده مش مسجّل',
@@ -738,6 +745,13 @@ const I18N = {
     'me.user': 'Username',
     'me.pkgs': 'Packages you may use',
     'me.all': 'All packages',
+    'me.subs': 'Subscribers allowed',
+    'me.subs.free': 'No limit',
+    'me.subs.used': '{n} of {max}',
+    'me.subs.usedOnly': '({n} added)',
+    'add.left': 'You can add {n} more of {max}',
+    'add.limit': 'You have reached your maximum ({max}). Ask the admin to raise it.',
+    'add.limitSub': 'You have used {n} of {max}',
     'me.devices': 'Devices allowed',
     'me.logout': 'Sign out',
     'dev.blocked.title': 'This device is not registered',
@@ -925,7 +939,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.2.13',
+  version: '1.2.14',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -1110,7 +1124,7 @@ function fsVal(v) {
 }
 function fsDoc(doc) {
   if (!doc) return null;
-  const o = { _path: doc.name || '', _id: (doc.name || '').split('/').pop() };
+  const o = { _path: doc.name || '', _id: (doc.name || '').split('/').pop(), _updateTime: doc.updateTime || '' };
   const f = doc.fields || {};
   Object.keys(f).forEach((k) => { o[k] = fsVal(f[k]); });
   return o;
@@ -1186,6 +1200,9 @@ async function syncMember(email, sub) {
     packages: arrV(have),
     devices: arrV((sub && sub.devices) || []),
     maxDevices: intV((sub && sub.maxDevices) || 1),
+    // who added this subscriber: the mirror carries it, so the list the staff
+    // build reads knows which rows are his and which the admin created
+    addedBy: strV((sub && sub.addedBy) || ''),
     updatedAt: strV(new Date().toISOString()),
   };
   const jobs = have.map((p) => memberSet(p, email, fields).catch(() => null));
@@ -1211,6 +1228,20 @@ async function fsQuery(collection, field, value, limit) {
     const rows = Array.isArray(b) ? b : (b && b.results) || [];
     return rows.filter((r) => r && r.document).map((r) => fsDoc(r.document));
   });
+}
+
+// the full document name a :commit write needs, built from the same base
+function fsName(collection, id) {
+  return CFG.fsBase.replace('https://firestore.googleapis.com/v1/', '') +
+    '/' + encodeURIComponent(collection) + '/' + encodeURIComponent(id);
+}
+// several documents in one write: all of them land, or none does
+async function fsCommit(writes) {
+  return withToken((tok) => httpJson(CFG.fsBase + ':commit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+    body: JSON.stringify({ writes }),
+  }));
 }
 
 async function fsCreate(collection, id, fields) {
@@ -1435,6 +1466,7 @@ async function boot() {
   }
   if (state.session) {
     const ok = await loadStaff();
+    if (ok) await loadQuota();
     if (ok && await ensureDevice()) await loadAll();
   }
   // the switch only stays on when a number or a fingerprint really exists:
@@ -1598,6 +1630,8 @@ async function loadAll() {
   state.busy = true;
   state.errs = {};
   render();
+  // the subscriber counter follows every load, so the cap is never a stale number
+  if (myUid()) await loadQuota().catch(() => null);
   // each list stands on its own: a refused log or a refused package list must
   // never take the subscriber list down with it.
   const [pkgs, log] = await Promise.allSettled([
@@ -1809,7 +1843,40 @@ async function actDeleteSub(id) {
   state.busy = true;
   try {
     if (!state.prefs.testMode) {
-      await fsFetch('/subscriptions/' + encodeURIComponent(id), { method: 'DELETE' });
+      const uid = myUid();
+      const q = state.quota;
+      const mine = s && String(s.addedBy || '') === uid;
+      const writes = [{ delete: fsName('subscriptions', id) }];
+      if (mine && q && Math.floor(Number(q.used) || 0) > 0) {
+        writes.push({
+          update: {
+            name: fsName('staffQuota', uid),
+            fields: { used: intV(Math.floor(Number(q.used) || 0) - 1), updatedAt: strV(new Date().toISOString()) },
+          },
+          currentDocument: q._updateTime ? { exists: true, updateTime: q._updateTime } : { exists: true },
+        });
+      }
+      try {
+        await fsCommit(writes);
+      } catch (e) {
+        // the counter moved under us: retry once, and if it still refuses, let
+        // the subscriber go anyway - a stuck delete is worse than a stale count
+        await loadQuota().catch(() => null);
+        const q2 = state.quota;
+        if (q2 && mine && Math.floor(Number(q2.used) || 0) > 0) {
+          const retry = [writes[0], {
+            update: {
+              name: fsName('staffQuota', uid),
+              fields: { used: intV(Math.floor(Number(q2.used) || 0) - 1), updatedAt: strV(new Date().toISOString()) },
+            },
+            currentDocument: q2._updateTime ? { exists: true, updateTime: q2._updateTime } : { exists: true },
+          }];
+          try { await fsCommit(retry); } catch (e2) { await fsFetch('/subscriptions/' + encodeURIComponent(id), { method: 'DELETE' }); }
+        } else {
+          await fsFetch('/subscriptions/' + encodeURIComponent(id), { method: 'DELETE' });
+        }
+      }
+      await loadQuota().catch(() => null);
       await syncMember(id, { packages: [] });
     }
     state.subs = state.subs.filter((x) => x._id !== id);
@@ -1817,6 +1884,73 @@ async function actDeleteSub(id) {
     toast(t('del.done'));
   } catch (e) { toast(friendly(e), 'err'); }
   finally { state.busy = false; state.modal = null; render(); }
+}
+
+/* ---------- the subscriber cap the admin set for this employee ----------
+   maxSubscribers on the staff document is the number he may have added at one
+   time; unlimitedSubscribers (or a missing number) means no limit at all. The
+   counter lives in staffQuota/{uid} and is kept in the same write as the
+   subscriber itself, so the two can never disagree by a whole subscriber. */
+function myUid() {
+  return String((state.staff && state.staff._id) || (state.session && state.session.uid) || '');
+}
+function quotaInfo() {
+  const st = state.staff || {};
+  const max = Math.floor(Number(st.maxSubscribers));
+  const unlimited = st.unlimitedSubscribers === true || !(max > 0);
+  const used = Math.max(0, Math.floor(Number(state.quota && state.quota.used) || 0));
+  const cap = max > 0 ? max : 0;
+  return {
+    unlimited, max: cap, used,
+    left: unlimited ? null : Math.max(0, cap - used),
+    atLimit: !unlimited && used >= cap,
+  };
+}
+async function loadQuota() {
+  const uid = myUid();
+  state.quota = uid ? await fsGetDoc('staffQuota', uid).catch(() => null) : null;
+  return state.quota;
+}
+
+/* the subscriber document and the counter, in one atomic write. The counter
+   write carries the update time it was read at, so a second copy adding at the
+   same moment loses the race and is retried instead of double counting. */
+async function writeSubscriberWithQuota(email, fields) {
+  const uid = myUid();
+  const qName = fsName('staffQuota', uid);
+  const subName = fsName('subscriptions', email);
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const q = state.quota;
+    const now = new Date().toISOString();
+    const writes = [{ update: { name: subName, fields }, currentDocument: { exists: false } }];
+    if (q) {
+      writes.push({
+        update: { name: qName, fields: { used: intV(Math.max(0, Math.floor(Number(q.used) || 0)) + 1), updatedAt: strV(now) } },
+        currentDocument: q._updateTime ? { exists: true, updateTime: q._updateTime } : { exists: true },
+      });
+    } else {
+      writes.push({
+        update: { name: qName, fields: { used: intV(1), updatedAt: strV(now) } },
+        currentDocument: { exists: false },
+      });
+    }
+    try {
+      await fsCommit(writes);
+      await loadQuota();
+      return true;
+    } catch (e) {
+      lastErr = e;
+      await loadQuota();
+      const q2 = quotaInfo();
+      if (q2.atLimit) {
+        const err = new Error('subscriber limit');
+        err.limit = q2.max;
+        throw err;
+      }
+    }
+  }
+  throw lastErr || new Error('commit failed');
 }
 
 async function actAdd(form) {
@@ -1830,6 +1964,8 @@ async function actAdd(form) {
   if (pass.length < 6) { toast(t('add.badpass'), 'err'); return; }
   if (!pkgs.length) { toast(t('add.nopkg'), 'err'); return; }
   if (pkgs.some((p) => !mayPackage(p))) { toast(t('refused.pkg'), 'err'); return; }
+  const quota = quotaInfo();
+  if (quota.atLimit) { toast(t('add.limit', { max: quota.max }), 'err'); return; }
   const email = subEmail(user);
   state.busy = true;
   render();
@@ -1847,21 +1983,31 @@ async function actAdd(form) {
       until: strV(until),
       packages: arrV(pkgs),
       maxDevices: intV(form.maxDevices || 1),
+      addedBy: strV(myUid()),
     };
-    try {
-      if (!state.prefs.testMode) await fsCreate('subscriptions', email, fields);
-    } catch (e) {
-      // the document failed: take the login back out is not possible from here,
-      // so say so plainly and keep the row visible as a login without a document.
-      throw e;
+    if (!state.prefs.testMode) {
+      try {
+        await writeSubscriberWithQuota(email, fields);
+      } catch (e) {
+        // the document was refused: take the sign-in account back out, so no
+        // orphan login is left behind (the token from sign-up is enough)
+        try {
+          await httpJson(CFG.authBase + ':delete?key=' + CFG.apiKey, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: acc.idToken }),
+          });
+        } catch (e2) { /* the admin's review screen will show it if this fails */ }
+        throw e;
+      }
     }
-    await syncMember(email, { name: name, active: true, until: until, packages: pkgs, maxDevices: form.maxDevices || 1 });
+    await syncMember(email, { name: name, active: true, until: until, packages: pkgs, maxDevices: form.maxDevices || 1, addedBy: myUid() });
     await logAction('add', email, name + ' · ' + (pkgs.join(', ') || '—'), 'ok');
     toast(t('add.done', { u: user }));
     state.modal = { kind: 'creds', user, pass };
     if (!state.prefs.testMode) await loadAll();
   } catch (e) {
-    toast(friendly(e), 'err');
+    toast(e && e.limit ? t('add.limit', { max: e.limit }) : friendly(e), 'err');
+    await loadQuota().catch(() => null);
   } finally {
     state.busy = false;
     render();
@@ -2341,13 +2487,30 @@ function rowView(s) {
   </tr>`;
 }
 
+/* «عدد المشتركين المسموح له»: the number the admin set, and how much of it is
+   spent. No limit shows as such instead of a made-up number. */
+function subsLine() {
+  const q = quotaInfo();
+  if (q.unlimited) return esc(t('me.subs.free')) + (q.used ? ' <span class="hint">' + esc(t('me.subs.usedOnly', { n: q.used })) + '</span>' : '');
+  return esc(t('me.subs.used', { n: q.used, max: q.max }));
+}
+
 /* ---------- add ---------- */
 function addView() {
   const mine = myPackages();
+  const q = quotaInfo();
+  if (q.atLimit) {
+    return `
+  <div class="panel formcard">
+    <div class="banner warn">${esc(t('add.limit', { max: q.max }))}</div>
+    <p class="hint" style="margin:10px 0 0">${esc(t('add.limitSub', { n: q.used, max: q.max }))}</p>
+  </div>`;
+  }
   if (!state.passDraft) state.passDraft = randomPass();
   const pass = state.passDraft;
   return `
   <div class="panel formcard">
+    ${q.unlimited ? '' : `<p class="hint" style="margin:0 0 10px">${esc(t('add.left', { n: q.left, max: q.max }))}</p>`}
     ${errBox(state.errs && state.errs.pkgs, t('add.pkgs'))}
     <form id="addform" autocomplete="off">
       <div class="grid2">
@@ -2425,6 +2588,7 @@ function meView() {
         <div class="v"><span class="mono">${esc(state.staff.username || '')}</span></div>
         <div class="k">${esc(t('me.pkgs'))}</div><div class="v">${state.staff.allPackages ? esc(t('me.all')) : esc(mine.map((p) => p.title || p._id).join(', ') || '—')}</div>
         <div class="k">${esc(t('me.devices'))}</div><div class="v">${esc(t('me.devices.used', { n: used, max: max }))}</div>
+        <div class="k">${esc(t('me.subs'))}</div><div class="v">${subsLine()}</div>
       </div>
     </section>
 
