@@ -96,10 +96,12 @@ async function checkUpdate(manual) {
       if (manual) toast(t('upd.found', { v }));
     } else {
       state.update = null;
+      state.updErr = '';
       if (manual) toast(t('upd.none'));
     }
   } catch (e) {
-    state.updErr = friendly(e) || String(e);
+    // a background check never puts an error on the settings screen: only a manual one does
+    state.updErr = manual ? (friendly(e) || String(e)) : '';
     if (manual) toast(t('upd.err'), 'err');
   } finally {
     state.updBusy = false;
@@ -192,21 +194,28 @@ async function loadAll() {
   render();
   // each list stands on its own: a refused log or a refused package list must
   // never take the subscriber list down with it.
-  const [subs, pkgs, log] = await Promise.allSettled([
-    fsList('subscriptions'),
+  const [pkgs, log] = await Promise.allSettled([
     fsList('packages'),
     fsQuery('adminLog', 'by', byLine(), 200),
   ]);
-  if (subs.status === 'fulfilled') {
-    state.subs = subs.value.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
-  } else {
-    state.errs.subs = rawErr(subs.reason);
-  }
   if (pkgs.status === 'fulfilled') {
     state.pkgs = pkgs.value.sort((a, b) => (a.order || 0) - (b.order || 0));
   } else {
     state.errs.pkgs = rawErr(pkgs.reason);
   }
+  // the list comes from the per-package mirror, so the server only ever hands over
+  // the packages this staff member is allowed to see
+  const mine = myPackages().map((p) => p._id);
+  const pages = await Promise.allSettled(mine.map((p) => fsListPath('/packages/' + encodeURIComponent(p) + '/members')));
+  const byEmail = {};
+  let firstErr = null;
+  pages.forEach((r) => {
+    if (r.status !== 'fulfilled') { if (!firstErr) firstErr = r.reason; return; }
+    r.value.forEach((m) => { byEmail[m.email || m._id] = Object.assign({ _id: m.email || m._id }, m); });
+  });
+  if (firstErr && !Object.keys(byEmail).length) state.errs.subs = rawErr(firstErr);
+  state.subs = Object.keys(byEmail).map((k) => byEmail[k])
+    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
   if (log.status === 'fulfilled') {
     state.log = log.value
       .filter((l) => l.by === byLine())
@@ -272,6 +281,7 @@ async function actSuspend(id) {
     if (!state.prefs.testMode) {
       await fsPatch('subscriptions', id, { active: boolV(false) }, ['active']);
       s.active = false;
+      await syncMember(s._id, s);
     }
     await logAction('susp', s._id, s.name || '', 'ok');
     toast(t('ok.done'));
@@ -287,6 +297,7 @@ async function actReactivate(id) {
     if (!state.prefs.testMode) {
       await fsPatch('subscriptions', id, { active: boolV(true) }, ['active']);
       s.active = true;
+      await syncMember(s._id, s);
     }
     await logAction('react', s._id, s.name || '', 'ok');
     toast(t('ok.done'));
@@ -302,6 +313,7 @@ async function actUntil(id, next) {
     if (!state.prefs.testMode) {
       await fsPatch('subscriptions', id, { until: strV(next) }, ['until']);
       s.until = next;
+      await syncMember(s._id, s);
     }
     await logAction('until', s._id, (s.name || '') + ' · ' + next, 'ok');
     toast(t('act.until.done', { d: fmtDayNice(next) }));
@@ -319,6 +331,7 @@ async function actPackages(id, pkgs) {
     if (!state.prefs.testMode) {
       await fsPatch('subscriptions', id, { packages: arrV(pkgs) }, ['packages']);
       s.packages = pkgs.slice();
+      await syncMember(s._id, s);
     }
     await logAction('pkgs', s._id, (s.name || '') + ' · ' + (pkgs.join(', ') || '—'), 'ok');
     toast(t('ok.done'));
@@ -335,6 +348,7 @@ async function actSubDevices(id, n) {
     if (!state.prefs.testMode) {
       await fsPatch('subscriptions', id, { maxDevices: intV(max) }, ['maxDevices']);
       s.maxDevices = max;
+      await syncMember(s._id, s);
     }
     await logAction('dev', s._id, (s.name || '') + ' · ' + String(max), 'ok');
     toast(t('ok.done'));
@@ -355,6 +369,7 @@ async function actRename(id, value) {
       await fsPatch('subscriptions', id, { name: strV(name) }, ['name']);
     }
     s.name = name;
+    await syncMember(s._id, s);
     await logAction('name', s._id, (s.name || '') + ' · ' + name, 'ok');
     toast(t('ok.done'));
   } catch (e) { toast(friendly(e), 'err'); }
@@ -374,10 +389,28 @@ async function actSubDelDevice(id, devId) {
       await fsPatch('subscriptions', id, { devices: arrV(next) }, ['devices']);
     }
     s.devices = next;
+    await syncMember(s._id, s);
     await logAction('devdel', s._id, (s.name || '') + ' · ' + String(devId).slice(0, 8), 'ok');
     toast(t('act.dev.delDone'));
   } catch (e) { toast(friendly(e), 'err'); }
   finally { state.busy = false; render(); }
+}
+
+async function actDeleteSub(id) {
+  const s = subById(id);
+  if (!s) return;
+  if (!confirm(t('del.q', { name: s.name || s._id }))) return;
+  state.busy = true;
+  try {
+    if (!state.prefs.testMode) {
+      await fsFetch('/subscriptions/' + encodeURIComponent(id), { method: 'DELETE' });
+      await syncMember(id, { packages: [] });
+    }
+    state.subs = state.subs.filter((x) => x._id !== id);
+    await logAction('del', id, (s.name || ''), 'ok');
+    toast(t('del.done'));
+  } catch (e) { toast(friendly(e), 'err'); }
+  finally { state.busy = false; state.modal = null; render(); }
 }
 
 async function actAdd(form) {
@@ -416,6 +449,7 @@ async function actAdd(form) {
       // so say so plainly and keep the row visible as a login without a document.
       throw e;
     }
+    await syncMember(email, { name: name, active: true, until: until, packages: pkgs, maxDevices: form.maxDevices || 1 });
     await logAction('add', email, name + ' · ' + (pkgs.join(', ') || '—'), 'ok');
     toast(t('add.done', { u: user }));
     state.modal = { kind: 'creds', user, pass };

@@ -9,7 +9,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.1.1',
+  version: '1.1.2',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -234,6 +234,49 @@ async function fsGetDoc(collection, id) {
 }
 // a filtered query: the rules for adminLog compare resource.data.by, so an
 // unfiltered list of that collection is refused. This asks for one value of by.
+// one collection by full path, e.g. /packages/hvac/members
+async function fsListPath(path) {
+  const out = [];
+  let token = '';
+  for (let i = 0; i < 10; i++) {
+    const q = '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : '');
+    const b = await fsFetch(path + q);
+    (b.documents || []).forEach((d) => out.push(fsDoc(d)));
+    token = b.nextPageToken || '';
+    if (!token) break;
+  }
+  return out;
+}
+
+// the per-package mirror: /packages/{pkg}/members/{email}
+function memberPath(pkg, email) {
+  return '/packages/' + encodeURIComponent(pkg) + '/members/' + encodeURIComponent(email);
+}
+async function memberSet(pkg, email, fields) {
+  return fsFetch(memberPath(pkg, email), { method: 'PATCH', body: JSON.stringify({ fields }) });
+}
+async function memberDel(pkg, email) {
+  return fsFetch(memberPath(pkg, email), { method: 'DELETE' });
+}
+// keep the mirror in step with one subscriber, for every package the app knows
+async function syncMember(email, sub) {
+  const have = (sub && sub.packages) || [];
+  const all = (state.pkgs || []).map((p) => p._id);
+  const fields = {
+    email: strV(email),
+    name: strV((sub && sub.name) || ''),
+    active: { booleanValue: sub && sub.active === true },
+    until: strV((sub && sub.until) || ''),
+    packages: arrV(have),
+    devices: arrV((sub && sub.devices) || []),
+    maxDevices: intV((sub && sub.maxDevices) || 1),
+    updatedAt: strV(new Date().toISOString()),
+  };
+  const jobs = have.map((p) => memberSet(p, email, fields).catch(() => null));
+  all.filter((p) => have.indexOf(p) < 0).forEach((p) => jobs.push(memberDel(p, email).catch(() => null)));
+  await Promise.all(jobs);
+}
+
 async function fsQuery(collection, field, value, limit) {
   return withToken(async (tok) => {
     const body = {

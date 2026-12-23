@@ -138,6 +138,7 @@ function rowView(s) {
       ${s.active === true
         ? `<button class="btn sm danger" data-act="susp" data-id="${esc(s._id)}">${esc(t('act.suspend'))}</button>`
         : `<button class="btn sm primary" data-act="react" data-id="${esc(s._id)}">${esc(t('act.reactivate'))}</button>`}
+      <button class="btn sm ghost danger-text" data-act="del" data-id="${esc(s._id)}">${esc(t('act.del'))}</button>
     </td>
   </tr>`;
 }
@@ -440,7 +441,7 @@ function wire() {
       return;
     }
 
-    if (act === 'tab') { state.view = b.dataset.tab; state.modal = null; render(); return; }
+    if (act === 'tab') { state.view = b.dataset.tab; state.modal = null; state.updErr = ''; render(); return; }
     if (act === 'logout') { doLogout(); return; }
     if (act === 'lang') { state.prefs.lang = state.prefs.lang === 'ar' ? 'en' : 'ar'; savePrefs(); render(); return; }
     if (act === 'theme') { state.prefs.theme = state.prefs.theme === 'dark' ? 'light' : 'dark'; savePrefs(); render(); return; }
@@ -448,6 +449,7 @@ function wire() {
     if (act === 'updcheck') { checkUpdate(true); return; }
     if (act === 'updgo') { startUpdate(); return; }
     if (act === 'name') { state.modal = { kind: 'name', id }; render(); return; }
+    if (act === 'del') { actDeleteSub(id); return; }
     if (act === 'susp') { const s = subById(id); state.modal = { kind: 'susp', id, name: s ? (s.name || s._id) : id }; render(); return; }
     if (act === 'react') { const s = subById(id); state.modal = { kind: 'react', id, name: s ? (s.name || s._id) : id }; render(); return; }
     if (act === 'until') { const s = subById(id); state.modal = { kind: 'until', id, name: s ? (s.name || s._id) : id, until: (s && s.until) || todayStr() }; render(); return; }
