@@ -94,29 +94,10 @@ class Installer {
     }
 
     // The two Google screens come before the installer, so he already knows
-    // the taps he is about to make - the same guide the student app shows.
+    // the taps he is about to make - the same pictures and words the student
+    // app shows. Nothing else is asked: the guide IS the confirmation.
     if (!context.mounted) return;
     if (!await showPlayProtectGuide(context, ar: w.ar)) return;
-    if (!context.mounted) return;
-
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(w.installTitle),
-        content: Text(w.installBody.replaceAll('{v}', version)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(w.later),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(w.install),
-          ),
-        ],
-      ),
-    );
-    if (go != true) return;
     if (!context.mounted) return;
     try {
       final result = await OpenFilex.open(
