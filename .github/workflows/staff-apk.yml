@@ -18,12 +18,16 @@ on:
   push:
     branches: [main]
     # The APK carries the staff page, so a change to the page is a change to
-    # this app and has to rebuild it. The Windows staff build watches staff/**
+    # this app and has to rebuild it. staff/page/** is the page the admin build
+    # delivers and the one the workflow actually packages when it is there: a
+    # delivered page that did not rebuild the APK left the phone on the old
+    # page while the Windows Setup moved on. The Windows staff build watches staff/**
     # too, and both are meant to: one page, two ways to run it. Neither of them
     # is build-apk.yml, which watches only lib/, assets/, test/ and the
     # pubspec, so a staff commit never starts the student app's pipeline.
     paths:
       - 'staff-app/**'
+      - 'staff/page/**'
       - 'staff/src/**'
       - 'staff/fonts/**'
       - 'staff/build.py'
