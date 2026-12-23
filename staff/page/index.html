@@ -914,7 +914,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.2.11',
+  version: '1.2.12',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -1917,8 +1917,16 @@ window.msStaffLockWrite = function () {
 };
 /* leaving the window: flag it; coming back: show the lock again */
 document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'hidden') { window.msStaffLockWrite(); return; }
+  if (document.visibilityState === 'hidden') {
+    state.wasHidden = true;
+    window.msStaffLockWrite();
+    return;
+  }
   if (document.visibilityState !== 'visible') return;
+  // only the end of a real hide locks: a 'visible' the platform sends on its
+  // own (a WebView that redraws) must not put the lock back after an unlock
+  if (!state.wasHidden) return;
+  state.wasHidden = false;
   if (!state.session || !state.staff || !lockOn()) return;
   if (state.locked) return;
   state.locked = true;
@@ -1965,6 +1973,7 @@ function unlockByPin(pin) {
   const want = String((state.staff && state.staff.appLockPin) || localPin() || '');
   if (!want) return false;
   if (String(pin || '').trim() !== want) return false;
+  state.modal = null;
   state.locked = false;
   state.lockMsg = '';
   state.lockRec = false;
@@ -2106,6 +2115,7 @@ async function bioVerify() {
 }
 
 function unlockNow() {
+  state.modal = null;
   state.locked = false;
   state.bioTried = false;
   state.lockMsg = '';
@@ -2122,9 +2132,12 @@ function unlockNow() {
 async function tryUnlock(code) {
   const v = String(code || '').trim();
   if (!v) return false;
-  if (unlockByPin(v)) { state.modal = null; return true; }
-  if (masterOk(v)) { state.modal = null; unlockNow(); toast(t('lk.opened'), 'ok'); return true; }
+  // the dialog is closed before anything renders: unlockByPin() renders on the
+  // way in, and a modal still set at that moment is drawn over the app and
+  // never removed, so the next «تأكيد» re-runs the same unlock and looks dead.
   state.modal = null;
+  if (unlockByPin(v)) return true;
+  if (masterOk(v)) { unlockNow(); toast(t('lk.opened'), 'ok'); return true; }
   toast(t('lk.wrong'), 'err');
   render();
   return false;
