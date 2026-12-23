@@ -1238,8 +1238,12 @@ async function fsQuery(collection, field, value, limit) {
 
 // the full document name a :commit write needs, built from the same base
 function fsName(collection, id) {
+  // a document NAME inside a commit body is a plain path, not a URL: the id goes
+  // in exactly as it is stored, or Firestore is handed a name whose id holds the
+  // percent-escapes (qa.test1%40subscribers... instead of qa.test1@...) and a
+  // delete of that name succeeds while the real document stays where it was
   return CFG.fsBase.replace('https://firestore.googleapis.com/v1/', '') +
-    '/' + encodeURIComponent(collection) + '/' + encodeURIComponent(id);
+    '/' + collection + '/' + id;
 }
 // several documents in one write: all of them land, or none does
 async function fsCommit(writes) {
@@ -1896,7 +1900,7 @@ async function actDeleteSub(id) {
               name: fsName('staffQuota', uid),
               fields: { used: intV(Math.floor(Number(q.used) || 0) - 1), updatedAt: strV(new Date().toISOString()) },
             },
-            currentDocument: q._updateTime ? { exists: true, updateTime: q._updateTime } : { exists: true },
+            currentDocument: q._updateTime ? { updateTime: q._updateTime } : { exists: true },
           });
         }
         try {
@@ -1912,7 +1916,7 @@ async function actDeleteSub(id) {
                 name: fsName('staffQuota', uid),
                 fields: { used: intV(Math.floor(Number(q2.used) || 0) - 1), updatedAt: strV(new Date().toISOString()) },
               },
-              currentDocument: q2._updateTime ? { exists: true, updateTime: q2._updateTime } : { exists: true },
+              currentDocument: q2._updateTime ? { updateTime: q2._updateTime } : { exists: true },
             }];
             try { await fsCommit(retry); } catch (e2) { await fsFetch('/subscriptions/' + encodeURIComponent(targetId), { method: 'DELETE' }); }
           } else {
@@ -1989,7 +1993,7 @@ async function writeSubscriberWithQuota(email, fields) {
     if (q) {
       writes.push({
         update: { name: qName, fields: { used: intV(Math.max(0, Math.floor(Number(q.used) || 0)) + 1), updatedAt: strV(now) } },
-        currentDocument: q._updateTime ? { exists: true, updateTime: q._updateTime } : { exists: true },
+        currentDocument: q._updateTime ? { updateTime: q._updateTime } : { exists: true },
       });
     } else {
       writes.push({
