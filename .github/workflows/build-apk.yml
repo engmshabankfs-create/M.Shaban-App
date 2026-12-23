@@ -9,6 +9,18 @@ name: Build APK
 on:
   push:
     branches: [ main ]
+    # Only the files this build actually reads. The staff app has its own
+    # workflow and its own release, and a push that only touches staff/ must
+    # not start an APK build that can only stop at the version guard.
+    paths:
+      - 'lib/**'                             # the app itself
+      - 'assets/**'                          # icons, pictures, bundled tools
+      - 'test/**'                            # CI runs the tool-asset test
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'tools_manifest.txt'                 # every bundled tool file, copied in
+      - 'ci_signing.sh'                      # rewrites MainActivity before signing
+      - '.github/workflows/build-apk.yml'    # this pipeline
   workflow_dispatch:
 
 permissions:
