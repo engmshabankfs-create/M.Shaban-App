@@ -171,6 +171,18 @@ class AuthService extends ChangeNotifier {
   /// Google and cannot be changed from here.
   bool googleAccount = false;
   static const String _kProvider = 'ms_auth_provider';
+
+  /// The account's own state in `users/<uid>`: whether the admin has stopped
+  /// it, how many devices it may run on, and how it was created. All of them
+  /// are optional: an account that has never been through this code simply
+  /// has no such fields, and none of it blocks anybody.
+  static const String _kDisabled = 'disabled';
+  static const String _kMaxDevices = 'maxDevices';
+  static const String _kDevices = 'devices';
+  static const String _kDeviceCount = 'deviceCount';
+  static const String _kSignupMethod = 'signupMethod';
+  static const String _kCreatedAt = 'createdAt';
+  static const String _kLastLogin = 'lastLogin';
   String? _idToken;
 
   bool get signedIn => user != null;
@@ -860,6 +872,184 @@ class AuthService extends ChangeNotifier {
         await _store.write(key: _kRefresh, value: refresh);
       }
     } catch (_) {}
+    // The account's own state, last: a stopped account is signed out here and
+    // the caller sees why.
+    await _syncAccountState(account);
+  }
+
+  /// Reads `users/<uid>` and does the three things the admin screen relies on:
+  /// refuses a stopped account, counts this device, and records how the
+  /// account was created the first time it is seen.
+  ///
+  /// Every field it writes is optional and the write is a PATCH with an
+  /// updateMask, so an account that predates all of this keeps working: no
+  /// `disabled` field means "not stopped", and nothing is ever overwritten
+  /// that this code did not set itself.
+  Future<void> _syncAccountState(AuthUser account) async {
+    if (account.id.isEmpty) return;
+    final token = await _tokenOrNull();
+    if (token == null) return;
+    final base = 'https://firestore.googleapis.com/v1/projects/mshaban-app/'
+        'databases/(default)/documents/users/${account.id}';
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+    try {
+      Map<String, dynamic> fields = const {};
+      final get = await client.getUrl(Uri.parse(base));
+      get.headers.set('Authorization', 'Bearer $token');
+      final getResponse = await get.close();
+      final getBody = await getResponse.transform(utf8.decoder).join();
+      if (getResponse.statusCode == 200) {
+        final json = jsonDecode(getBody) as Map<String, dynamic>;
+        fields = ((json['fields'] as Map?) ?? const {}).cast<String, dynamic>();
+      } else if (getResponse.statusCode != 404) {
+        // Could not read it: leave the account exactly as it is rather than
+        // block somebody on a failed read.
+        return;
+      }
+
+      bool isTrue(String key) {
+        final f = fields[key];
+        return f is Map && f['booleanValue'] == true;
+      }
+
+      int asInt(String key) {
+        final f = fields[key];
+        if (f is Map && f['integerValue'] != null) {
+          return int.tryParse('${f['integerValue']}') ?? 0;
+        }
+        return 0;
+      }
+
+      if (isTrue(_kDisabled)) {
+        await signOut();
+        throw const AuthError('ACCOUNT_DISABLED',
+            'حسابك موقوف. كلّم المهندس محمد على واتساب 201094517814 أو تليجرام @ENG_M_Shaban');
+      }
+
+      final deviceId = await _deviceId();
+      final devices = <Map<String, String>>[];
+      final rawDevices = fields[_kDevices];
+      if (rawDevices is Map) {
+        final values = rawDevices['arrayValue'] is Map
+            ? (rawDevices['arrayValue'] as Map)['values']
+            : null;
+        if (values is List) {
+          for (final v in values) {
+            if (v is! Map) continue;
+            final m = v['mapValue'];
+            if (m is! Map) continue;
+            final f = (m['fields'] as Map?) ?? const {};
+            String str(String k) {
+              final x = f[k];
+              return x is Map ? '${x['stringValue'] ?? ''}' : '';
+            }
+
+            devices.add(<String, String>{
+              'deviceId': str('deviceId'),
+              'platform': str('platform'),
+              'lastSeen': str('lastSeen'),
+            });
+          }
+        }
+      }
+
+      final now = DateTime.now().toUtc().toIso8601String();
+      final known = devices.indexWhere((d) => d['deviceId'] == deviceId);
+      final isNewDevice = known < 0;
+      final maxDevices = asInt(_kMaxDevices);
+      if (isNewDevice && maxDevices > 0 && devices.length >= maxDevices) {
+        await signOut();
+        throw AuthError('DEVICE_LIMIT',
+            'وصلت للحد الأقصى لعدد الأجهزة ($maxDevices). كلّم المهندس محمد على واتساب 201094517814');
+      }
+      if (isNewDevice) {
+        devices.add(<String, String>{
+          'deviceId': deviceId,
+          'platform': Platform.isAndroid ? 'android' : Platform.operatingSystem,
+          'lastSeen': now,
+        });
+      } else {
+        devices[known] = <String, String>{
+          'deviceId': deviceId,
+          'platform': devices[known]['platform'] ?? '',
+          'lastSeen': now,
+        };
+      }
+
+      final paths = <String>[_kLastLogin, _kDevices, _kDeviceCount];
+      final write = <String, dynamic>{
+        _kLastLogin: {'timestampValue': now},
+        _kDevices: {
+          'arrayValue': {
+            'values': devices
+                .map((d) => {
+                      'mapValue': {
+                        'fields': {
+                          'deviceId': {'stringValue': d['deviceId']},
+                          'platform': {'stringValue': d['platform']},
+                          'lastSeen': {'stringValue': d['lastSeen']},
+                        }
+                      }
+                    })
+                .toList(),
+          }
+        },
+        _kDeviceCount: {'integerValue': '${devices.length}'},
+      };
+      // Only written the first time: an account that already carries them
+      // keeps its own values.
+      if (!fields.containsKey(_kCreatedAt)) {
+        paths.add(_kCreatedAt);
+        write[_kCreatedAt] = {'timestampValue': now};
+      }
+      if (!fields.containsKey(_kSignupMethod)) {
+        paths.add(_kSignupMethod);
+        write[_kSignupMethod] = {
+          'stringValue': googleAccount ? 'google' : 'password'
+        };
+      }
+
+      final mask = paths.map((p) => 'updateMask.fieldPaths=$p').join('&');
+      final patch = await client.patchUrl(Uri.parse('$base?$mask'));
+      patch.headers.contentType = ContentType.json;
+      patch.headers.set('Authorization', 'Bearer $token');
+      patch.write(jsonEncode({'fields': write}));
+      final response = await patch.close();
+      await response.drain<void>();
+    } catch (e) {
+      if (e is AuthError) rethrow;
+      // A failed write is not a failed sign-in.
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// The id this device is known by, made once and kept.
+  Future<String> _deviceId() async {
+    try {
+      final stored = await _store.read(key: kDeviceKey);
+      if (stored != null && stored.isNotEmpty) return stored;
+    } catch (_) {}
+    final id = 'dev-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+        '-${Random.secure().nextInt(1 << 32).toRadixString(36)}';
+    try {
+      await _store.write(key: kDeviceKey, value: id);
+    } catch (_) {}
+    return id;
+  }
+
+  Future<String?> _tokenOrNull() async {
+    var token = _idToken;
+    if (token != null && token.isNotEmpty) return token;
+    final refresh = await _store.read(key: _kRefresh);
+    if (refresh == null || refresh.isEmpty) return null;
+    try {
+      await refreshToken(refresh);
+      return _idToken;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>> _post(

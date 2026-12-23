@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'auth_service.dart';
 import 'main.dart' show AppScope;
@@ -29,6 +30,7 @@ class _AuthPageState extends State<AuthPage> {
   bool _busy = false;
   bool _hidden = true;
   String? _error;
+  String? _errorCode;
 
   @override
   void dispose() {
@@ -81,7 +83,12 @@ class _AuthPageState extends State<AuthPage> {
         );
       }
     } on AuthError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _errorCode = e.code;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = ar ? 'حدثت مشكلة، يُرجى المحاولة مرة أخرى' : 'Something went wrong');
@@ -103,7 +110,12 @@ class _AuthPageState extends State<AuthPage> {
     try {
       await widget.auth.signInWithGoogle();
     } on AuthError catch (e) {
-      if (mounted) setState(() => _error = e.message.isEmpty ? null : e.message);
+      if (mounted) {
+        setState(() {
+          _error = e.message.isEmpty ? null : e.message;
+          _errorCode = e.code;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() =>
@@ -134,7 +146,12 @@ class _AuthPageState extends State<AuthPage> {
             : 'A reset link is on its way to $email');
       }
     } on AuthError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _errorCode = e.code;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error =
@@ -235,6 +252,18 @@ class _AuthPageState extends State<AuthPage> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 12, color: kRed),
                   ),
+                  if (_errorCode == 'ACCOUNT_DISABLED' ||
+                      _errorCode == 'DEVICE_LIMIT') ...[
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () => launchUrl(
+                        Uri.parse('https://wa.me/201094517814'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      icon: const Icon(Icons.support_agent_rounded, size: 18),
+                      label: Text(ar ? 'كلّم المهندس محمد' : 'Contact M. Shaban'),
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 20),
                 SizedBox(
