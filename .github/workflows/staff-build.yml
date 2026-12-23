@@ -25,14 +25,29 @@ jobs:
           python-version: '3.12'
 
       - name: Build the staff app folder
-        working-directory: staff
-        run: python build.py
+        # The page is an artifact of its own: the admin build delivers a built
+        # index.html and it is packaged exactly as delivered. When there is no
+        # delivered page, the source in staff/src is built instead.
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path staff\dist\M.Shaban | Out-Null
+          if (Test-Path staff\page\index.html) {
+            Write-Host "packaging the delivered page (staff/page/index.html)"
+            Copy-Item staff\page\index.html staff\dist\M.Shaban\index.html -Force
+          } else {
+            Push-Location staff; python build.py; Pop-Location
+          }
+          Copy-Item staff\packaging\M.Shaban.cmd staff\dist\M.Shaban\M.Shaban.cmd -Force
+          Copy-Item staff\packaging\README.txt staff\dist\M.Shaban\README.txt -Force
+          Get-ChildItem staff\dist\M.Shaban | Format-Table Name,Length
 
       - name: Read the version
         id: ver
         shell: pwsh
         run: |
-          $m = Select-String -Path staff\src\core.js -Pattern "version:\s*'([0-9.]+)'"
+          $file = if (Test-Path staff\page\index.html) { "staff\page\index.html" } else { "staff\src\core.js" }
+          Write-Host "version from $file"
+          $m = Select-String -Path $file -Pattern "version:\s*'([0-9.]+)'"
           $v = $m.Matches[0].Groups[1].Value
           "version=$v" >> $env:GITHUB_OUTPUT
 

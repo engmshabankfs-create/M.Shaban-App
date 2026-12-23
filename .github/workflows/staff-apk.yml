@@ -37,12 +37,19 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build the staff page
-        # staff/build.py is the one thing that turns staff/src into the page,
-        # and it is the same script the Windows build runs. Nothing about the
-        # page is written by this workflow: it is built, then carried.
+        # The page is an artifact of its own: when the admin build delivered a
+        # built index.html it is carried exactly as delivered; otherwise
+        # staff/build.py builds it from staff/src. Nothing about the page is
+        # written by this workflow either way.
         run: |
           set -euo pipefail
-          ( cd staff && python3 build.py )
+          mkdir -p staff/dist/M.Shaban
+          if [ -s staff/page/index.html ]; then
+            echo "carrying the delivered page (staff/page/index.html)"
+            cp staff/page/index.html staff/dist/M.Shaban/index.html
+          else
+            ( cd staff && python3 build.py )
+          fi
           page=staff/dist/M.Shaban/index.html
           test -s "$page" || { echo "::error::the staff page was not built"; exit 1; }
           mkdir -p staff-app/assets/staff
@@ -65,7 +72,10 @@ jobs:
         # number in the release notes are one value, read from one place.
         run: |
           set -euo pipefail
-          v=$(grep -oE "version: *'[0-9]+\.[0-9]+\.[0-9]+'" staff/src/core.js | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          src=staff/src/core.js
+          [ -s staff/page/index.html ] && src=staff/page/index.html
+          echo "version from $src"
+          v=$(grep -oE "version: *'[0-9]+\.[0-9]+\.[0-9]+'" "$src" | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
           [ -n "$v" ] || { echo "::error::no CFG.version in staff/src/core.js"; exit 1; }
           code=$(python3 - "$v" <<'PY'
           import sys
