@@ -1,0 +1,7 @@
+# Kept minimal on purpose: `flutter create` writes one that includes
+# package:flutter_lints/flutter.yaml, which this project does not depend on, so
+# every build warned that the include could not be found. The app's own code is
+# small and the analyze step prints whatever it finds anyway.
+analyzer:
+  language:
+    strict-casts: false
