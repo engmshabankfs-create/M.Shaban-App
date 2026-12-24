@@ -450,6 +450,21 @@ const I18N = {
     'add.badUser': 'اسم المستخدم لازم ٣ حروف على الأقل، حروف إنجليزي أو أرقام أو . أو - أو _.',
     'add.badDevices': 'عدد الأجهزة لازم يكون رقم صحيح من ١ لـ ٥.',
     'add.done': 'تم إنشاء {user}',
+    'add.rolledBack': 'الإضافة ماتمتش ({why}). رجّعت كل اللي اتعمل، ومفيش أي أثر باقي.',
+    'add.rollbackBad': 'الإضافة ماتمتش ({why})، والتراجع محتاج مراجعة: {left}. راجع السلة والصلاحيات.',
+    'staff.rolledBack': 'إضافة الموظف ماتمتش ({why}). رجّعت كل اللي اتعمل، ومفيش أي أثر باقي.',
+    'staff.rollbackBad': 'إضافة الموظف ماتمتش ({why})، والتراجع محتاج مراجعة: {left}.',
+    'staff.nouid': 'الحساب اتعمل بس مش قادر أقرا معرّفه، فرجّعت كل حاجة.',
+    'pw.failed': 'الباسورد ماتغيرش ({why}).{left}',
+    'rem.stillThere': 'الحذف ماتمّش: وثيقة الاشتراك لسه على السيرفر، وحساب الدخول زي ما هو. {why}',
+    'undo.auth': 'حساب الدخول',
+    'undo.sub': 'وثيقة الاشتراك',
+    'undo.member': 'صفوف الباكدجات',
+    'undo.secret': 'الباسورد المخزّن',
+    'undo.staffdoc': 'وثيقة الموظف',
+    'undo.quota': 'عدّاد الموظف',
+    'undo.still': 'لسه موجود',
+    'undo.unverified': 'مش قادر أتأكد منه',
     'add.copyNow': 'انسخ البيانات دي وابعتها للطالب. كلمة المرور مش هتظهر تاني.',
     'add.quick': 'سريع',
     'add.emailWillBe': 'الإيميل: {email}',
@@ -584,6 +599,16 @@ const I18N = {
     'bin.intro': 'كل حساب بيتحذف — مشترك أو موظف أو حساب على تطبيق M.Shaban — بيتسجل هنا بسجله الكامل قبل الحذف: مين حذفه وامتى. الحذف نفسه فوري زي ما هو؛ السلة دي سجل بيتخليك ترجّع اللي اتحذف أو تمسحه نهائي.',
     'bin.empty': 'السلة فاضية',
     'bin.emptyHint': 'مفيش أي حساب محذوف لحد الآن. أول ما تحذف حساب — من هنا أو من نسخة الستاف — هتلاقي سطره هنا بكل بياناته.',
+    'bin.search': 'بحث بالاسم أو الإيميل أو مين حذفه',
+    'bin.from': 'من',
+    'bin.to': 'إلى',
+    'bin.noMatch': 'مفيش سطر مطابق للفلتر ده.',
+    'bin.showing': 'ظاهر {n} من {all}',
+    'bin.kind.sub': 'مشترك',
+    'bin.kind.staff': 'موظف',
+    'bin.kind.student': 'تطبيق',
+    'f.all': 'الكل',
+    'f.clear': 'مسح الفلتر',
     'bin.col.name': 'الحساب',
     'bin.col.kind': 'النوع',
     'bin.col.by': 'حذفه',
@@ -767,6 +792,51 @@ const I18N = {
     'la.maxdev': 'تغيير عدد الأجهزة',
     'la.devdel': 'حذف جهاز',
     'set.title': 'الإعدادات',
+    'pin.label': 'الرقم السري',
+    'pin.again': 'الرقم السري تاني',
+    'pin.lockedSub': 'الشاشة مقفولة. اكتب الرقم السري اللي اخترته.',
+    'pin.open': 'فتح',
+    'pin.wrong': 'الرقم غلط. جرّب تاني.',
+    'pin.six': 'الرقم لازم ٦ أرقام.',
+    'pin.mismatch': 'الرقمين مش زي بعض.',
+    'pin.saved': 'الرقم السري اتحفظ على الجهاز ده.',
+    'pin.offerTitle': 'رقم سري سريع',
+    'pin.offerBody': 'تحب تحدد رقم من ٦ أرقام تفتح بيه الشاشة بعد كده، بدل باسورد الحساب والمفتاح كل مرة؟',
+    'pin.offerGo': 'حدد الرقم',
+    'pin.setTitle': 'رقم سري للفتح',
+    'pin.setBody': '٦ أرقام، وبتتخزن مشفّرة على الجهاز ده بس. لو نسيته، فيه طريق رجوع من شاشة القفل.',
+    'pin.forgot': 'نسيت الرقم؟',
+    'pin.forgotTitle': 'نسيت الرقم السري',
+    'pin.forgotBody': 'هيتشال الرقم والجلسة والمفتاح من الجهاز، وهترجع لأول تشغيل: باسورد حساب الأدمن وملف مفتاح الخدمة من جديد.',
+    'pin.forgotGo': 'امسح وابدأ من الأول',
+    'set.pin': 'الرقم السري للفتح',
+    'set.pin.set': 'تحديد الرقم',
+    'set.pin.change': 'تغيير الرقم',
+    'set.pin.none': 'مش محدد',
+    'bk.title': 'نسخة احتياطية من البيانات',
+    'bk.hint': 'ملف واحد فيه كل المجموعات بحقولها الأصلية، وينفع يترجع منه اللي اتمسح.',
+    'bk.export': 'تصدير نسخة كاملة',
+    'bk.exportSecrets': 'تصدير نسخة بالأسرار',
+    'bk.restore': 'استرجاع من ملف',
+    'bk.warn': 'النسخة العادية مفيها ولا باسورد ولا سر. نسخة الأسرار فيها باسوردات المشتركين والموظفين، خزّنها في مكان آمن.',
+    'bk.done': 'النسخة نزلت على جهازك.',
+    'bk.secretsTitle': 'نسخة فيها الأسرار',
+    'bk.secretsBody': 'الملف ده هيكون فيه باسوردات دخول المشتركين والموظفين. أي حد يفتحه هيقراها. تكمّل؟',
+    'bk.secretsGo': 'صدّر بالأسرار',
+    'bk.secretsShort': 'نسخة بالأسرار',
+    'bk.plainShort': 'نسخة بدون أسرار',
+    'bk.badFile': 'الملف مش ملف نسخة صالح.',
+    'bk.restoreTitle': 'استرجاع من ملف',
+    'bk.restoreBody': 'هيترجع بس الوثائق اللي مش موجودة دلوقتي. أي حاجة موجودة مش هتتلمس.',
+    'bk.restoreGo': 'استرجع',
+    'bk.restored': 'اتضاف {n} وثيقة، و{skip} موجودة أصلًا، وفشل {bad}.',
+    'bk.orphans': 'تنضيف الأسرار اليتيمة',
+    'bk.noOrphans': 'مفيش أسرار يتيمة، كل باسورد مخزّن وراه مشترك.',
+    'bk.orphansTitle': 'أسرار من غير مشترك',
+    'bk.orphansBody': 'فيه {n} باسورد مخزّن لمشتركين مش موجودين. هيتشالوا نهائيًا: {list}',
+    'bk.orphansGo': 'امسحهم',
+    'bk.orphansDone': 'اتمسح {n} سر يتيم.',
+    'bk.orphansLeft': 'فيه {n} سر ماتمسحوش. جرّب تاني.',
     'set.account': 'الحساب والمفتاح',
     'set.project': 'البروجيكت',
     'set.admin': 'حساب الأدمن',
@@ -990,6 +1060,21 @@ const I18N = {
     'add.badUser': 'Username must be 3+ characters: English letters, digits, dot, dash or underscore.',
     'add.badDevices': 'Devices allowed must be a whole number from 1 to 5.',
     'add.done': 'Created {user}',
+    'add.rolledBack': 'The add did not go through ({why}). Everything it did was taken back, nothing is left.',
+    'add.rollbackBad': 'The add did not go through ({why}) and the rollback needs a look: {left}. Check the bin and the permissions.',
+    'staff.rolledBack': 'The staff add did not go through ({why}). Everything it did was taken back, nothing is left.',
+    'staff.rollbackBad': 'The staff add did not go through ({why}) and the rollback needs a look: {left}.',
+    'staff.nouid': 'The login was made but its id could not be read, so everything was taken back.',
+    'pw.failed': 'The password was not changed ({why}).{left}',
+    'rem.stillThere': 'The delete did not go through: the subscription document is still on the server and the login is untouched. {why}',
+    'undo.auth': 'the login account',
+    'undo.sub': 'the subscription document',
+    'undo.member': 'the package rows',
+    'undo.secret': 'the stored password',
+    'undo.staffdoc': 'the staff document',
+    'undo.quota': 'the staff counter',
+    'undo.still': 'is still there',
+    'undo.unverified': 'cannot be checked',
     'add.copyNow': 'Copy these and send them to the student. The password will not be shown again.',
     'add.quick': 'Quick',
     'add.emailWillBe': 'Email: {email}',
@@ -1124,6 +1209,16 @@ const I18N = {
     'bin.intro': 'Every deleted account — a subscriber, an employee, or a main-app account — is recorded here with its whole record before it goes: who deleted it and when. The delete itself stays immediate; the bin is the record that lets you put an account back or clear it for good.',
     'bin.empty': 'The bin is empty',
     'bin.emptyHint': 'Nothing has been deleted yet. The moment you delete an account — here or from the staff build — its row appears here with everything it had.',
+    'bin.search': 'Search by name, email, or who deleted it',
+    'bin.from': 'From',
+    'bin.to': 'To',
+    'bin.noMatch': 'No line matches this filter.',
+    'bin.showing': 'Showing {n} of {all}',
+    'bin.kind.sub': 'Subscriber',
+    'bin.kind.staff': 'Staff',
+    'bin.kind.student': 'App',
+    'f.all': 'All',
+    'f.clear': 'Clear the filter',
     'bin.col.name': 'Account',
     'bin.col.kind': 'Kind',
     'bin.col.by': 'Deleted by',
@@ -1297,6 +1392,51 @@ const I18N = {
     'la.maxdev': 'Changed the device limit',
     'la.devdel': 'Removed a device',
     'set.title': 'Settings',
+    'pin.label': 'The number',
+    'pin.again': 'The number again',
+    'pin.lockedSub': 'The screen is locked. Type the number you chose.',
+    'pin.open': 'Open',
+    'pin.wrong': 'Wrong number. Try again.',
+    'pin.six': 'The number has to be six digits.',
+    'pin.mismatch': 'The two numbers are not the same.',
+    'pin.saved': 'The number is saved on this machine.',
+    'pin.offerTitle': 'A short number',
+    'pin.offerBody': 'Want a six digit number to open this screen from now on, instead of the account password and the key every time?',
+    'pin.offerGo': 'Set the number',
+    'pin.setTitle': 'A number for this screen',
+    'pin.setBody': 'Six digits, stored hashed on this machine only. If you forget it there is a way back from the lock screen.',
+    'pin.forgot': 'Forgot the number?',
+    'pin.forgotTitle': 'Forgot the number',
+    'pin.forgotBody': 'The number, the session and the key are removed from this machine, and the next open is the first run again: the admin account password and the service-account key file.',
+    'pin.forgotGo': 'Clear and start over',
+    'set.pin': 'The number that opens this screen',
+    'set.pin.set': 'Set the number',
+    'set.pin.change': 'Change the number',
+    'set.pin.none': 'not set',
+    'bk.title': 'A copy of the data',
+    'bk.hint': 'One file with every collection in its original fields, and what was deleted can be put back from it.',
+    'bk.export': 'Export a full copy',
+    'bk.exportSecrets': 'Export with the secrets',
+    'bk.restore': 'Restore from a file',
+    'bk.warn': 'The plain copy holds no password and no secret. The secrets copy holds the subscribers\' and the staff passwords, so keep it somewhere safe.',
+    'bk.done': 'The copy was saved to this machine.',
+    'bk.secretsTitle': 'A copy with the secrets',
+    'bk.secretsBody': 'This file will hold the sign-in passwords of the subscribers and the staff. Anyone who opens it reads them. Continue?',
+    'bk.secretsGo': 'Export with secrets',
+    'bk.secretsShort': 'a copy with the secrets',
+    'bk.plainShort': 'a copy without the secrets',
+    'bk.badFile': 'That file is not a backup this screen can read.',
+    'bk.restoreTitle': 'Restore from a file',
+    'bk.restoreBody': 'Only the documents that are missing now are written back. Anything that exists is left alone.',
+    'bk.restoreGo': 'Restore',
+    'bk.restored': '{n} documents added, {skip} already there, {bad} failed.',
+    'bk.orphans': 'Clean the orphan secrets',
+    'bk.noOrphans': 'No orphan secrets: every stored password has a subscriber.',
+    'bk.orphansTitle': 'Secrets with no subscriber',
+    'bk.orphansBody': '{n} stored passwords belong to subscribers that no longer exist. They will be removed for good: {list}',
+    'bk.orphansGo': 'Remove them',
+    'bk.orphansDone': '{n} orphan secrets removed.',
+    'bk.orphansLeft': '{n} secrets were not removed. Try again.',
     'set.account': 'Account and key',
     'set.project': 'Project',
     'set.admin': 'Admin account',
@@ -1853,7 +1993,7 @@ const CFG = {
   adminEmail: 'eng.m.shaban.kfs@gmail.com',
   domain: 'subscribers.mshaban.app',
   staffDomain: 'staff.mshaban.app',
-  version: '2.3.0',
+  version: '2.3.2',
   scopes: [
     'https://www.googleapis.com/auth/cloud-platform',
     'https://www.googleapis.com/auth/identitytoolkit',
@@ -2008,6 +2148,7 @@ function rulesDiag(e) {
 function friendly(err) {
   const msg = (err && err.message) || String(err);
   const code = (err && err.code) || '';
+  if (code === 'saga') return msg;
   if (code === 'rulesperm') return t('rules.needRole');
   if (code === 'perm' || /PERMISSION_DENIED|403|does not have permission|insufficient/i.test(msg)) return t('e.perm');
   if (code === 'token' || /invalid_grant|invalid_client|unauthorized_client|401|UNAUTHENTICATED/i.test(msg)) return t('e.token');
@@ -2218,6 +2359,53 @@ async function fsCommit(writes) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ writes }),
   });
+}
+
+/* one document by full path, e.g. packages/hvac/members/x@y */
+async function fsGetPath(path) {
+  try { return fsDoc(await googleFetch(CFG.fsBase + '/' + path)); }
+  catch (e) { if (e.status === 404) return null; throw e; }
+}
+/* the login accounts that carry this email, or null when the check itself failed */
+async function adminUsersForEmail(email) {
+  try {
+    const b = await googleFetch(`${CFG.itBase}/projects/${CFG.projectId}/accounts:lookup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: [String(email || '')] }),
+    });
+    return Array.isArray(b && b.users) ? b.users : [];
+  } catch (e) { return null; }
+}
+/* the stored sign-in password, written and read back. Unlike saveSubSecret this
+   one throws, so an add can stop and take everything back. */
+async function saveSubSecretStrict(email, password) {
+  const e = String(email || '').toLowerCase();
+  await fsUpsert('subSecrets', e, {
+    password: strV(String(password || '')), email: strV(e),
+    createdAt: strV(new Date().toISOString()), by: strV(CFG.adminEmail),
+  });
+  return true;
+}
+/* the package rows, written as a step that must land: syncMemberIndex is
+   deliberately forgiving, this one is not */
+async function syncMemberStrict(email, sub) {
+  const have = (sub && sub.packages) || [];
+  const fields = {
+    email: strV(email),
+    name: strV((sub && sub.name) || ''),
+    active: { booleanValue: sub && sub.active === true },
+    until: strV((sub && sub.until) || ''),
+    packages: arrV(have),
+    devices: arrV((sub && sub.devices) || []),
+    maxDevices: intV((sub && sub.maxDevices) || 1),
+    updatedAt: strV(new Date().toISOString()),
+  };
+  const mask = Object.keys(fields).map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+  for (let i = 0; i < have.length; i++) {
+    await googleFetch(CFG.fsBase + '/packages/' + encodeURIComponent(have[i]) + '/members/' + encodeURIComponent(email) + '?' + mask, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }),
+    });
+  }
 }
 
 async function fsDelete(collection, id) {
@@ -2750,21 +2938,73 @@ function genPassword(len) {
    ============================================================ */
 function emailFor(username) { return String(username).trim().toLowerCase() + '@' + CFG.domain; }
 
+/* ---------- an add that either finishes or leaves nothing behind ----------
+   Firebase Auth and Firestore cannot share one transaction, so each add runs as
+   a chain of steps, and every step leaves its undo behind. When a step fails the
+   undos run in reverse and each one is read back; a rollback that cannot be
+   confirmed is reported to the admin, never smoothed over. */
+async function undoAuthAccount(email, localId) {
+  let deleted = true;
+  try { if (localId) await adminDeleteUser(localId); else deleted = false; } catch (e) { deleted = false; }
+  const users = await adminUsersForEmail(email);
+  if (users === null) return deleted ? 'unverified' : 'fail';
+  return users.length ? 'still-there' : 'ok';
+}
+async function undoDocStep(collection, id) {
+  try { await fsDelete(collection, id); } catch (e) { /* a document that is already gone answers 404 */ }
+  try {
+    const after = await fsGetDoc(collection, id);
+    return after ? 'still-there' : 'ok';
+  } catch (e) { return 'unverified'; }
+}
+async function undoMemberStep(email, pkgs) {
+  for (let i = 0; i < (pkgs || []).length; i++) {
+    try {
+      await googleFetch(CFG.fsBase + '/packages/' + encodeURIComponent(pkgs[i]) + '/members/' + encodeURIComponent(email), { method: 'DELETE' });
+    } catch (e) { /* already gone */ }
+    let left = null;
+    try { left = await fsGetPath('packages/' + encodeURIComponent(pkgs[i]) + '/members/' + encodeURIComponent(email)); }
+    catch (e) { return 'unverified'; }
+    if (left) return 'still-there';
+  }
+  return 'ok';
+}
+async function runUndo(undo) {
+  const bad = [];
+  for (let i = undo.length - 1; i >= 0; i--) {
+    const step = undo[i];
+    let r = 'fail';
+    try { r = await step.fn(); } catch (e) { r = 'fail'; }
+    if (r !== 'ok') bad.push({ name: step.name, how: r });
+  }
+  return bad;
+}
+function undoWords(bad) {
+  return bad.map((b) => t('undo.' + b.name) + (b.how === 'still-there' ? ' ' + t('undo.still') : b.how === 'unverified' ? ' ' + t('undo.unverified') : '')).join(' · ');
+}
+
 async function actAdd(f) {
   const email = emailFor(f.username);
   return write('add', f.username, [f.name, (f.packages || []).join(','), f.until].filter(Boolean).join(' · '), async () => {
-    const u = await adminCreateUser(email, f.password, f.name);
-    const localId = u.localId;
-    await saveSubSecret(email, f.password);
+    const undo = [];
+    let localId = null;
     try {
+      const u = await adminCreateUser(email, f.password, f.name);
+      localId = u.localId;
+      undo.push({ name: 'auth', fn: () => undoAuthAccount(email, localId) });
+      await saveSubSecretStrict(email, f.password);
+      undo.push({ name: 'secret', fn: () => undoDocStep('subSecrets', email) });
       const fields = { name: strV(f.name), active: boolV(true), packages: arrV(f.packages || []), maxDevices: intV(f.maxDevices || 1) };
       if (f.until) fields.until = strV(f.until);
       await fsCreate('subscriptions', email, fields);
+      undo.push({ name: 'sub', fn: () => undoDocStep('subscriptions', email) });
+      await syncMemberStrict(email, { name: f.name, active: true, until: f.until || '', packages: f.packages || [], maxDevices: f.maxDevices || 1 });
+      undo.push({ name: 'member', fn: () => undoMemberStep(email, f.packages || []) });
     } catch (e) {
-      await syncMemberIndex(email, { name: f.name, active: true, until: f.until || '', packages: f.packages || [], maxDevices: f.maxDevices || 1 });
-      // do not leave a login with no subscription behind
-      try { await adminDeleteUser(localId); } catch (e2) { }
-      throw e;
+      const bad = await runUndo(undo);
+      throw new AppError('saga', bad.length
+        ? t('add.rollbackBad', { why: friendly(e), left: undoWords(bad) })
+        : t('add.rolledBack', { why: friendly(e) }));
     }
     return { localId, email };
   });
@@ -2774,9 +3014,17 @@ async function actRemove(row) {
   return write('remove', row.username, row.until || '', async () => {
     // the bin row goes first: the account is on record even if the delete breaks
     await archiveAccount(subSnapshot(row));
-    if (row.auth && row.auth.localId) await adminDeleteUser(row.auth.localId);
-    if (row.doc) await fsDelete('subscriptions', row.email);
+    // the document goes next and is read back before the login is touched: a
+    // login that is gone while the record stays is worse than a delete that did
+    // not happen at all
+    if (row.doc) {
+      let delErr = null;
+      try { await fsDelete('subscriptions', row.email); } catch (e) { delErr = e; }
+      const after = await fsGetDoc('subscriptions', row.email).catch(() => null);
+      if (after) throw new AppError('saga', t('rem.stillThere', { why: delErr ? friendly(delErr) : '' }));
+    }
     await syncMemberIndex(row.email, { packages: [] });
+    if (row.auth && row.auth.localId) await adminDeleteUser(row.auth.localId);
     // the seat is free again: the counter of the employee who added him goes down
     const addedBy = (row.doc && row.doc.addedBy) || '';
     if (addedBy) await moveStaffCounter(addedBy, -1);
@@ -2848,8 +3096,30 @@ async function actRename(row, name) {
 }
 
 async function actSetPassword(row, password) {
+  const email = String(row.email || '').toLowerCase();
   return write('password', row.username, '', async () => {
-    await adminUpdateUser({ localId: row.auth.localId, password });
+    if (!row.auth || !row.auth.localId) throw new AppError('password', t('staff.noauth'));
+    // the stored copy first: it is the only one that can be put back
+    let prev = null;
+    try { prev = await fsGetDoc('subSecrets', email); } catch (e) { prev = null; }
+    const prevPass = prev ? String(prev.password || '') : '';
+    await saveSubSecretStrict(email, password);
+    try {
+      await adminUpdateUser({ localId: row.auth.localId, password });
+    } catch (e) {
+      // the login refused the new password: put the stored copy back and say so
+      let left = '';
+      try {
+        if (prevPass) await saveSubSecretStrict(email, prevPass);
+        else await fsDelete('subSecrets', email);
+      } catch (e2) { left = t('undo.secret') + ' ' + t('undo.still'); }
+      if (!left) {
+        const now = await fsGetDoc('subSecrets', email).catch(() => null);
+        const wrong = prevPass ? (!now || String(now.password || '') !== prevPass) : !!now;
+        if (wrong) left = t('undo.secret') + ' ' + t('undo.still');
+      }
+      throw new AppError('saga', t('pw.failed', { why: friendly(e), left: left }));
+    }
     return true;
   });
 }
@@ -3147,6 +3417,102 @@ async function actImportKeys(items) {
   });
 }
 
+/* ---------- a complete copy of the data, and the secrets that lost their owner ----------
+   The export keeps the raw Firestore fields, not the rows the screen shows, so
+   the file can be written back document by document. The two secret collections
+   are only in the file when the admin asks for them, and the file says so. */
+const BACKUP_COLLECTIONS = ['subscriptions', 'staff', 'packages', 'courses', 'packageKeys', 'deleted', 'adminLog'];
+const SECRET_COLLECTIONS = ['staffSecrets', 'subSecrets'];
+
+async function fsListRaw(collection) {
+  const out = [];
+  let token = '';
+  for (let i = 0; i < 60; i++) {
+    const url = `${CFG.fsBase}/${encodeURIComponent(collection)}?pageSize=300` + (token ? '&pageToken=' + encodeURIComponent(token) : '');
+    let b = null;
+    try { b = await googleFetch(url); }
+    catch (e) {
+      // a collection with nothing in it may answer 404: that is an empty list, not a failure
+      if (String(e.status) === '404' || /not found|404/i.test((e && e.message) || '')) break;
+      throw e;
+    }
+    (b.documents || []).forEach((d) => {
+      const id = String(d.name || '').split('/').pop();
+      out.push({ id: id, fields: d.fields || {} });
+    });
+    if (!b.nextPageToken) break;
+    token = b.nextPageToken;
+  }
+  return out;
+}
+
+async function exportBackup(opts) {
+  const withSecrets = !!(opts && opts.secrets);
+  const cols = BACKUP_COLLECTIONS.concat(withSecrets ? SECRET_COLLECTIONS : []);
+  const out = {
+    app: 'M.Shaban Admin',
+    version: CFG.version,
+    project: CFG.projectId,
+    exportedAt: new Date().toISOString(),
+    secrets: withSecrets,
+    collections: {},
+  };
+  for (let i = 0; i < cols.length; i++) out.collections[cols[i]] = await fsListRaw(cols[i]);
+  const stamp = out.exportedAt.slice(0, 19).replace(/[:T]/g, '-');
+  download('mshaban-backup-' + stamp + (withSecrets ? '-with-secrets' : '') + '.json', JSON.stringify(out, null, 1), 'application/json');
+  logEntry('backup', withSecrets ? t('bk.secretsShort') : t('bk.plainShort'), String(Object.keys(out.collections).length), 'ok');
+  return out;
+}
+
+/* puts back the documents the file holds that are missing now. Nothing that
+   still exists is touched, so a restore can never overwrite newer data. */
+async function restoreBackupMissing(data) {
+  const res = { added: 0, skipped: 0, failed: [] };
+  const cols = Object.keys((data && data.collections) || {});
+  for (let i = 0; i < cols.length; i++) {
+    const col = cols[i];
+    const docs = data.collections[col] || [];
+    for (let j = 0; j < docs.length; j++) {
+      const d = docs[j];
+      if (!d || !d.id) continue;
+      let here = null;
+      try { here = await fsGetDoc(col, d.id); } catch (e) { here = null; }
+      if (here) { res.skipped++; continue; }
+      try { await fsCreate(col, d.id, d.fields || {}); res.added++; }
+      catch (e) { res.failed.push(col + '/' + d.id); }
+    }
+  }
+  return res;
+}
+
+/* a secret with no subscriber behind it: the account was removed and the stored
+   password stayed. These are the only documents the cleanup touches. */
+async function orphanSecrets() {
+  const secrets = await fsListRaw('subSecrets');
+  const known = {};
+  (state.rows || []).forEach((r) => { known[String(r.email || '').toLowerCase()] = true; });
+  const out = [];
+  for (let i = 0; i < secrets.length; i++) {
+    const id = String(secrets[i].id || '').toLowerCase();
+    if (!id || known[id]) continue;
+    out.push(id);
+  }
+  return out;
+}
+
+async function purgeOrphanSecrets(list) {
+  const gone = [];
+  const left = [];
+  for (let i = 0; i < (list || []).length; i++) {
+    const id = list[i];
+    try { await fsDelete('subSecrets', id); } catch (e) { /* already gone */ }
+    let still = null;
+    try { still = await fsGetDoc('subSecrets', id); } catch (e) { still = null; }
+    if (still) left.push(id); else gone.push(id);
+  }
+  return { gone: gone, left: left };
+}
+
 /* ============================================================
    Deleting one package key (packageKeys/<id> only)
    ============================================================ */
@@ -3267,10 +3633,13 @@ async function actStaffCreate(f) {
   const username = String(f.username || '').trim();
   return write('staffadd', username, f.name || '', async () => {
     const email = staffEmail(username);
-    const u = await adminCreateUser(email, f.password, f.name);
-    const uid = u && u.localId;
-    if (!uid) throw new AppError('staffadd', 'الحساب اتعمل بس مش قادر أقرا معرّفه — جرّب تاني');
+    const undo = [];
+    let uid = null;
     try {
+      const u = await adminCreateUser(email, f.password, f.name);
+      uid = u && u.localId;
+      if (!uid) throw new AppError('staffadd', t('staff.nouid'));
+      undo.push({ name: 'auth', fn: () => undoAuthAccount(email, uid) });
       const until = f.duration && f.duration !== 'forever'
         ? (function () { const d = new Date(); d.setFullYear(d.getFullYear() + Number(f.duration)); return d.toISOString().slice(0, 10); })()
         : '';
@@ -3293,18 +3662,22 @@ async function actStaffCreate(f) {
       const mf = masterFields();
       Object.keys(mf).forEach((k) => { doc[k] = mf[k]; });
       await fsCreate('staff', uid, doc);
+      undo.push({ name: 'staffdoc', fn: () => undoDocStep('staff', uid) });
       // the counter starts at zero: the admin may have pre-counted nothing yet
       await fsUpsert('staffQuota', uid, { used: intV(0), updatedAt: strV(new Date().toISOString()) });
+      undo.push({ name: 'quota', fn: () => undoDocStep('staffQuota', uid) });
       // the login password is kept where only the admin can read it
       await fsUpsert('staffSecrets', uid, {
         loginPassword: strV(f.password),
         updatedAt: strV(new Date().toISOString()),
         updatedBy: strV(CFG.adminEmail),
       });
+      undo.push({ name: 'secret', fn: () => undoDocStep('staffSecrets', uid) });
     } catch (e) {
-      // never leave a login with no staff document behind
-      try { await adminDeleteUser(uid); } catch (e2) { }
-      throw e;
+      const bad = await runUndo(undo);
+      throw new AppError('saga', bad.length
+        ? t('staff.rollbackBad', { why: friendly(e), left: undoWords(bad) })
+        : t('staff.rolledBack', { why: friendly(e) }));
     }
     return { uid, email };
   });
@@ -3883,7 +4256,11 @@ async function actBinRestore(entry, opts) {
       if (sn.masterSalt) f.masterSalt = strV(sn.masterSalt);
       if (sn.masterCheck) f.masterCheck = strV(sn.masterCheck);
       await fsUpsert('staff', uid, f);
-      if (sn.loginPassword) await fsUpsert('staffSecrets', uid, { loginPassword: strV(sn.loginPassword) });
+      // the newest password wins: the secret store first, the snapshot after
+      let staffPass = '';
+      try { const cur = await fsGetDoc('staffSecrets', uid); staffPass = cur ? String(cur.loginPassword || '') : ''; } catch (e) { staffPass = ''; }
+      if (!staffPass) staffPass = String(sn.loginPassword || '');
+      if (staffPass) await fsUpsert('staffSecrets', uid, { loginPassword: strV(staffPass) });
       if (sn.quotaUsed != null) await fsUpsert('staffQuota', uid, { used: intV(sn.quotaUsed), updatedAt: strV(new Date().toISOString()) });
       out.email = email; out.password = pass; out.created = acc.created;
     } else if (entry.kind === 'subscriber') {
@@ -3900,7 +4277,9 @@ async function actBinRestore(entry, opts) {
       const acc = await recreateLogin(email, pass, sn.name || '');
       out.email = email; out.password = pass; out.created = acc.created;
       out.freshPassword = !kept;
-      if (acc.created) await saveSubSecret(email, pass);
+      // the stored copy follows the password that was actually set, even when
+      // the login already existed and only its password changed
+      await saveSubSecretStrict(email, pass);
       let moved = null;
       for (let attempt = 0; attempt < 3 && !moved; attempt++) {
         try {
@@ -4009,6 +4388,33 @@ async function actBinPurge(entry) {
   }
 }
 
+/* ---------- the short number that opens this screen ----------
+   A six digit number, kept as a slow hash with its own salt in this browser, so
+   the plain number is never written anywhere. Forgetting it is not a dead end:
+   the fallback throws the number, the session and the key away and the next
+   open is the first-run screen again. */
+const PIN_KEY = 'msadm.pin';
+function pinRecord() {
+  try { const raw = localStorage.getItem(PIN_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+function pinSet() { const r = pinRecord(); return !!(r && r.hash && r.salt); }
+function pinSave(pin) {
+  const salt = hexKey().slice(0, 24);
+  const rec = { salt: salt, hash: slowHash(String(pin), salt), at: new Date().toISOString() };
+  localStorage.setItem(PIN_KEY, JSON.stringify(rec));
+  state.pin = rec;
+  return rec;
+}
+function pinOk(pin) {
+  const r = pinRecord();
+  if (!r || !r.hash) return false;
+  return slowHash(String(pin), r.salt) === r.hash;
+}
+function pinForget() {
+  try { localStorage.removeItem(PIN_KEY); } catch (e) { }
+  state.pin = null;
+}
+
 </script>
 <script>
 /* ============================================================
@@ -4095,6 +4501,7 @@ function render() {
 function renderLock() {
   const signed = !!state.session;
   const hasKey = !!state.key;
+  if (pinSet()) return renderPinLock();
   return `
   <div class="lock">
     <div class="lock-card">
@@ -4338,6 +4745,63 @@ function renderSubs(c) {
   </div>`;
 }
 
+/* ---------- the screen locks itself ----------
+   The admin window holds the service-account key, so a machine left alone is an
+   open admin. Ten quiet minutes lock it, and coming back to a hidden window
+   locks it too, the way the staff build already does. */
+const ADMIN_IDLE_MS = 10 * 60 * 1000;
+let adminIdleTimer = null;
+function lockScreen() {
+  if (state.screen === 'lock') return;
+  state.screen = 'lock';
+  state.drawer = null;
+  state.modal = null;
+  render();
+}
+function armIdle() {
+  clearTimeout(adminIdleTimer);
+  adminIdleTimer = setTimeout(lockScreen, ADMIN_IDLE_MS);
+}
+function startAutoLock() {
+  ['mousemove', 'keydown', 'click', 'touchstart', 'wheel'].forEach((ev) => {
+    document.addEventListener(ev, armIdle, { passive: true });
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') { state.wasHidden = true; return; }
+    if (!state.wasHidden) return;
+    state.wasHidden = false;
+    if (state.session && state.key) lockScreen();
+  });
+  armIdle();
+}
+
+/* the screen with a number on it: the only way in when one is set */
+function renderPinLock() {
+  return `
+  <div class="lock">
+    <div class="lock-card" style="max-width:420px">
+      <div class="brand">
+        <div class="mark">MS</div>
+        <div>
+          <h1>${esc(t('app.name'))}</h1>
+          <p>${esc(t('app.sub'))} · v${CFG.version}</p>
+        </div>
+      </div>
+      <p class="lock-sub">${esc(t('pin.lockedSub'))}</p>
+      <form data-form="pin">
+        <label class="field"><span>${esc(t('pin.label'))}</span>
+          <input type="password" name="pin" id="lk-pin" inputmode="numeric" autocomplete="off" maxlength="6" dir="ltr" style="letter-spacing:8px;text-align:center;font-size:22px">
+        </label>
+        <button class="btn primary block" type="submit">${esc(t('pin.open'))}</button>
+      </form>
+      <div id="pin-msg" class="hint" style="color:var(--danger);text-align:center;margin-top:8px;min-height:18px"></div>
+      <div class="row" style="justify-content:center;margin-top:10px">
+        <button class="btn sm ghost" data-act="pinForgot">${esc(t('pin.forgot'))}</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 </script>
 <script>
 /* ============================================================
@@ -4470,6 +4934,14 @@ function renderSettings() {
       </div>
     </div>
 
+    <div class="kv" style="margin-bottom:10px">
+      <div class="k">${esc(t('set.pin'))}</div>
+      <div class="v">${pinSet() ? `<span class="badge ok">${esc(t('pin.label'))} ••••</span>` : `<span class="badge mute">${esc(t('set.pin.none'))}</span>`}</div>
+    </div>
+    <div class="row" style="margin-bottom:18px">
+      <button class="btn sm ghost" data-act="setPin">${esc(pinSet() ? t('set.pin.change') : t('set.pin.set'))}</button>
+    </div>
+
     <h3 style="margin:0 0 8px;font-size:16px">${esc(t('set.master'))}</h3>
     <p class="hint" style="margin:0 0 10px">${esc(t('set.master.hint'))}</p>
     <div class="kv" style="margin-bottom:10px">
@@ -4486,6 +4958,20 @@ function renderSettings() {
     <h3 style="margin:0 0 8px;font-size:16px">${esc(t('set.about'))}</h3>
     <p class="hint" style="margin:0 0 4px">${esc(t('set.aboutText'))}</p>
     <p class="hint mono" style="margin:0">v${CFG.version}</p>
+
+    <h3 style="margin:0 0 8px;font-size:16px">${esc(t('bk.title'))}</h3>
+    <p class="hint" style="margin:0 0 10px">${esc(t('bk.hint'))}</p>
+    <div class="row" style="margin-bottom:8px;flex-wrap:wrap">
+      <button class="btn sm ghost" data-act="backup">${esc(t('bk.export'))}</button>
+      <button class="btn sm ghost" data-act="backupSecrets">${esc(t('bk.exportSecrets'))}</button>
+      <button class="btn sm ghost" data-act="backupRestore">${esc(t('bk.restore'))}</button>
+    </div>
+    <p class="hint" style="margin:0 0 16px">${esc(t('bk.warn'))}</p>
+    <div class="row" style="margin-bottom:16px;flex-wrap:wrap">
+      <button class="btn sm ghost" data-act="orphans">${esc(t('bk.orphans'))}</button>
+    </div>
+    <input type="file" accept="application/json,.json" id="backupfile" class="hide">
+    <div id="bk-msg"></div>
 
     <div class="danger-zone">
       <b style="font-size:14px">${esc(t('set.danger'))}</b>
@@ -6774,9 +7260,32 @@ function binByLabel(e) {
   return e.deletedByRole === 'staff' ? t('bin.byStaff', { name: who }) : t('bin.byAdmin', { name: who });
 }
 
+/* the bin, narrowed by a search, a kind and a date range. The filters live in
+   state so a redraw keeps them, and the empty answer is shown as an empty
+   answer, never as an empty bin. */
+function binFiltered() {
+  const q = String(state.binQ || '').trim().toLowerCase();
+  const kind = state.binKind || 'all';
+  const from = String(state.binFrom || '');
+  const to = String(state.binTo || '');
+  return (state.bin || []).filter((e) => {
+    if (kind !== 'all' && String(e.kind || '') !== kind) return false;
+    if (from || to) {
+      const day = String(e.deletedAt || '').slice(0, 10);
+      if (!day) return false;
+      if (from && day < from) return false;
+      if (to && day > to) return false;
+    }
+    if (!q) return true;
+    const hay = [e.name, e.username, e.email, e.deletedByName, e.deletedBy].join(' ').toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+}
+
 function renderBin() {
-  const list = state.bin || [];
-  if (!list.length) {
+  const all = state.bin || [];
+  const list = binFiltered();
+  if (!all.length) {
     return `
   <div class="banner info">${esc(t('bin.intro'))}</div>
   <div class="panel" style="padding:48px 20px;text-align:center">
@@ -6802,17 +7311,33 @@ function renderBin() {
         </div>
       </td>
     </tr>`).join('');
-  return `
-  <div class="banner info">${esc(t('bin.intro'))}</div>
-  <div class="panel" style="padding:0;overflow:hidden">
+  const bar = `
+  <div class="toolbar" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
+    <div class="search" style="min-width:220px;flex:1 1 220px">${ICON.search}<input type="search" id="bin-q" placeholder="${esc(t('bin.search'))}" value="${esc(state.binQ || '')}"></div>
+    ${[['all', t('f.all')], ['subscriber', t('bin.kind.sub')], ['staff', t('bin.kind.staff')], ['student', t('bin.kind.student')]].map(([k, label]) =>
+      `<button class="btn sm ${(state.binKind || 'all') === k ? 'primary' : 'ghost'}" data-bkind="${k}">${esc(label)}</button>`).join('')}
+    <label class="hint" style="display:flex;align-items:center;gap:6px">${esc(t('bin.from'))}
+      <input type="date" id="bin-from" value="${esc(state.binFrom || '')}"></label>
+    <label class="hint" style="display:flex;align-items:center;gap:6px">${esc(t('bin.to'))}
+      <input type="date" id="bin-to" value="${esc(state.binTo || '')}"></label>
+    ${(state.binQ || state.binKind && state.binKind !== 'all' || state.binFrom || state.binTo) ? `<button class="btn sm ghost" data-act="binClear">${esc(t('f.clear'))}</button>` : ''}
+    <span class="hint">${esc(t('bin.showing', { n: list.length, all: all.length }))}</span>
+  </div>`;
+  const body = list.length ? `
     <div class="tablewrap"><table>
       <thead><tr>
         <th>${esc(t('bin.col.name'))}</th><th>${esc(t('bin.col.kind'))}</th><th>${esc(t('bin.col.by'))}</th>
         <th>${esc(t('bin.col.when'))}</th><th>${esc(t('bin.col.actions'))}</th>
       </tr></thead>
       <tbody>${rows}</tbody>
-    </table></div>
-  </div>`;
+    </table></div>` : `
+    <div class="panel" style="padding:34px 20px;text-align:center">
+      <div class="hint">${esc(t('bin.noMatch'))}</div>
+    </div>`;
+  return `
+  <div class="banner info">${esc(t('bin.intro'))}</div>
+  ${bar}
+  ${body}`;
 }
 
 function dlgBinDetails(id) {
@@ -7150,12 +7675,58 @@ function exportLog() {
 
 /* ---------- clicks ---------- */
 document.addEventListener('click', async (ev) => {
+  const kindBtn = ev.target.closest('[data-bkind]');
+  if (kindBtn) { state.binKind = kindBtn.dataset.bkind; render(); return; }
   const el = ev.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;
   const rowOf = () => state.rows.find((r) => r.email === el.dataset.email);
 
   if (act === 'lang') { state.lang = state.lang === 'ar' ? 'en' : 'ar'; savePrefs(); render(); return; }
+  if (act === 'backup' || act === 'backupSecrets') {
+    const withSecrets = act === 'backupSecrets';
+    if (withSecrets) {
+      const go = await dlgConfirm(t('bk.secretsTitle'), esc(t('bk.secretsBody')), t('bk.secretsGo'), true);
+      if (!go) return;
+    }
+    await run(async () => {
+      await exportBackup({ secrets: withSecrets });
+      msg('#bk-msg', t('bk.done'), 'ok');
+    });
+    return;
+  }
+  if (act === 'backupRestore') {
+    const input = $('#backupfile');
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const text = await file.text();
+      let data = null;
+      try { data = JSON.parse(text); } catch (e) { msg('#bk-msg', t('bk.badFile'), 'err'); return; }
+      const go = await dlgConfirm(t('bk.restoreTitle'), esc(t('bk.restoreBody')), t('bk.restoreGo'), true);
+      if (!go) return;
+      await run(async () => {
+        const res = await restoreBackupMissing(data);
+        msg('#bk-msg', t('bk.restored', { n: res.added, skip: res.skipped, bad: res.failed.length }), res.failed.length ? 'err' : 'ok');
+        await loadAll({ silent: true });
+        render();
+      });
+    };
+    input.click();
+    return;
+  }
+  if (act === 'orphans') {
+    await run(async () => {
+      const list = await orphanSecrets();
+      if (!list.length) { msg('#bk-msg', t('bk.noOrphans'), 'ok'); return; }
+      const go = await dlgConfirm(t('bk.orphansTitle'), esc(t('bk.orphansBody', { n: list.length, list: list.slice(0, 8).join(', ') })), t('bk.orphansGo'), true);
+      if (!go) return;
+      const res = await purgeOrphanSecrets(list);
+      msg('#bk-msg', res.left.length ? t('bk.orphansLeft', { n: res.left.length }) : t('bk.orphansDone', { n: res.gone.length }), res.left.length ? 'err' : 'ok');
+    });
+    return;
+  }
+  if (act === 'binClear') { state.binQ = ''; state.binKind = 'all'; state.binFrom = ''; state.binTo = ''; render(); return; }
   if (act === 'setlang') { state.lang = el.dataset.lang; savePrefs(); render(); return; }
   if (act === 'theme') { state.theme = state.theme === 'dark' ? 'light' : 'dark'; savePrefs(); render(); return; }
   if (act === 'settheme') { state.theme = el.dataset.theme; savePrefs(); render(); return; }
@@ -7363,10 +7934,23 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (act === 'open') {
+    if (pinSet()) { render(); return; }
     if (!state.session || !state.key) { toast(t('lock.needBoth'), 'err'); return; }
     await enterMain();
+    offerPin();
     return;
   }
+  if (act === 'pinForgot') {
+    const go = await dlgConfirm(t('pin.forgotTitle'), esc(t('pin.forgotBody')), t('pin.forgotGo'), true);
+    if (!go) return;
+    pinForget();
+    state.session = null; store.del(LS.session);
+    state.key = null; _tok = null; store.del(LS.key);
+    state.screen = 'lock';
+    render();
+    return;
+  }
+  if (act === 'setPin') { dlgSetPin(); return; }
   if (act === 'wipe') {
     if (!(await dlgConfirm(t('set.wipe'), esc(t('set.wipeHint')), t('set.wipe'), true))) return;
     [LS.key, LS.session, LS.log, LS.prefs, LS.cache].forEach(store.del);
@@ -7557,6 +8141,9 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el && el.id === 'stu-q') { state.stuQ = el.value; render(); }
+  if (el && el.id === 'bin-q') { state.binQ = el.value; render(); }
+  if (el && el.id === 'bin-from') { state.binFrom = el.value; render(); }
+  if (el && el.id === 'bin-to') { state.binTo = el.value; render(); }
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') { closeModal(); if (state.drawer) { state.drawer = null; render(); } }
@@ -7603,6 +8190,57 @@ function hardRefresh() {
   } catch (e) { }
   setTimeout(() => { try { location.reload(); } catch (e) { } }, 250);
 }
+
+if (typeof startAutoLock === 'function') startAutoLock();
+
+/* ---------- the short number: set it, and open with it ---------- */
+function offerPin() {
+  if (pinSet()) return;
+  setTimeout(() => {
+    dlgConfirm(t('pin.offerTitle'), esc(t('pin.offerBody')), t('pin.offerGo'), false)
+      .then((go) => { if (go) dlgSetPin(); });
+  }, 500);
+}
+function dlgSetPin() {
+  openModal(`
+    <div class="sheet" style="max-width:420px">
+      <div class="sheet-head"><h3>${esc(t('pin.setTitle'))}</h3></div>
+      <div class="sheet-body">
+        <p class="hint" style="margin:0 0 10px">${esc(t('pin.setBody'))}</p>
+        <label class="field"><span>${esc(t('pin.label'))}</span>
+          <input type="password" id="pn-1" inputmode="numeric" maxlength="6" dir="ltr" style="letter-spacing:8px;text-align:center;font-size:20px"></label>
+        <label class="field"><span>${esc(t('pin.again'))}</span>
+          <input type="password" id="pn-2" inputmode="numeric" maxlength="6" dir="ltr" style="letter-spacing:8px;text-align:center;font-size:20px"></label>
+        <div id="pn-msg" class="hint" style="color:var(--danger);min-height:18px"></div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
+        <button class="btn primary" data-m="yes">${esc(t('c.save'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  m.querySelector('[data-m=no]').onclick = closeModal;
+  m.querySelector('[data-m=yes]').onclick = () => {
+    const a = String($('#pn-1').value || '').trim();
+    const b = String($('#pn-2').value || '').trim();
+    if (!/^[0-9]{6}$/.test(a)) { $('#pn-msg').textContent = t('pin.six'); return; }
+    if (a !== b) { $('#pn-msg').textContent = t('pin.mismatch'); return; }
+    pinSave(a);
+    closeModal();
+    toast(t('pin.saved'), 'ok');
+    render();
+  };
+}
+document.addEventListener('submit', (ev) => {
+  const f = ev.target.closest('[data-form="pin"]');
+  if (!f) return;
+  ev.preventDefault();
+  const v = String(($('#lk-pin') || {}).value || '').trim();
+  if (!/^[0-9]{6}$/.test(v)) { $('#pin-msg').textContent = t('pin.six'); return; }
+  if (!pinOk(v)) { $('#pin-msg').textContent = t('pin.wrong'); return; }
+  $('#pin-msg').textContent = '';
+  enterMain();
+});
 
 </script>
 </body>
