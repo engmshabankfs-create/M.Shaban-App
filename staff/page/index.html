@@ -570,6 +570,7 @@ const I18N = {
     'del.nodoc': 'مفيش وثيقة اشتراك بالاسم ده على السيرفر — يمكن تكون اتحذفت قبل كده. اتنضفت القوايم والعدّاد.',
     'del.failed': 'الحذف ماتمّش: وثيقة الاشتراك لسه موجودة على السيرفر.',
     'del.unknown': 'مش قادر أتأكد من وثيقة الاشتراك على السيرفر. ماتحذفش حاجة — اعمل تحديث وكرّر.',
+    'del.binFailed': 'اتحذف، بس سطر «المحذوفون» ماتسجلش على السيرفر — قول للأدمن.',
     'act.suspend': 'إيقاف',
     'act.reactivate': 'تفعيل',
     'name.title': 'تعديل اسم المشترك',
@@ -785,6 +786,7 @@ const I18N = {
     'del.nodoc': 'There is no subscription document with that name on the server - it may have been deleted already. The lists and the counter were cleaned.',
     'del.failed': 'The delete did not go through: the subscription document is still on the server.',
     'del.unknown': 'Could not check the subscription document on the server. Nothing was deleted - refresh and try again.',
+    'del.binFailed': 'Deleted, but the bin row could not be written — tell the admin.',
     'act.suspend': 'Suspend',
     'act.reactivate': 'Reactivate',
     'name.title': 'Edit the subscriber name',
@@ -945,7 +947,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.2.15',
+  version: '1.2.16',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -1846,6 +1848,70 @@ async function actSubDelDevice(id, devId) {
   finally { state.busy = false; render(); }
 }
 
+/* المحذوفون — the recycle bin
+   Before a subscriber goes, the whole record of him is written to /deleted:
+   what he had, who removed him and when. The delete itself stays immediate.
+   The admin reads that collection and can put the account back; this build may
+   only add a row (the rules allow create and nothing else), so the row is
+   written before the delete and its deleteOk stays false. */
+function binId() {
+  return 'bin-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+}
+/* the snapshot comes from the subscription document itself when findSubDoc
+   found one: the package mirror's row is not always the document's own id, and
+   a restore has to bring back what the server really held */
+function subSnapshotForBin(s, found) {
+  const doc = (found && found.doc) || null;
+  const email = String((doc && (doc.email || (found && found.id))) || s._id || '');
+  const dom = '@' + CFG.subDomain;
+  const name = (doc && doc.name) || s.name || '';
+  const until = (doc && doc.until) || s.until || '';
+  const active = doc ? doc.active !== false : s.active !== false;
+  const packages = (doc && Array.isArray(doc.packages)) ? doc.packages
+    : (Array.isArray(s.packages) ? s.packages : []);
+  const maxDevices = Math.max(1, Math.floor(Number((doc && doc.maxDevices) || s.maxDevices) || 1));
+  const devices = (doc && Array.isArray(doc.devices)) ? doc.devices
+    : (Array.isArray(s.devices) ? s.devices : []);
+  const addedBy = (doc && doc.addedBy) || s.addedBy || '';
+  return {
+    kind: 'subscriber',
+    uid: '',
+    email: email,
+    username: email.endsWith(dom) ? email.slice(0, -dom.length) : email,
+    name: name,
+    until: until,
+    active: active,
+    packages: packages,
+    maxDevices: maxDevices,
+    devices: devices,
+    addedBy: addedBy,
+    docId: (found && found.id) || '',
+    hasDoc: !!(found && found.id),
+    hasAuth: false,
+    docRaw: {
+      name: name, active: active, until: until, packages: packages,
+      maxDevices: maxDevices, addedBy: addedBy, devices: devices,
+    },
+  };
+}
+async function archiveSubscriber(s, found) {
+  const snap = subSnapshotForBin(s, found);
+  return fsCreate('deleted', binId(), {
+    kind: strV('subscriber'),
+    uid: strV(''),
+    email: strV(snap.email),
+    username: strV(snap.username),
+    name: strV(snap.name),
+    snapshot: strV(JSON.stringify(snap)),
+    deletedBy: strV(myUid()),
+    deletedByName: strV(byLine()),
+    deletedByRole: strV('staff'),
+    deletedAt: { timestampValue: new Date().toISOString() },
+    source: strV('staff'),
+    deleteOk: boolV(false),
+  });
+}
+
 /* The row comes from the package mirror, and the mirror's email is not always
    the subscription document's own id. A :commit delete of a name that does not
    exist succeeds without an error, which is how a "deleted" subscriber kept
@@ -1861,7 +1927,8 @@ async function findSubDoc(email) {
     const v = variants[i];
     if (!v || tried.indexOf(v) >= 0) continue;
     tried.push(v);
-    const d = await fsGetDoc('subscriptions', v);
+    let d = null;
+    try { d = await fsGetDoc('subscriptions', v); } catch (e) { return { unknown: true }; }
     if (d) return { id: v, doc: d };
   }
   // nothing at the obvious names: ask the collection itself, and match the id
@@ -1884,9 +1951,12 @@ async function actDeleteSub(id) {
   state.busy = true;
   try {
     let hadDoc = true;
+    let binOk = true;
     if (!state.prefs.testMode) {
       const found = await findSubDoc(id);
       if (found.unknown) throw new AppError('unknown', t('del.unknown'));
+      // the row goes in first, so the account is on record even if the delete breaks
+      try { await archiveSubscriber(s, found); } catch (e) { binOk = false; }
       const uid = myUid();
       const q = state.quota;
       const mine = s && String(s.addedBy || '') === uid;
@@ -1918,9 +1988,11 @@ async function actDeleteSub(id) {
               },
               currentDocument: q2._updateTime ? { updateTime: q2._updateTime } : { exists: true },
             }];
-            try { await fsCommit(retry); } catch (e2) { await fsFetch('/subscriptions/' + encodeURIComponent(targetId), { method: 'DELETE' }); }
+            try { await fsCommit(retry); } catch (e2) {
+              try { await fsFetch('/subscriptions/' + encodeURIComponent(targetId), { method: 'DELETE' }); } catch (e3) { /* the read-back below decides */ }
+            }
           } else {
-            await fsFetch('/subscriptions/' + encodeURIComponent(targetId), { method: 'DELETE' });
+            try { await fsFetch('/subscriptions/' + encodeURIComponent(targetId), { method: 'DELETE' }); } catch (e3) { /* the read-back below decides */ }
           }
         }
         // the document has to be gone before the app claims it is
@@ -1945,6 +2017,7 @@ async function actDeleteSub(id) {
     state.subs = state.subs.filter((x) => x._id !== id);
     await logAction('del', id, (s.name || ''), 'ok');
     toast(hadDoc ? t('del.done') : t('del.nodoc'), 'ok');
+    if (!binOk) toast(t('del.binFailed'), 'err');
   } catch (e) {
     const own = e && (e.code === 'unknown' || e.code === 'still-there');
     toast(own ? e.message : friendly(e), 'err');
@@ -2064,6 +2137,19 @@ async function actAdd(form) {
           });
         } catch (e2) { /* the admin's review screen will show it if this fails */ }
         throw e;
+      }
+      // the sign-in password, kept for the admin alone: this is the only place
+      // that knows it. /subSecrets is write-only for this build — the rules
+      // allow a create and nothing else, so it can never be read back here.
+      try {
+        await fsCreate('subSecrets', email, {
+          password: strV(pass), email: strV(email),
+          createdAt: { timestampValue: new Date().toISOString() }, by: strV(myUid()),
+        });
+      } catch (e) {
+        try {
+          await fsPatch('subSecrets', email, { password: strV(pass), by: strV(myUid()) });
+        } catch (e2) { /* the account is made; the admin can set the password again */ }
       }
     }
     await syncMember(email, { name: name, active: true, until: until, packages: pkgs, maxDevices: form.maxDevices || 1, addedBy: myUid() });
