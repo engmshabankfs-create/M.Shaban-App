@@ -557,6 +557,8 @@ const I18N = {
     'th.until': 'ينتهي في',
     'th.left': 'الباقي',
     'th.act': 'إجراءات',
+    'f.all': 'الكل',
+    'f.pkgAll': 'كل الباكدجات',
     'st.active': 'نشط',
     'st.off': 'موقوف',
     'st.expired': 'منتهي',
@@ -605,6 +607,15 @@ const I18N = {
     'add.go': 'إنشاء المشترك',
     'add.hint': 'بيعمل حساب الدخول ووثيقة الاشتراك مع بعض.',
     'add.done': 'اتعمل: {u}',
+    'add.rolledBack': 'الإضافة ماتمتش ({why}). رجّعت كل اللي اتعمل، ومفيش أي أثر باقي.',
+    'add.rollbackBad': 'الإضافة ماتمتش ({why})، والتراجع محتاج مراجعة: {left}. كلّم الأدمن.',
+    'undo.auth': 'حساب الدخول',
+    'undo.sub': 'وثيقة الاشتراك والعدّاد',
+    'undo.member': 'صفوف الباكدجات',
+    'undo.secret': 'الباسورد المخزّن',
+    'undo.still': 'لسه موجود',
+    'undo.unverified': 'مش قادر أتأكد منه من نسخة الستاف',
+    'la.addfail': 'إضافة فشلت',
     'add.badname': 'اكتب الاسم.',
     'add.baduser': 'اسم المستخدم لازم 3 حروف على الأقل، حروف إنجليزي أو أرقام أو . أو - أو _.',
     'add.badpass': 'الباسورد لازم 6 حروف على الأقل.',
@@ -773,6 +784,8 @@ const I18N = {
     'th.until': 'Ends',
     'th.left': 'Left',
     'th.act': 'Actions',
+    'f.all': 'All',
+    'f.pkgAll': 'All packages',
     'st.active': 'Active',
     'st.off': 'Suspended',
     'st.expired': 'Expired',
@@ -821,6 +834,15 @@ const I18N = {
     'add.go': 'Create the subscriber',
     'add.hint': 'Creates the sign-in account and the subscription document together.',
     'add.done': 'Created: {u}',
+    'add.rolledBack': 'The add did not go through ({why}). Everything it did was taken back, nothing is left.',
+    'add.rollbackBad': 'The add did not go through ({why}) and the rollback needs a look: {left}. Tell the admin.',
+    'undo.auth': 'the sign-in account',
+    'undo.sub': 'the subscription document and the counter',
+    'undo.member': 'the package rows',
+    'undo.secret': 'the stored password',
+    'undo.still': 'is still there',
+    'undo.unverified': 'cannot be checked from the staff build',
+    'la.addfail': 'An add failed',
     'add.badname': 'Type the name.',
     'add.baduser': 'Username needs 3 characters or more: letters, digits, . - or _.',
     'add.badpass': 'Password needs 6 characters or more.',
@@ -947,7 +969,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.2.16',
+  version: '1.2.18',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -1484,7 +1506,7 @@ async function boot() {
   // the switch only stays on when a number or a fingerprint really exists:
   // a stored flag with neither of them is cleared here instead of shown as on
   if (state.prefs.lock && state.prefs.lock.on) {
-    const hasPin = !!(state.staff && state.staff.appLockPin) || !!localPin();
+    const hasPin = hasAnyPin();
     const hasBio = !!bioSaved();
     if (!hasPin && !hasBio) {
       state.prefs.lock = Object.assign({}, state.prefs.lock, { on: false });
@@ -2092,6 +2114,91 @@ async function writeSubscriberWithQuota(email, fields) {
   throw lastErr || new Error('commit failed');
 }
 
+/* ---------- an add that either finishes or leaves nothing behind ----------
+   Firebase Auth and Firestore cannot share one transaction, so the add runs as
+   a chain of steps, each one leaving its undo behind. When a step fails the
+   undos run in reverse, and every undo is read back: the app only says "nothing
+   happened" after it has seen that nothing is left. A rollback that cannot be
+   confirmed is never reported as success. */
+async function authUsersForEmail(email) {
+  try {
+    const b = await httpJson(CFG.authBase + ':lookup?key=' + CFG.apiKey, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: [String(email || '')] }),
+    });
+    return Array.isArray(b && b.users) ? b.users : [];
+  } catch (e) { return null; }
+}
+async function pathDoc(path) {
+  try { return fsDoc(await fsFetch(path)); } catch (e) { if (String(e.status) === '404') return null; throw e; }
+}
+/* every undo answers: ok | still-there | unverified | fail */
+async function undoAuth(email, idToken) {
+  let deleted = true;
+  try {
+    if (!idToken) throw new Error('no token');
+    await httpJson(CFG.authBase + ':delete?key=' + CFG.apiKey, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: idToken }),
+    });
+  } catch (e) { deleted = false; }
+  const users = await authUsersForEmail(email);
+  if (users === null) return deleted ? 'unverified' : 'fail';
+  return users.length ? 'still-there' : 'ok';
+}
+async function undoSubscriberCommit(email, uid, prevUsed) {
+  let q = null;
+  try { q = await fsGetDoc('staffQuota', uid); } catch (e) { q = null; }
+  const writes = [{ delete: fsName('subscriptions', email) }];
+  if (q && prevUsed != null) {
+    writes.push({
+      update: { name: fsName('staffQuota', uid), fields: { used: intV(prevUsed), updatedAt: strV(new Date().toISOString()) } },
+      currentDocument: q._updateTime ? { updateTime: q._updateTime } : { exists: true },
+    });
+  }
+  try { await fsCommit(writes); } catch (e) { return 'fail'; }
+  const after = await fsGetDoc('subscriptions', email);
+  if (after) return 'still-there';
+  if (q && prevUsed != null) {
+    const now = await fsGetDoc('staffQuota', uid);
+    if (!now || Number(now.used) !== Number(prevUsed)) return 'still-there';
+  }
+  return 'ok';
+}
+async function undoMemberRows(email, pkgs) {
+  for (let i = 0; i < (pkgs || []).length; i++) {
+    const p = pkgs[i];
+    try { await memberDel(p, email); } catch (e) { /* a row that is already gone answers 404 */ }
+    let left = null;
+    try { left = await pathDoc(memberPath(p, email)); } catch (e) { return 'unverified'; }
+    if (left) return 'still-there';
+  }
+  return 'ok';
+}
+/* the staff build may write /subSecrets but never read or delete it, so the
+   password is blanked instead of removed, and the result is reported unverified */
+async function undoSubSecret(email) {
+  try {
+    await fsPatch('subSecrets', email, { password: strV('ROLLED-BACK'), by: strV(myUid()) });
+    return 'unverified';
+  } catch (e) { return 'fail'; }
+}
+async function runUndo(undo) {
+  const bad = [];
+  for (let i = undo.length - 1; i >= 0; i--) {
+    const step = undo[i];
+    let r = 'fail';
+    try { r = await step.fn(); } catch (e) { r = 'fail'; }
+    if (r !== 'ok') bad.push({ name: step.name, how: r });
+  }
+  return bad;
+}
+function undoWords(bad) {
+  return bad.map((b) => t('undo.' + b.name) + (b.how === 'still-there' ? ' ' + t('undo.still') : b.how === 'unverified' ? ' ' + t('undo.unverified') : '')).join(' · ');
+}
+
 async function actAdd(form) {
   const name = String(form.name || '').trim();
   const user = String(form.user || '').trim().toLowerCase();
@@ -2106,64 +2213,65 @@ async function actAdd(form) {
   const quota = quotaInfo();
   if (quota.atLimit) { toast(t('add.limit', { max: quota.max }), 'err'); return; }
   const email = subEmail(user);
+  const uid = myUid();
+  const prevUsed = state.quota && state.quota.used != null ? Math.floor(Number(state.quota.used) || 0) : null;
   state.busy = true;
   render();
+  const undo = [];
+  let acc = null;
+  let why = '';
   try {
     // 1) the sign-in account, through the public sign-up endpoint
-    const acc = await httpJson(CFG.authBase + ':signUp?key=' + CFG.apiKey, {
+    acc = await httpJson(CFG.authBase + ':signUp?key=' + CFG.apiKey, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password: pass, returnSecureToken: true }),
     });
-    // 2) the subscription document, written as the staff member (the rules check it)
+    undo.push({ name: 'auth', fn: () => undoAuth(email, acc.idToken) });
+    // 2) the subscription document and the counter, in one commit
     const fields = {
       name: strV(name),
       active: boolV(true),
       until: strV(until),
       packages: arrV(pkgs),
       maxDevices: intV(form.maxDevices || 1),
-      addedBy: strV(myUid()),
+      addedBy: strV(uid),
     };
-    if (!state.prefs.testMode) {
-      try {
-        await writeSubscriberWithQuota(email, fields);
-      } catch (e) {
-        // the document was refused: take the sign-in account back out, so no
-        // orphan login is left behind (the token from sign-up is enough)
-        try {
-          await httpJson(CFG.authBase + ':delete?key=' + CFG.apiKey, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ idToken: acc.idToken }),
-          });
-        } catch (e2) { /* the admin's review screen will show it if this fails */ }
-        throw e;
-      }
-      // the sign-in password, kept for the admin alone: this is the only place
-      // that knows it. /subSecrets is write-only for this build — the rules
-      // allow a create and nothing else, so it can never be read back here.
-      try {
-        await fsCreate('subSecrets', email, {
-          password: strV(pass), email: strV(email),
-          createdAt: { timestampValue: new Date().toISOString() }, by: strV(myUid()),
-        });
-      } catch (e) {
-        try {
-          await fsPatch('subSecrets', email, { password: strV(pass), by: strV(myUid()) });
-        } catch (e2) { /* the account is made; the admin can set the password again */ }
-      }
+    await writeSubscriberWithQuota(email, fields);
+    undo.push({ name: 'sub', fn: () => undoSubscriberCommit(email, uid, prevUsed) });
+    // 3) the per-package rows, and every one of them has to land
+    for (let i = 0; i < pkgs.length; i++) {
+      await memberSet(pkgs[i], email, {
+        email: strV(email), name: strV(name), active: boolV(true), until: strV(until),
+        packages: arrV(pkgs), devices: arrV([]), maxDevices: intV(form.maxDevices || 1),
+        addedBy: strV(uid), updatedAt: strV(new Date().toISOString()),
+      });
     }
-    await syncMember(email, { name: name, active: true, until: until, packages: pkgs, maxDevices: form.maxDevices || 1, addedBy: myUid() });
+    undo.push({ name: 'member', fn: () => undoMemberRows(email, pkgs) });
+    // 4) the sign-in password, kept for the admin alone
+    await fsCreate('subSecrets', email, {
+      password: strV(pass), email: strV(email),
+      createdAt: { timestampValue: new Date().toISOString() }, by: strV(uid),
+    });
+    undo.push({ name: 'secret', fn: () => undoSubSecret(email) });
+    // 5) the line in the activity log, last: nothing can remove it afterwards
     await logAction('add', email, name + ' · ' + (pkgs.join(', ') || '—'), 'ok');
-    toast(t('add.done', { u: user }));
-    state.modal = { kind: 'creds', user, pass };
-    if (!state.prefs.testMode) await loadAll();
   } catch (e) {
-    toast(e && e.limit ? t('add.limit', { max: e.limit }) : friendly(e), 'err');
-    await loadQuota().catch(() => null);
-  } finally {
+    why = (e && e.limit) ? t('add.limit', { max: e.limit }) : friendly(e);
+    const bad = await runUndo(undo);
     state.busy = false;
+    if (bad.length) toast(t('add.rollbackBad', { why: why, left: undoWords(bad) }), 'err');
+    else toast(t('add.rolledBack', { why: why }), 'err');
+    try { await logAction('addfail', email, why + (bad.length ? ' · ' + undoWords(bad) : ''), 'fail'); } catch (e2) { }
+    await loadQuota().catch(() => null);
     render();
+    return;
   }
+  state.busy = false;
+  toast(t('add.done', { u: user }));
+  state.modal = { kind: 'creds', user, pass };
+  if (!state.prefs.testMode) await loadAll();
+  render();
 }
 
 /* ---------- small helpers ---------- */
@@ -2279,9 +2387,18 @@ async function lockAfterNumber(pin, then) {
 }
 
 function unlockByPin(pin) {
-  const want = String((state.staff && state.staff.appLockPin) || localPin() || '');
-  if (!want) return false;
-  if (String(pin || '').trim() !== want) return false;
+  const v = String(pin || '').trim();
+  let ok = pinOk(v);
+  if (!ok) {
+    const legacy = legacyPin();
+    if (legacy && v === legacy) {
+      // the old text number: it opened the screen, so it becomes the hashed one
+      ok = true;
+      pinSave(v);
+      clearLegacyPin();
+    }
+  }
+  if (!ok) return false;
   state.modal = null;
   state.locked = false;
   state.lockMsg = '';
@@ -2308,22 +2425,27 @@ async function saveLockPin(pin) {
   state.busy = true;
   render();
   try {
-    await fsPatch('staff', state.session.uid, { appLockPin: { stringValue: v } });
-    state.staff.appLockPin = v;
-    try { localStorage.removeItem('msstaff.pinlocal'); } catch (e) { }
+    // the hash lives on this computer; the document keeps no number at all
+    pinSave(v);
+    await clearLegacyPinRemote();
     return true;
-  } catch (e) {
-    if (e && e.status === 403) {
-      state.staff.appLockPin = v;
-      try { localStorage.setItem('msstaff.pinlocal', v); } catch (e2) { }
-      return true;
-    }
-    toast(friendly(e), 'err');
-    return false;
   } finally {
     state.busy = false;
     render();
   }
+}
+
+/* the old plain text goes: from this browser always, and from the staff
+   document when the rules allow the write */
+function clearLegacyPin() {
+  try { localStorage.removeItem('msstaff.pinlocal'); } catch (e) { }
+  if (state.staff) state.staff.appLockPin = '';
+}
+async function clearLegacyPinRemote() {
+  clearLegacyPin();
+  if (!state.session || !state.session.uid) return;
+  try { await fsPatch('staff', state.session.uid, { appLockPin: { stringValue: '' } }); }
+  catch (e) { /* the local copy is already gone; the next unlock retries the write */ }
 }
 
 async function clearLockPin() {
@@ -2332,12 +2454,14 @@ async function clearLockPin() {
   try {
     await fsPatch('staff', state.session.uid, { appLockPin: { stringValue: '' } });
     state.staff.appLockPin = '';
+    pinForget();
     try { localStorage.removeItem('msstaff.pinlocal'); localStorage.removeItem('msstaff.locked'); } catch (e) { }
     state.locked = false;
     toast(t('lock.cleared'), 'ok');
   } catch (e) {
     if (e && e.status === 403) {
       state.staff.appLockPin = '';
+      pinForget();
       try { localStorage.removeItem('msstaff.pinlocal'); localStorage.removeItem('msstaff.locked'); } catch (e2) { }
       state.locked = false;
       toast(t('lock.clearedLocal'), 'err');
@@ -2354,6 +2478,39 @@ async function clearLockPin() {
 function localPin() {
   try { return localStorage.getItem('msstaff.pinlocal') || ''; } catch (e) { return ''; }
 }
+
+/* ---------- the lock number, kept as a slow hash ----------
+   The number is never written as text: what stays on this computer is a salt
+   and a slow hash of it. A number saved the old way (text on the staff document
+   or in this browser) still opens the build once, and that first successful
+   check turns it into the hashed form and removes the text. */
+const PIN_KEY = 'msstaff.pin';
+function pinRecord() {
+  try { const raw = localStorage.getItem(PIN_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+function pinSet() { const r = pinRecord(); return !!(r && r.hash && r.salt); }
+function pinSave(pin) {
+  const salt = sha256Hex(String(Date.now()) + '|' + Math.random()).slice(0, 24);
+  const rec = { salt: salt, hash: slowHash(String(pin), salt), at: new Date().toISOString() };
+  try { localStorage.setItem(PIN_KEY, JSON.stringify(rec)); } catch (e) { }
+  state.pin = rec;
+  return rec;
+}
+function pinOk(pin) {
+  const r = pinRecord();
+  if (!r || !r.hash) return false;
+  return slowHash(String(pin), r.salt) === r.hash;
+}
+function pinForget() {
+  try { localStorage.removeItem(PIN_KEY); } catch (e) { }
+  state.pin = null;
+}
+/* the number this build has to accept: the hashed one if it exists, otherwise
+   the old plain text that still has to be migrated */
+function legacyPin() {
+  return String((state.staff && state.staff.appLockPin) || localPin() || '');
+}
+function hasAnyPin() { return pinSet() || !!legacyPin(); }
 
 /* ============================================================
    Biometrics (WebAuthn / device fingerprint). Only offered when the
@@ -2599,6 +2756,14 @@ function subsView() {
     <input id="q" type="search" placeholder="${esc(t('subs.search'))}" value="${esc(state.q)}">
     ${state.busy ? '<span class="hint">…</span>' : ''}
   </div>
+  <div class="toolbar" style="gap:6px;flex-wrap:wrap">
+    ${[['all', t('f.all')], ['active', t('st.active')], ['off', t('st.off')], ['expired', t('st.expired')]].map(([k, label]) =>
+      `<button class="btn sm ${(state.fSt || 'all') === k ? 'primary' : 'ghost'}" data-fst="${k}">${esc(label)}</button>`).join('')}
+    <select id="fpkg" style="max-width:220px">
+      <option value="">${esc(t('f.pkgAll'))}</option>
+      ${(state.pkgs || []).map((p) => `<option value="${esc(p._id)}" ${state.fPkg === p._id ? 'selected' : ''}>${esc(p.title || p._id)}</option>`).join('')}
+    </select>
+  </div>
   ${errBox(state.errs && state.errs.subs, t('nav.subs'))}
   <div class="panel tablewrap">
     <table>
@@ -2615,7 +2780,14 @@ function subsView() {
 
 function filteredSubs() {
   const q = state.q.trim().toLowerCase();
-  return state.subs.filter((s) => !q || String(s.name || '').toLowerCase().indexOf(q) >= 0 || String(s._id || '').toLowerCase().indexOf(q) >= 0);
+  const fSt = state.fSt || 'all';
+  const fPkg = state.fPkg || '';
+  return state.subs.filter((s) => {
+    if (fSt !== 'all' && subState(s) !== fSt) return false;
+    if (fPkg && (s.packages || []).indexOf(fPkg) < 0) return false;
+    if (!q) return true;
+    return String(s.name || '').toLowerCase().indexOf(q) >= 0 || String(s._id || '').toLowerCase().indexOf(q) >= 0;
+  });
 }
 
 function rowView(s) {
@@ -2983,6 +3155,11 @@ function wire() {
     });
   }
 
+  const fpkg = document.getElementById('fpkg');
+  if (fpkg) {
+    fpkg.addEventListener('change', () => { state.fPkg = fpkg.value; render(); });
+  }
+
   document.querySelectorAll('[data-pref]').forEach((el) => {
     el.addEventListener('change', () => {
       const k = el.dataset.pref;
@@ -2995,6 +3172,7 @@ function wire() {
   app.onclick = (e) => {
     const b = e.target.closest('[data-act],[data-m]');
     if (!b) return;
+    if (b.dataset.fst) { state.fSt = b.dataset.fst; render(); return; }
     const act = b.dataset.act;
     const m = b.dataset.m;
     const id = b.dataset.id;
