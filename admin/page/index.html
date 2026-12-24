@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" translate="no" class="notranslate">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://oauth2.googleapis.com https://firestore.googleapis.com https://firebaserules.googleapis.com;">
 <title>M.Shaban Admin</title>
@@ -11,15 +12,20 @@
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0;height:100%}
 :root{
+  color-scheme:light;
   --blue:#007AFF; --blue-dark:#0062CC; --navy:#0B2545; --navy2:#14498F;
   --bg:#F2F2F7; --card:#FFFFFF; --card2:#FBFBFD; --text:#1C1C1E; --muted:#8A8A8E; --sep:#E5E5EA;
   --danger:#FF3B30; --warn:#FF9500; --ok:#34C759; --chip:#EFF2F7; --chipText:#3A3A3C;
+  /* the ruled lines of a table: a hair darker than --sep so a column edge reads */
+  --rule:#D6D7DE;
   --radius:16px; --shadow:0 1px 2px rgba(16,24,40,.05),0 10px 28px rgba(16,24,40,.07);
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 [data-theme="dark"]{
+  color-scheme:dark;
   --bg:#000000; --card:#1C1C1E; --card2:#242426; --text:#F2F2F7; --muted:#98989F; --sep:#38383A;
   --chip:#2C2C2E; --chipText:#E5E5EA; --navy:#08172B;
+  --rule:#45464B;
   --shadow:0 1px 2px rgba(0,0,0,.5),0 10px 28px rgba(0,0,0,.6);
 }
 body{
@@ -55,9 +61,13 @@ a{color:var(--blue);text-decoration:none}
 .hint{font-size:12.5px;color:var(--muted);line-height:1.6}
 .field{display:block;margin-bottom:10px}
 .field span{display:block;font-size:12.5px;color:var(--muted);margin-bottom:5px;font-weight:600}
-input[type=text],input[type=password],input[type=date],input[type=search],select,textarea{
+/* every text field, in every dialog, follows the theme — including number,
+   email, tel and url, which used to fall back to the browser's white box */
+input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),
+select,textarea{
   width:100%;padding:10px 12px;border:1px solid var(--sep);border-radius:11px;background:var(--card);
-  outline:none;transition:border-color .15s,box-shadow .15s}
+  color:var(--text);outline:none;transition:border-color .15s,box-shadow .15s}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:.85}
 input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,122,255,.14)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 15px;border-radius:11px;
   font-weight:600;font-size:14px;background:var(--chip);color:var(--chipText);transition:transform .06s,opacity .15s;
@@ -263,9 +273,31 @@ textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,122,255,.14)
 .devrow .mono{font-size:11.5px;word-break:break-all;min-width:0;flex:1 1 auto;line-height:1.5}
 td.devcell{white-space:nowrap}
 
+/* the staff table carries two more columns than the others: the same cells with
+   a little less side padding, so the row still fits without side scrolling */
+.stafftable th, .stafftable td{padding:11px 6px}
+/* a ruled grid: one hairline between every column and between every row, so the
+   ten facts of a row read apart instead of running together. Thin and quiet, and
+   it follows the theme through --rule. */
+.stafftable th, .stafftable td{border-bottom:1px solid var(--rule)}
+.stafftable th + th, .stafftable td + td{border-inline-start:1px solid var(--rule)}
+/* the bin's three actions sit side by side at the end of the row */
+.binempty-ico{display:flex;justify-content:center;opacity:.28}
+.binempty-ico svg{width:56px;height:56px}
+.binact{display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap}
+.binact .btn{white-space:nowrap;font-size:12.5px;padding:5px 10px}
+/* the eight actions in a grid: four across on a wide window, two on a narrow one */
+.stafftable .actcell{min-width:212px}
+.stafftable .actgrid{display:grid;grid-template-columns:repeat(2, minmax(0,1fr));gap:5px}
+.stafftable .actgrid .btn{justify-content:center;white-space:nowrap;font-size:12px;padding:5px 6px}
+@media (min-width:1500px){
+  .stafftable .actcell{min-width:348px}
+  .stafftable .actgrid{grid-template-columns:repeat(4, minmax(0,1fr))}
+}
+
 </style>
 </head>
-<body>
+<body class="notranslate">
 <div id="app"></div>
 <script>
 /* Every string in both languages. Arabic first: it is the default. */
@@ -273,6 +305,9 @@ const I18N = {
   ar: {
     'app.name': 'لوحة إدارة المشتركين',
     'app.sub': 'M.Shaban App',
+    /* the section's name lives here and only here — the sidebar, the page title
+       and every sentence that mentions it read this key */
+    'app.users': 'تطبيق M.Shaban',
     'lock.sub': 'التطبيق ده بيشتغل بحسابك انت وبمفتاح Firebase بتاع البروجيكت.',
     'lock.step1': 'حساب الأدمن',
     'lock.step2': 'مفتاح Firebase',
@@ -468,6 +503,7 @@ const I18N = {
     'log.ok': 'تم',
     'la.add': 'إضافة مشترك',
     'la.remove': 'حذف مشترك',
+    'la.del': 'حذف مشترك',
     'la.suspend': 'إيقاف',
     'la.reactivate': 'تفعيل',
     'la.renew': 'تمديد التاريخ',
@@ -484,14 +520,174 @@ const I18N = {
     'la.staffdev': 'عدد أجهزة موظف',
     'la.staffpkgs': 'باكجات موظف',
     'la.staffdel': 'حذف موظف',
+    'la.binrestore': 'استرجاع من المحذوفين',
+    'la.binpurge': 'حذف نهائي من السلة',
     'nav.staff': 'الموظفون',
+    'nav.bin': 'المحذوفون',
+    'stm.google': 'جوجل',
+    'stm.password': 'إيميل وباسورد',
+    'stm.unknown': 'غير معروف',
+    'stu.intro': 'حسابات {app} نفسه — التسجيل بجوجل أو بحساب يدوي. الباقات والاشتراكات مش جزء من التطبيق ده.',
+    'stu.cAll': 'إجمالي الحسابات',
+    'stu.cOn': 'نشط',
+    'stu.cOff': 'موقوف',
+    'stu.cGoogle': 'بحساب جوجل',
+    'stu.search': 'ابحث بالاسم أو الإيميل',
+    'stu.mAll': 'كل الطرق',
+    'stu.sAll': 'الكل',
+    'stu.export': 'تصدير',
+    'stu.col.name': 'الاسم',
+    'stu.col.mail': 'الإيميل',
+    'stu.col.method': 'طريقة التسجيل',
+    'stu.col.created': 'تاريخ الإنشاء',
+    'stu.col.last': 'آخر دخول',
+    'stu.col.dev': 'الأجهزة',
+    'stu.col.state': 'الحالة',
+    'stu.on': 'نشط',
+    'stu.off': 'موقوف',
+    'stu.empty': 'مفيش حسابات مطابقة',
+    'stu.open': 'تفاصيل',
+    'stu.phone': 'التليفون',
+    'stu.uid': 'UID',
+    'stu.note': 'ملاحظة',
+    'stu.maxDev': 'عدد الأجهزة المسموحة',
+    'stu.maxDevNone': 'مش متحدد',
+    'stu.maxDevHint': 'التطبيق لسه مش بيرفع عدّاد أجهزة، فالرقم هنا محفوظ للمرحلة الجاية ومش بيمنع حاجة دلوقتي.',
+    'stu.devNote': 'التطبيق مش بيرفع عدد الأجهزة للسيرفر لحد الآن',
+    'stu.devNA': 'مش متاح',
+    'stu.devFoot': 'عمود «الأجهزة» فاضي لأن {app} لسه مش بيرفع عدد الأجهزة للسيرفر — التطبيق بيعدّها على الجهاز نفسه بس. الرقم اللي بتحدده في «عدد الأجهزة المسموحة» محفوظ للمرحلة الجاية.',
+    'stu.actName': 'تعديل الاسم',
+    'stu.actMail': 'تعديل الإيميل',
+    'stu.actReset': 'إعادة تعيين كلمة السر',
+    'stu.actNote': 'ملاحظة',
+    'stu.actMaxDev': 'عدد الأجهزة',
+    'stu.actDisable': 'إيقاف الحساب',
+    'stu.actEnable': 'تشغيل الحساب',
+    'stu.actDelete': 'حذف الحساب',
+    'stu.saved': 'اتحفظ',
+    'stu.badMail': 'إيميل مش صحيح',
+    'stu.badName': 'اكتب الاسم',
+    'stu.badDev': 'رقم من 0 لـ 10',
+    'stu.disableTitle': 'إيقاف الحساب',
+    'stu.disableBody': 'هيتوقف دخول {mail} على {app} فورًا (الحساب نفسه بيفضل موجود وبياناته محفوظة).',
+    'stu.disableReason': 'سبب الإيقاف (اختياري)',
+    'stu.disableAppNote': 'ملاحظة: الإيقاف بيمنع تسجيل الدخول من Firebase. التطبيق الحالي مش بيقرا حقل الإيقاف، فالحساب المفتوح بالفعل على جهاز هيقفل عند أول دخول جديد.',
+    'stu.disableDone': 'الحساب اتوقف',
+    'stu.enableDone': 'الحساب رجع نشط',
+    'stu.deleteTitle': 'حذف حساب',
+    'stu.deleteBody': 'ده بيمسح وثيقة الحساب من السيرفر وبعده حساب الدخول نهائيًا — مفيش رجوع.',
+    'stu.deleteType': 'اكتب {mail} للتأكيد',
+    'stu.deleteDone': 'الحساب اتحذف',
+    'stu.resetDone': 'اتبعت رابط إعادة التعيين لـ {mail}',
+    'stu.resetGoogle': 'الحساب ده بجوجل — مفيش كلمة سر عندنا. المستخدم يغيّرها من حساب جوجل نفسه.',
+    /* المحذوفون — the recycle bin */
+    'bin.intro': 'كل حساب بيتحذف — مشترك أو موظف أو حساب على تطبيق M.Shaban — بيتسجل هنا بسجله الكامل قبل الحذف: مين حذفه وامتى. الحذف نفسه فوري زي ما هو؛ السلة دي سجل بيتخليك ترجّع اللي اتحذف أو تمسحه نهائي.',
+    'bin.empty': 'السلة فاضية',
+    'bin.emptyHint': 'مفيش أي حساب محذوف لحد الآن. أول ما تحذف حساب — من هنا أو من نسخة الستاف — هتلاقي سطره هنا بكل بياناته.',
+    'bin.col.name': 'الحساب',
+    'bin.col.kind': 'النوع',
+    'bin.col.by': 'حذفه',
+    'bin.col.when': 'التاريخ',
+    'bin.col.actions': 'إجراءات',
+    'bin.kind.subscriber': 'مشترك',
+    'bin.kind.staff': 'موظف',
+    'bin.kind.student': 'تطبيق M.Shaban',
+    'bin.byAdmin': '{name} (الأدمن)',
+    'bin.byStaff': '{name} (ستاف)',
+    'bin.details': 'تفاصيل',
+    'bin.restore': 'استرجاع',
+    'bin.purge': 'حذف نهائي',
+    'bin.none': 'مفيش',
+    'bin.det.title': 'بيانات الحساب المحذوف',
+    'bin.det.kind': 'النوع',
+    'bin.det.name': 'الاسم',
+    'bin.det.user': 'اسم المستخدم',
+    'bin.det.mail': 'إيميل الدخول',
+    'bin.det.uid': 'UID',
+    'bin.det.state': 'الحالة',
+    'bin.det.active': 'نشط',
+    'bin.det.suspended': 'موقوف',
+    'bin.det.until': 'نهاية الاشتراك',
+    'bin.det.packages': 'الباكدجات',
+    'bin.det.devices': 'الأجهزة',
+    'bin.det.maxdev': 'أقصى عدد أجهزة',
+    'bin.det.addedBy': 'أضافه',
+    'bin.det.role': 'الدور',
+    'bin.det.quota': 'المشتركون',
+    'bin.det.pin': 'رقم القفل',
+    'bin.det.created': 'تاريخ الإنشاء',
+    'bin.det.createdBy': 'أنشأه',
+    'bin.det.phone': 'التليفون',
+    'bin.det.method': 'طريقة التسجيل',
+    'bin.det.last': 'آخر دخول',
+    'bin.det.note': 'ملاحظة',
+    'bin.det.deletedBy': 'حذفه',
+    'bin.det.deletedAt': 'وقت الحذف',
+    'bin.det.loginPass': 'باسورد الدخول القديم',
+    'bin.det.appPass': 'باسورد التطبيق',
+    'bin.det.quotaOf': '{used} من {max}',
+    'bin.det.quotaFree': '{used} · بلا حد',
+    'bin.det.noPass': 'باسورد الدخول مش محفوظ على السيرفر — يا إما الحساب بجوجل، يا إما الباسورد ماتخزنش من الأصل.',
+    'bin.det.appPassNote': 'باسورد التطبيق (الرقم السري) ليه وثيقة مستقلة على السيرفر وبتفضل بعد الحذف، فالاسترجاع بيرجّعه زي ما كان من غير ما نلمسه.',
+    'bin.res.title': 'استرجاع الحساب',
+    'bin.res.body': 'هنعيد إنشاء حساب الدخول بنفس الإيميل، ونرجّع وثيقة الاشتراك وباكدجاتها، وعدّاد الموظف لو كان هو اللي أضافه.',
+    'bin.res.knownPass': 'الباسورد القديم محفوظ عندنا، فهيرجع بنفسه بالظبط.',
+    'bin.res.google': 'الحساب ده بجوجل — هيدخل بجوجل زي الأول، ومش محتاج باسورد مننا.',
+    'bin.res.newPass': 'الباسورد القديم مش محفوظ على السيرفر، فهيتولّد باسورد جديد ويظهرلك مرة واحدة بعد الاسترجاع.',
+    'bin.res.done': 'الحساب رجع',
+    'bin.res.noUid': 'مقدرناش نعمل حساب الدخول — مفيش رد من السيرفر. جرّب تاني.',
+    'bin.res.over': 'الموظف {name} عنده {used} من {max}. لو رجّعت المشترك هيبقوا {next}. ترجّع برضه؟',
+    'bin.res.overYes': 'استرجاع رغم كده',
+    'bin.res.noSeat': 'مش ممكن الاسترجاع — الموظف {name} وصل الحد الأقصى ({used} من {max}).',
+    'bin.log.seat': 'العدّاد {from} → {to}',
+    'bin.log.over': 'فوق الحد (بموافقة الأدمن)',
+    'bin.res.created': 'اتعمل حساب الدخول من جديد.',
+    'bin.res.existed': 'حساب الدخول كان موجود أصلًا — استكملنا الباقي من غير ما نلمس باسورده.',
+    'bin.res.samePass': 'ده الباسورد القديم نفسه — سلّمه للمستخدم.',
+    'bin.res.googlePass': 'ده باسورد احتياطي للحساب؛ الدخول بيتم بجوجل.',
+    'bin.res.freshPass': 'ده باسورد جديد — ابعته للمستخدم مرة واحدة، مش هيتعرض تاني.',
+    'bin.purge.title': 'حذف نهائي من السلة',
+    'bin.purge.body': 'هيتشال نهائيًا ومالوش رجوع: سطر السلة، الباسورد المخزّن، وثيقة الاشتراك أو الحساب، القايمة بتاعته في كل باكدج، وحساب الدخول نفسه لو لسه موجود. مش هيبقى فيه أي أثر إن الشخص ده كان موجود، والاسترجاع بيبقى مستحيل بعد كده.',
+    'bin.purge.type': 'اكتب {v} للتأكيد',
+    'bin.purge.done': 'اتمسح نهائي',
+    'bin.purge.gone': 'اللي اتشال من السيرفر:',
+    'bin.purge.left': 'اللي مقصود إنه يفضل: عدّاد الموظف اللي كان أضافه، وسجل الحركات.',
+    'bin.part.auth': 'حساب الدخول',
+    'bin.part.subSecrets': 'الباسورد المخزّن',
+    'bin.part.staffSecrets': 'باسورد الموظف',
+    'bin.part.applock': 'باسورد التطبيق',
+    'bin.part.sub': 'وثيقة الاشتراك',
+    'bin.part.user': 'وثيقة الحساب',
+    'bin.part.staff': 'وثيقة الموظف',
+    'bin.part.quota': 'عدّاد الموظف',
+    'bin.part.bin': 'سطر السلة',
+    'bin.part.mirror': 'القايمة في باكدج {pkg}',
     'staff.intro': 'الموظفين بيدخلوا نسخة من البرنامج من غير مفتاح، باسم المستخدم والباسورد. بيشوفوا المشتركين بس: يضيفوا، يوقفوا، ويعدّلوا التاريخ والباكجات المسموحة لهم. أي حركة بيعملوها بتظهر هنا وفي السجل باسمه.',
     'staff.count': 'عدد الموظفين: {n}',
     'staff.add': 'إضافة فرد في خدمة العملاء',
     'staff.empty': 'مفيش موظفين لسه. زرار «إضافة فرد في خدمة العملاء» بيعمل أول واحد.',
     'staff.col.name': 'الاسم',
     'staff.col.user': 'اسم المستخدم',
+    'staff.col.loginPass': 'باسورد الدخول',
+    'staff.col.appPass': 'باسورد التطبيق',
     'staff.col.state': 'الحالة',
+    'staff.col.subs': 'المشتركون',
+    'staff.subs': 'المشتركون',
+    'staff.subs.title': 'حد المشتركين — {user}',
+    'staff.subs.hint': 'عدد المشتركين اللي الموظف ده يقدر يضيفهم في نفس الوقت. الحذف بيرجّع المكان. اللي تضيفه انت بنفسك مش داخل في العدّاد.',
+    'staff.subs.used': 'استخدم {n} من {max}',
+    'staff.subs.usedFree': 'استخدم {n} — بلا حد',
+    'staff.subs.usedOnly': 'أضاف {n}',
+    'staff.subs.free': 'بلا حد',
+    'staff.subs.added': 'إجمالي إضافاته: {n}',
+    'staff.subs.real': 'العدد الحقيقي من وثائق المشتركين: {n}',
+    'staff.subs.recount': 'إعادة العدّ من المشتركين',
+    'staff.subs.recountDone': 'العدّاد اتظبط على العدد الحقيقي',
+    'staff.subs.done': 'حد المشتركين اتحفظ',
+    'staff.subs.bad': 'اكتب رقم من 1 لـ100000',
+    'staff.new.subs': 'أقصى عدد مشتركين',
+    'staff.new.unlim': 'بلا حد (يضيف أي عدد)',
+    'staff.new.subsHint': 'لو خلّيته بلا حد، الموظف يقدر يضيف أي عدد. أول ما تحدد رقم، الإضافة بتتوقف عنده وبيرجّع مكان لما يحذف.',
     'staff.col.devices': 'الأجهزة',
     'staff.col.pkgs': 'الباكجات المسموحة',
     'staff.col.adds': 'مشتركين أضافهم',
@@ -646,6 +842,7 @@ const I18N = {
   en: {
     'app.name': 'Subscriber admin',
     'app.sub': 'M.Shaban App',
+    'app.users': 'M.Shaban App',
     'lock.sub': 'This app runs on your account and on the project\u2019s Firebase key.',
     'lock.step1': 'Admin account',
     'lock.step2': 'Firebase key',
@@ -846,6 +1043,7 @@ const I18N = {
     'log.ok': 'done',
     'la.add': 'Added a subscriber',
     'la.remove': 'Removed a subscriber',
+    'la.del': 'Deleted a subscriber',
     'la.suspend': 'Suspended',
     'la.reactivate': 'Reactivated',
     'la.renew': 'Extended the end date',
@@ -862,14 +1060,174 @@ const I18N = {
     'la.staffdev': 'Changed staff device limit',
     'la.staffpkgs': 'Changed staff packages',
     'la.staffdel': 'Deleted staff',
+    'la.binrestore': 'Restored from the bin',
+    'la.binpurge': 'Purged from the bin',
     'nav.staff': 'Staff',
+    'nav.bin': 'Deleted',
+    'stm.google': 'Google',
+    'stm.password': 'Email + password',
+    'stm.unknown': 'Unknown',
+    'stu.intro': 'The accounts of {app} itself — Google or a manual login. Packages and subscriptions are not part of this app.',
+    'stu.cAll': 'All accounts',
+    'stu.cOn': 'Active',
+    'stu.cOff': 'Disabled',
+    'stu.cGoogle': 'Google sign-in',
+    'stu.search': 'Search by name or email',
+    'stu.mAll': 'All methods',
+    'stu.sAll': 'All',
+    'stu.export': 'Export',
+    'stu.col.name': 'Name',
+    'stu.col.mail': 'Email',
+    'stu.col.method': 'Sign-up',
+    'stu.col.created': 'Created',
+    'stu.col.last': 'Last login',
+    'stu.col.dev': 'Devices',
+    'stu.col.state': 'State',
+    'stu.on': 'Active',
+    'stu.off': 'Disabled',
+    'stu.empty': 'No matching accounts',
+    'stu.open': 'Details',
+    'stu.phone': 'Phone',
+    'stu.uid': 'UID',
+    'stu.note': 'Note',
+    'stu.maxDev': 'Allowed devices',
+    'stu.maxDevNone': 'not set',
+    'stu.maxDevHint': 'The app does not report a device count yet; this number is stored for the next stage and does not block anything today.',
+    'stu.devNote': 'the app does not report devices yet',
+    'stu.devNA': 'n/a',
+    'stu.devFoot': 'The Devices column is empty because {app} does not report a device count to the server yet — it counts devices on the device itself. The number you set in Allowed devices is stored for the next stage.',
+    'stu.actName': 'Edit name',
+    'stu.actMail': 'Edit email',
+    'stu.actReset': 'Reset password',
+    'stu.actNote': 'Note',
+    'stu.actMaxDev': 'Devices',
+    'stu.actDisable': 'Disable account',
+    'stu.actEnable': 'Enable account',
+    'stu.actDelete': 'Delete account',
+    'stu.saved': 'Saved',
+    'stu.badMail': 'That email is not valid',
+    'stu.badName': 'Type a name',
+    'stu.badDev': 'A number from 0 to 10',
+    'stu.disableTitle': 'Disable account',
+    'stu.disableBody': '{mail} will not be able to sign in to {app} (the account stays, its data is kept).',
+    'stu.disableReason': 'Reason (optional)',
+    'stu.disableAppNote': 'Note: this blocks sign-in at Firebase. The current app does not read the disabled flag, so a copy already open stays open until the next sign-in.',
+    'stu.disableDone': 'Account disabled',
+    'stu.enableDone': 'Account is active again',
+    'stu.deleteTitle': 'Delete account',
+    'stu.deleteBody': 'This removes the account record and then the sign-in account itself — there is no undo.',
+    'stu.deleteType': 'Type {mail} to confirm',
+    'stu.deleteDone': 'Account deleted',
+    'stu.resetDone': 'A reset link was sent to {mail}',
+    'stu.resetGoogle': 'This is a Google account — there is no password here. The user changes it in their Google account.',
+    /* the recycle bin */
+    'bin.intro': 'Every deleted account — a subscriber, an employee, or a main-app account — is recorded here with its whole record before it goes: who deleted it and when. The delete itself stays immediate; the bin is the record that lets you put an account back or clear it for good.',
+    'bin.empty': 'The bin is empty',
+    'bin.emptyHint': 'Nothing has been deleted yet. The moment you delete an account — here or from the staff build — its row appears here with everything it had.',
+    'bin.col.name': 'Account',
+    'bin.col.kind': 'Kind',
+    'bin.col.by': 'Deleted by',
+    'bin.col.when': 'When',
+    'bin.col.actions': 'Actions',
+    'bin.kind.subscriber': 'Subscriber',
+    'bin.kind.staff': 'Employee',
+    'bin.kind.student': 'M.Shaban App',
+    'bin.byAdmin': '{name} (admin)',
+    'bin.byStaff': '{name} (staff)',
+    'bin.details': 'Details',
+    'bin.restore': 'Restore',
+    'bin.purge': 'Delete for good',
+    'bin.none': 'none',
+    'bin.det.title': 'The deleted account',
+    'bin.det.kind': 'Kind',
+    'bin.det.name': 'Name',
+    'bin.det.user': 'Username',
+    'bin.det.mail': 'Sign-in email',
+    'bin.det.uid': 'UID',
+    'bin.det.state': 'State',
+    'bin.det.active': 'active',
+    'bin.det.suspended': 'suspended',
+    'bin.det.until': 'End date',
+    'bin.det.packages': 'Packages',
+    'bin.det.devices': 'Devices',
+    'bin.det.maxdev': 'Device limit',
+    'bin.det.addedBy': 'Added by',
+    'bin.det.role': 'Role',
+    'bin.det.quota': 'Subscribers',
+    'bin.det.pin': 'Lock number',
+    'bin.det.created': 'Created',
+    'bin.det.createdBy': 'Created by',
+    'bin.det.phone': 'Phone',
+    'bin.det.method': 'Sign-up',
+    'bin.det.last': 'Last login',
+    'bin.det.note': 'Note',
+    'bin.det.deletedBy': 'Deleted by',
+    'bin.det.deletedAt': 'Deleted at',
+    'bin.det.loginPass': 'The old sign-in password',
+    'bin.det.appPass': 'App password',
+    'bin.det.quotaOf': '{used} of {max}',
+    'bin.det.quotaFree': '{used} · no limit',
+    'bin.det.noPass': 'The sign-in password is not stored on the server — either the account signs in with Google, or the password was never stored.',
+    'bin.det.appPassNote': 'The app password keeps its own document on the server and survives the delete, so a restore brings it back untouched.',
+    'bin.res.title': 'Restore the account',
+    'bin.res.body': 'The sign-in account is recreated with the same email, the subscription document and its packages come back, and the employee counter goes up again if he was the one who added it.',
+    'bin.res.knownPass': 'The old password is stored, so it comes back exactly as it was.',
+    'bin.res.google': 'This one signs in with Google — it needs no password from us.',
+    'bin.res.newPass': 'The old password is not stored, so a new one is made and shown to you once after the restore.',
+    'bin.res.done': 'The account is back',
+    'bin.res.noUid': 'The sign-in account could not be created — the server gave no answer. Try again.',
+    'bin.res.over': '{name} has {used} of {max}. Restoring this subscriber makes it {next}. Restore anyway?',
+    'bin.res.overYes': 'Restore anyway',
+    'bin.res.noSeat': 'This cannot be restored — {name} is already at the limit ({used} of {max}).',
+    'bin.log.seat': 'counter {from} → {to}',
+    'bin.log.over': 'over the limit (admin approved)',
+    'bin.res.created': 'The sign-in account was created again.',
+    'bin.res.existed': 'The sign-in account was still there — the rest was restored without touching its password.',
+    'bin.res.samePass': 'This is the old password itself — hand it to the user.',
+    'bin.res.googlePass': 'A spare password for the account; sign-in goes through Google.',
+    'bin.res.freshPass': 'A new password — send it to the user once, it will not be shown again.',
+    'bin.purge.title': 'Delete from the bin for good',
+    'bin.purge.body': 'This removes it for good: the bin row, the stored password, the subscription or account document, its entry in every package, and the sign-in account itself if it is still there. Nothing will show the person ever existed, and a restore becomes impossible.',
+    'bin.purge.type': 'Type {v} to confirm',
+    'bin.purge.done': 'Gone for good',
+    'bin.purge.gone': 'Taken off the server:',
+    'bin.purge.left': 'Left in place on purpose: the counter of the employee who added them, and the activity log.',
+    'bin.part.auth': 'The sign-in account',
+    'bin.part.subSecrets': 'The stored password',
+    'bin.part.staffSecrets': 'The employee password',
+    'bin.part.applock': 'The app password',
+    'bin.part.sub': 'The subscription document',
+    'bin.part.user': 'The account document',
+    'bin.part.staff': 'The employee document',
+    'bin.part.quota': 'The employee counter',
+    'bin.part.bin': 'The bin row',
+    'bin.part.mirror': 'Its entry in {pkg}',
     'staff.intro': 'Staff open the same app with no key, using a username and a password. They see subscribers only: add one, suspend one, and change the date and the packages they are allowed to use. Everything they do shows here and in the activity log under their name.',
     'staff.count': 'Staff: {n}',
     'staff.add': 'Add a customer-service person',
     'staff.empty': 'No staff yet. The button above creates the first one.',
     'staff.col.name': 'Name',
     'staff.col.user': 'Username',
+    'staff.col.loginPass': 'Login password',
+    'staff.col.appPass': 'App password',
     'staff.col.state': 'State',
+    'staff.col.subs': 'Subscribers',
+    'staff.subs': 'Subscribers',
+    'staff.subs.title': 'Subscriber cap — {user}',
+    'staff.subs.hint': 'How many subscribers this staff member may have added at one time. Deleting one frees the slot. Subscribers you add yourself are not counted.',
+    'staff.subs.used': '{n} of {max} used',
+    'staff.subs.usedFree': '{n} used — no limit',
+    'staff.subs.usedOnly': '{n} added',
+    'staff.subs.free': 'No limit',
+    'staff.subs.added': 'lifetime adds: {n}',
+    'staff.subs.real': 'Real count from the subscriber documents: {n}',
+    'staff.subs.recount': 'Recount from subscribers',
+    'staff.subs.recountDone': 'The counter now matches the real count',
+    'staff.subs.done': 'Subscriber cap saved',
+    'staff.subs.bad': 'Enter a number from 1 to 100000',
+    'staff.new.subs': 'Max subscribers',
+    'staff.new.unlim': 'No limit (any number)',
+    'staff.new.subsHint': 'With no limit the staff member can add as many as he likes. Once you set a number, adding stops at it and a deletion frees a slot.',
     'staff.col.devices': 'Devices',
     'staff.col.pkgs': 'Allowed packages',
     'staff.col.adds': 'Subscribers added',
@@ -1337,7 +1695,7 @@ Object.assign(I18N.ar, {
   'keys.confirmCheck': 'أنا فاهم إن ده بيلغي فتح أي فيديو متقفل بالمفتاح القديم',
   'keys.result': 'نتيجة الاستيراد',
   'keys.done': 'تم استيراد {n} مفتاح',
-  'keys.after': 'بعد كده افتح تطبيق الطالب وجرب تشغيل فيديو من الباكدج.',
+  'keys.after': 'بعد كده افتح {app} وجرب تشغيل فيديو من الباكدج.',
   'la.keyimport': 'استيراد مفاتيح باكدجات',
 });
 
@@ -1423,7 +1781,7 @@ Object.assign(I18N.en, {
   'keys.confirmCheck': 'I understand this breaks anything sealed with the old key',
   'keys.result': 'Import result',
   'keys.done': 'Imported {n} keys',
-  'keys.after': 'Now open the student app and try playing a video from the package.',
+  'keys.after': 'Now open {app} and try playing a video from the package.',
   'la.keyimport': 'Imported package keys',
 });
 
@@ -1495,7 +1853,7 @@ const CFG = {
   adminEmail: 'eng.m.shaban.kfs@gmail.com',
   domain: 'subscribers.mshaban.app',
   staffDomain: 'staff.mshaban.app',
-  version: '2.0.0',
+  version: '2.3.0',
   scopes: [
     'https://www.googleapis.com/auth/cloud-platform',
     'https://www.googleapis.com/auth/identitytoolkit',
@@ -1525,11 +1883,14 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+/* {app} is the name of the main-app section («تطبيق M.Shaban»): any sentence can
+   carry it without knowing the name, so the name is written in one key only */
 function t(key, vars) {
   const dict = I18N[state.lang] || I18N.ar;
   let s = dict[key];
   if (s == null) s = (I18N.en[key] != null ? I18N.en[key] : key);
-  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] == null ? '' : vars[k]));
+  const v = Object.assign({ app: dict['app.users'] }, vars || {});
+  if (vars || s.indexOf('{app}') >= 0) s = s.replace(/\{(\w+)\}/g, (m, k) => (v[k] == null ? '' : v[k]));
   return s;
 }
 
@@ -1784,7 +2145,7 @@ function fsVal(v) {
 }
 function fsDoc(doc) {
   if (!doc) return null;
-  const o = { _path: doc.name || '', _id: (doc.name || '').split('/').pop() };
+  const o = { _path: doc.name || '', _id: (doc.name || '').split('/').pop(), _updateTime: doc.updateTime || '' };
   const f = doc.fields || {};
   Object.keys(f).forEach((k) => { o[k] = fsVal(f[k]); });
   return o;
@@ -1849,6 +2210,16 @@ async function fsPatch(collection, id, fields) {
   });
 }
 
+/* several documents in one write: all of them land, or none does. A document
+   name inside a commit body is a plain path, never a URL — the id goes in
+   exactly as it is stored. */
+async function fsCommit(writes) {
+  return googleFetch(CFG.fsBase + ':commit', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ writes }),
+  });
+}
+
 async function fsDelete(collection, id) {
   return googleFetch(`${CFG.fsBase}/${encodeURIComponent(collection)}/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
@@ -1865,6 +2236,12 @@ async function adminCreateUser(email, password, displayName) {
 async function adminUpdateUser(payload) {
   return googleFetch(`${CFG.itBase}/projects/${CFG.projectId}/accounts:update`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+}
+async function adminSendReset(email) {
+  return googleFetch(`${CFG.itBase}/projects/${CFG.projectId}/accounts:sendOobCode`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }),
   });
 }
 async function adminDeleteUser(localId) {
@@ -1921,6 +2298,8 @@ async function adminQueryUsers() {
     list.forEach((u) => out.push({
       localId: u.localId, email: u.email || '', name: u.displayName || '', disabled: !!u.disabled,
       created: u.createdAt ? Number(u.createdAt) : null,
+      lastLogin: u.lastLoginAt ? Number(u.lastLoginAt) : null,
+      provider: (Array.isArray(u.providerUserInfo) && u.providerUserInfo[0] && u.providerUserInfo[0].providerId) || '',
     }));
     const total = Number(b.recordsCount || 0);
     offset += list.length;
@@ -2022,6 +2401,27 @@ function newSalt() {
   return Array.from(a).map((x) => ('0' + x.toString(16)).slice(-2)).join('');
 }
 
+
+/* ---------- no browser translation ----------
+   The app speaks Arabic and English by itself; Chrome's translate bar would
+   rewrite the interface on top of it. These markers plus this guard keep the
+   page exactly as designed. */
+(function () {
+  try {
+    document.documentElement.setAttribute('translate', 'no');
+    document.documentElement.classList.add('notranslate');
+    document.documentElement.translate = false;
+    if (document.body) document.body.classList.add('notranslate');
+    setInterval(function () {
+      try {
+        var b = document.querySelector('.goog-te-banner-frame, #google_translate_element, .skiptranslate iframe');
+        if (b) b.style.display = 'none';
+        if (document.body && document.body.style.top && document.body.style.top !== '0px') document.body.style.top = '0px';
+      } catch (e) { }
+    }, 1500);
+  } catch (e) { }
+})();
+
 /* ============================================================
    Firebase Rules API (firebaserules.googleapis.com)
    ============================================================ */
@@ -2084,6 +2484,7 @@ const state = {
   sort: 'until',
   drawer: null,
   busy: false,
+  bin: [],              // المحذوفون — the recycle bin
 };
 
 /* ---------- log ---------- */
@@ -2146,7 +2547,7 @@ async function loadAll(opts) {
   const silent = opts && opts.silent;
   if (!silent) setBusy(true);
   try {
-    const [subs, pkgs, courses, keys, staffDocs, applocks, secrets, cfgAdmin] = await Promise.all([
+    const [subs, pkgs, courses, keys, staffDocs, applocks, secrets, cfgAdmin, userDocs, quotas, binDocs, subSecrets] = await Promise.all([
       fsList('subscriptions'),
       fsList('packages').catch(() => []),
       fsList('courses').catch(() => []),
@@ -2155,8 +2556,12 @@ async function loadAll(opts) {
       fsList('applock').catch(() => []),
       fsList('staffSecrets').catch(() => []),
       fsGetDoc('config', 'admin').catch(() => null),
+      fsList('users').catch(() => []),
+      fsList('staffQuota').catch(() => []),
+      fsList('deleted').catch(() => []),
+      fsList('subSecrets').catch(() => []),
     ]);
-    // the student app password lives on its own path: applock/{email}.code
+    // the main app's app-password lives on its own path: applock/{email}.code
     state.applock = {};
     (applocks || []).forEach((d) => {
       const e = String(d._id || '').toLowerCase();
@@ -2183,11 +2588,27 @@ async function loadAll(opts) {
     }
     state.rows = mergeRows(subs, users || []);
     state.rows.forEach((r) => { r.appCode = state.applock[r.email] || ''; });
+    // how many subscribers each staff member has added: a counter the staff build
+    // keeps, and the admin can recount from the subscriber documents themselves
+    state.staffQuota = {};
+    (quotas || []).forEach((d) => {
+      const u = String(d._id || '');
+      if (u) state.staffQuota[u] = { used: Math.max(0, Math.floor(Number(d.used) || 0)), updatedAt: d.updatedAt || '' };
+    });
     state.staff = mergeStaff(staffDocs || [], users || []);
     state.staff.forEach((s) => {
       const sec = state.secrets[s.uid];
       s.loginPassword = (sec && sec.loginPassword) || '';
     });
+    // the main app's own accounts: /users/{uid} + the Auth record
+    state.userDocs = {};
+    (userDocs || []).forEach((d) => { const u = String(d._id || ''); if (u) state.userDocs[u] = d; });
+    state.students = mergeStudents(users || []);
+    // المحذوفون: every deleted account, newest first
+    state.bin = mergeBin(binDocs || []);
+    // the subscribers' sign-in passwords, kept for the admin alone
+    state.subSecrets = {};
+    (subSecrets || []).forEach((d) => { const e = String(d._id || '').toLowerCase(); if (e) state.subSecrets[e] = String(d.password || ''); });
     state.packages = pkgs.map((p) => ({
       id: p._id || p.id || '', title: p.title || p.name || p._id || '',
       order: typeof p.order === 'number' ? p.order : 999,
@@ -2334,6 +2755,7 @@ async function actAdd(f) {
   return write('add', f.username, [f.name, (f.packages || []).join(','), f.until].filter(Boolean).join(' · '), async () => {
     const u = await adminCreateUser(email, f.password, f.name);
     const localId = u.localId;
+    await saveSubSecret(email, f.password);
     try {
       const fields = { name: strV(f.name), active: boolV(true), packages: arrV(f.packages || []), maxDevices: intV(f.maxDevices || 1) };
       if (f.until) fields.until = strV(f.until);
@@ -2350,9 +2772,14 @@ async function actAdd(f) {
 
 async function actRemove(row) {
   return write('remove', row.username, row.until || '', async () => {
+    // the bin row goes first: the account is on record even if the delete breaks
+    await archiveAccount(subSnapshot(row));
     if (row.auth && row.auth.localId) await adminDeleteUser(row.auth.localId);
     if (row.doc) await fsDelete('subscriptions', row.email);
     await syncMemberIndex(row.email, { packages: [] });
+    // the seat is free again: the counter of the employee who added him goes down
+    const addedBy = (row.doc && row.doc.addedBy) || '';
+    if (addedBy) await moveStaffCounter(addedBy, -1);
     return true;
   });
 }
@@ -2439,6 +2866,7 @@ async function actFixDoc(row, password, until) {
 async function actFixAuth(row, password) {
   return write('createauth', row.username, '', async () => {
     const u = await adminCreateUser(row.email, password, row.name || row.username);
+    await saveSubSecret(row.email, password);
     return { localId: u.localId };
   });
 }
@@ -2604,6 +3032,7 @@ async function actImport(rows) {
       try {
         const u = await adminCreateUser(email, row.password, row.name);
         localId = u.localId;
+        await saveSubSecret(email, row.password);
         const fields = { name: strV(row.name), active: boolV(true), packages: arrV(row.packages || []) };
         if (row.until) fields.until = strV(row.until);
         await fsCreate('subscriptions', email, fields);
@@ -2754,6 +3183,8 @@ function mergeStaff(docs, users) {
       active: d.active !== false,
       email: d.email || staffEmail(d.username || ''),
       maxDevices: Number.isFinite(max) && max > 0 ? max : 1,
+      maxSubscribers: Number.isFinite(Math.floor(Number(d.maxSubscribers))) ? Math.floor(Number(d.maxSubscribers)) : 0,
+      unlimitedSubscribers: d.unlimitedSubscribers === true,
       allPackages: d.allPackages === true,
       packages: Array.isArray(d.packages) ? d.packages.filter((x) => typeof x === 'string' && x) : [],
       createdAt: d.createdAt || '',
@@ -2772,6 +3203,54 @@ function mergeStaff(docs, users) {
 }
 
 /* Counts come from the activity log, which carries the employee's name. */
+/* ---------- the subscriber cap a staff member is allowed ----------
+   Absence of maxSubscribers means "no limit", so the staff who existed before
+   this feature keep working. unlimitedSubscribers overrides the number without
+   throwing it away: switch it back off and the same number applies again. */
+function staffQuotaOf(s) {
+  const q = (state.staffQuota || {})[s.uid] || null;
+  const max = Math.floor(Number(s.maxSubscribers));
+  const unlimited = s.unlimitedSubscribers === true || !(max > 0);
+  return {
+    used: q ? q.used : 0,
+    max: max > 0 ? max : 0,
+    unlimited,
+    left: unlimited ? null : Math.max(0, (max > 0 ? max : 0) - (q ? q.used : 0)),
+    atLimit: !unlimited && (q ? q.used : 0) >= (max > 0 ? max : 0),
+    counted: !!q,
+  };
+}
+
+/* the truth, not the counter: every subscriber document that says this staff
+   member added it. The admin reads them all, so this repairs a drifted counter. */
+function staffAddedCount(uid) {
+  return (state.rows || []).filter((r) => r.doc && r.doc.addedBy === uid).length;
+}
+
+async function actStaffRecount(s) {
+  const n = staffAddedCount(s.uid);
+  return write('staffcount', s.username, String(staffQuotaOf(s).used) + ' → ' + String(n), async () => {
+    await fsUpsert('staffQuota', s.uid, { used: intV(n), updatedAt: strV(new Date().toISOString()) });
+    return true;
+  });
+}
+
+async function actStaffSetQuota(s, max, unlimited) {
+  const n = Math.max(0, Math.min(100000, Math.floor(Number(max) || 0)));
+  const before = staffQuotaOf(s);
+  const detail = (before.unlimited ? 'بلا حد' : String(before.max)) + ' → ' + (unlimited ? 'بلا حد' : String(n));
+  return write('staffquota', s.username, detail, async () => {
+    await fsPatch('staff', s.uid, {
+      maxSubscribers: intV(n),
+      unlimitedSubscribers: boolV(!!unlimited),
+    });
+    if (!(state.staffQuota || {})[s.uid]) {
+      await fsUpsert('staffQuota', s.uid, { used: intV(staffAddedCount(s.uid)), updatedAt: strV(new Date().toISOString()) });
+    }
+    return true;
+  });
+}
+
 function staffStats(s) {
   const tag = staffBy(s);
   const mine = (state.log || []).filter((e) => e.by === tag);
@@ -2805,6 +3284,8 @@ async function actStaffCreate(f) {
         devices: arrV([]),
         allPackages: boolV(!!f.allPackages),
         packages: arrV(f.allPackages ? [] : (f.packages || [])),
+        maxSubscribers: intV(f.unlimitedSubscribers ? 0 : (f.maxSubscribers || 0)),
+        unlimitedSubscribers: boolV(!!f.unlimitedSubscribers),
         createdAt: strV(new Date().toISOString()),
         createdBy: strV(CFG.adminEmail),
       };
@@ -2812,6 +3293,8 @@ async function actStaffCreate(f) {
       const mf = masterFields();
       Object.keys(mf).forEach((k) => { doc[k] = mf[k]; });
       await fsCreate('staff', uid, doc);
+      // the counter starts at zero: the admin may have pre-counted nothing yet
+      await fsUpsert('staffQuota', uid, { used: intV(0), updatedAt: strV(new Date().toISOString()) });
       // the login password is kept where only the admin can read it
       await fsUpsert('staffSecrets', uid, {
         loginPassword: strV(f.password),
@@ -2921,8 +3404,11 @@ async function actStaffSetMaxDevices(s, n) {
 
 async function actStaffDelete(s) {
   return write('staffdel', s.username, '', async () => {
+    // the bin row goes first: the employee is on record even if the delete breaks
+    await archiveAccount(staffSnapshot(s));
     await fsDelete('staff', s.uid);
     try { await fsDelete('staffSecrets', s.uid); } catch (e) { }
+    try { await fsDelete('staffQuota', s.uid); } catch (e) { }
     if (s.auth && s.auth.localId) await adminDeleteUser(s.auth.localId);
     return true;
   });
@@ -2985,6 +3471,544 @@ async function masterMatches(password) {
   return slowHash(password, cfg.masterSalt) === cfg.masterHash;
 }
 
+
+/* ============================================================
+   تطبيق M.Shaban — the accounts of the main app itself
+   The record is /users/{uid} in Firestore (name, email, phone) and the login
+   itself lives in Firebase Auth (method, created, last login, disabled).
+   Nothing here invents a field: what the server does not have shows as «—».
+   ============================================================ */
+
+/* Only the main app's own accounts belong on this screen. The staff build and
+   the subscriber build have their own logins on their own domains, and a staff
+   member may even sign up with a personal address — so the domain is not enough:
+   any uid that sits in the staff collection is out too. */
+function notAnAppAccount(email, uid) {
+  const mail = String(email || '').trim().toLowerCase();
+  const id = String(uid || '').trim().toLowerCase();
+  const staffMail = '@' + String(CFG.staffDomain || 'staff.mshaban.app').toLowerCase();
+  const subMail = '@' + String(CFG.domain || 'subscribers.mshaban.app').toLowerCase();
+  const onDomain = (v) => v && (v.slice(-staffMail.length) === staffMail || v.slice(-subMail.length) === subMail);
+  // a subscriber document is keyed by its e-mail, so the id can carry the domain too
+  if (onDomain(mail) || onDomain(id)) return true;
+  return (state.staff || []).some((s) => s.uid && String(s.uid) === String(uid));
+}
+
+function mergeStudents(authUsers) {
+  const out = [];
+  const seen = {};
+  (authUsers || []).forEach((u) => {
+    if (!u || !u.localId) return;
+    seen[u.localId] = true;
+    if (notAnAppAccount(u.email, u.localId)) return;
+    out.push(studentRow(u, state.userDocs[u.localId] || null));
+  });
+  Object.keys(state.userDocs || {}).forEach((uid) => {
+    if (seen[uid]) return;
+    const doc = state.userDocs[uid] || {};
+    if (notAnAppAccount(doc.email, uid)) return;
+    out.push(studentRow({ localId: uid, email: '', name: '', disabled: false, created: null, lastLogin: null, provider: '' }, doc));
+  });
+  return out.sort((x, y) => String(y.createdMs || 0) - String(x.createdMs || 0));
+}
+
+function studentRow(auth, doc) {
+  const d = doc || {};
+  const prov = auth.provider || (d.signupMethod === 'google' ? 'google.com' : d.signupMethod === 'password' ? 'password' : '');
+  return {
+    uid: auth.localId,
+    name: d.name || auth.name || '',
+    email: d.email || auth.email || '',
+    phone: d.phone || '',
+    provider: prov,
+    createdMs: auth.created || (d.createdAt ? Date.parse(d.createdAt) : 0),
+    lastLoginMs: auth.lastLogin || (d.lastLogin ? Date.parse(d.lastLogin) : 0),
+    disabledAuth: !!auth.disabled,
+    disabledDoc: d.disabled === true,
+    note: d.note || '',
+    maxDevices: Number.isFinite(Number(d.maxDevices)) && Number(d.maxDevices) > 0 ? Number(d.maxDevices) : 0,
+    hasDoc: !!doc,
+  };
+}
+
+function studentByUid(uid) { return (state.students || []).find((s) => s.uid === uid) || null; }
+
+async function actStudentDisable(st, off, reason) {
+  return write('studis', st.email || st.uid, off ? (reason || '') : '', async () => {
+    await adminUpdateUser({ localId: st.uid, disableUser: !!off });
+    await fsUpsert('users', st.uid, {
+      disabled: boolV(!!off),
+      disabledAt: strV(off ? new Date().toISOString() : ''),
+      disabledReason: strV(off ? String(reason || '') : ''),
+    });
+    return true;
+  });
+}
+
+async function actStudentDelete(st) {
+  return write('studel', st.email || st.uid, '', async () => {
+    // the bin row goes first: the account is on record even if the delete breaks
+    await archiveAccount(studentSnapshot(st));
+    try { await fsDelete('users', st.uid); } catch (e) { }
+    await adminDeleteUser(st.uid);
+    return true;
+  });
+}
+
+async function actStudentName(st, name) {
+  const n = String(name || '').trim();
+  return write('studname', st.email || st.uid, (st.name || '') + ' → ' + n, async () => {
+    await fsUpsert('users', st.uid, { name: strV(n) });
+    try { await adminUpdateUser({ localId: st.uid, displayName: n }); } catch (e) { }
+    return true;
+  });
+}
+
+async function actStudentEmail(st, email) {
+  const e = String(email || '').trim().toLowerCase();
+  return write('studmail', st.uid, (st.email || '') + ' → ' + e, async () => {
+    await adminUpdateUser({ localId: st.uid, email: e });
+    await fsUpsert('users', st.uid, { email: strV(e) });
+    return true;
+  });
+}
+
+async function actStudentReset(st) {
+  return write('studpw', st.email || st.uid, st.provider === 'google.com' ? 'google' : 'reset-link', async () => {
+    await adminSendReset(st.email);
+    return true;
+  });
+}
+
+async function actStudentNote(st, note) {
+  return write('studnote', st.email || st.uid, String(note || '').slice(0, 60), async () => {
+    await fsUpsert('users', st.uid, { note: strV(String(note || '')) });
+    return true;
+  });
+}
+
+async function actStudentMaxDevices(st, n) {
+  const v = Math.max(0, Math.min(10, Math.floor(Number(n) || 0)));
+  return write('studdev', st.email || st.uid, String(st.maxDevices || 0) + ' → ' + String(v), async () => {
+    await fsUpsert('users', st.uid, { maxDevices: intV(v) });
+    return true;
+  });
+}
+
+/* ============================================================
+   المحذوفون — the recycle bin
+   A delete stays a delete: it happens at once, and nothing waits in a queue.
+   What the bin keeps is the record: the whole account as it stood a moment
+   before, who removed it and when, so it can be put back exactly as it was.
+   The staff build may only ADD a row here (see the rules); reading, restoring
+   and emptying are the admin's, and the admin runs on the service account.
+   ============================================================ */
+/* the employee's subscriber counter, moved one step: down when a subscriber of
+   his is deleted, up when one of his comes back from the bin. Never below zero,
+   and never on someone else's counter. */
+async function moveStaffCounter(uid, step) {
+  if (!uid || !step) return null;
+  try {
+    const q = await fsGetDoc('staffQuota', uid);
+    const used = Math.max(0, Math.floor(Number(q && q.used) || 0));
+    const next = Math.max(0, used + step);
+    if (next === used && step < 0) return used;
+    await fsUpsert('staffQuota', uid, { used: intV(next), updatedAt: strV(new Date().toISOString()) });
+    return next;
+  } catch (e) { return null; }
+}
+
+/* the subscriber's sign-in password. It lives in /subSecrets/{email}, a
+   collection only the service account may read: the staff build writes the
+   password it just set, and the admin reads it back when it has to hand the
+   account over again. Nobody else — not the employee, not the student — reads it. */
+async function saveSubSecret(email, password) {
+  const e = String(email || '').toLowerCase();
+  const p = String(password || '');
+  if (!e || !p) return false;
+  try {
+    await fsUpsert('subSecrets', e, {
+      password: strV(p), email: strV(e),
+      createdAt: strV(new Date().toISOString()), by: strV(CFG.adminEmail),
+    });
+    return true;
+  } catch (err) { return false; }
+}
+
+function subStoredPassword(email) {
+  return String((state.subSecrets || {})[String(email || '').toLowerCase()] || '');
+}
+
+function binId() {
+  return 'bin-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+}
+
+function mergeBin(docs) {
+  return (docs || []).map((d) => {
+    let snap = {};
+    try { snap = JSON.parse(d.snapshot || '{}'); } catch (e) { snap = {}; }
+    return {
+      id: d._id || '',
+      kind: d.kind || '',
+      uid: d.uid || '',
+      email: d.email || '',
+      username: d.username || '',
+      name: d.name || '',
+      snapshot: snap || {},
+      deletedBy: d.deletedBy || '',
+      deletedByName: d.deletedByName || '',
+      deletedByRole: d.deletedByRole || '',
+      deletedAt: d.deletedAt || '',
+      source: d.source || '',
+    };
+  }).sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
+}
+
+/* what the bin keeps for each kind of account */
+function subSnapshot(row) {
+  const d = row.doc || {};
+  return {
+    kind: 'subscriber',
+    uid: (row.auth && row.auth.localId) || '',
+    email: row.email || '',
+    username: row.username || '',
+    name: row.name || '',
+    until: row.until || '',
+    active: row.active !== false,
+    packages: row.packages || [],
+    maxDevices: row.maxDevices || 1,
+    devices: row.devices || [],
+    addedBy: d.addedBy || '',
+    hasDoc: !!row.doc,
+    hasAuth: !!row.auth,
+    provider: (row.auth && row.auth.provider) || '',
+    createdMs: (row.auth && row.auth.created) || 0,
+    lastLoginMs: (row.auth && row.auth.lastLogin) || 0,
+    docRaw: row.doc || null,
+  };
+}
+
+function staffSnapshot(s) {
+  const q = state.staffQuota && state.staffQuota[s.uid];
+  return {
+    kind: 'staff',
+    uid: s.uid,
+    name: s.name || '',
+    username: s.username || '',
+    role: s.role || 'staff',
+    email: s.email || '',
+    active: s.active !== false,
+    maxDevices: s.maxDevices || 1,
+    maxSubscribers: s.maxSubscribers || 0,
+    unlimitedSubscribers: !!s.unlimitedSubscribers,
+    allPackages: !!s.allPackages,
+    packages: s.packages || [],
+    devices: s.devices || [],
+    appLockPin: s.appLockPin || '',
+    masterSalt: s.masterSalt || '',
+    masterCheck: s.masterCheck || '',
+    createdAt: s.createdAt || '',
+    createdBy: s.createdBy || '',
+    loginPassword: s.loginPassword || '',
+    quotaUsed: q ? q.used : null,
+    hasAuth: !!s.auth,
+    provider: (s.auth && s.auth.provider) || '',
+  };
+}
+
+function studentSnapshot(st) {
+  return {
+    kind: 'student',
+    uid: st.uid,
+    email: st.email || '',
+    name: st.name || '',
+    phone: st.phone || '',
+    provider: st.provider || '',
+    note: st.note || '',
+    maxDevices: st.maxDevices || 0,
+    disabledAuth: !!st.disabledAuth,
+    disabledDoc: !!st.disabledDoc,
+    createdMs: st.createdMs || 0,
+    lastLoginMs: st.lastLoginMs || 0,
+    hasDoc: !!st.hasDoc,
+    docRaw: state.userDocs[st.uid] || null,
+  };
+}
+
+/* one row in the bin; the snapshot travels as JSON so the rules stay simple */
+async function archiveAccount(snap) {
+  const id = binId();
+  const by = (state.session && state.session.email) || CFG.adminEmail;
+  await fsCreate('deleted', id, {
+    kind: strV(snap.kind || ''),
+    uid: strV(snap.uid || ''),
+    email: strV(snap.email || ''),
+    username: strV(snap.username || ''),
+    name: strV(snap.name || ''),
+    snapshot: strV(JSON.stringify(snap)),
+    deletedBy: strV(CFG.adminEmail),
+    deletedByName: strV(by),
+    deletedByRole: strV('admin'),
+    deletedAt: strV(new Date().toISOString()),
+    source: strV('admin'),
+    deleteOk: boolV(true),
+  });
+  return id;
+}
+
+/* ---------- restore ---------- */
+function randomPass() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  let out = '';
+  const buf = new Uint32Array(10);
+  crypto.getRandomValues(buf);
+  for (let i = 0; i < 10; i++) out += chars[buf[i] % chars.length];
+  return out;
+}
+
+/* a document as it was, back into field values (the raw doc is plain JSON) */
+function fieldsFromRaw(obj) {
+  const f = {};
+  Object.keys(obj || {}).forEach((k) => {
+    if (k === '_id' || k === '_updateTime') return;
+    const v = obj[k];
+    if (typeof v === 'string') f[k] = strV(v);
+    else if (typeof v === 'number') f[k] = intV(v);
+    else if (typeof v === 'boolean') f[k] = boolV(v);
+    else if (Array.isArray(v)) f[k] = arrV(v);
+  });
+  return f;
+}
+
+/* the login account. A missing one is created; an existing one keeps its
+   password, so a delete that only half-finished never costs anyone a password. */
+async function recreateLogin(email, password, displayName) {
+  try {
+    const u = await adminCreateUser(email, password, displayName);
+    return { uid: u.localId || '', created: true };
+  } catch (e) {
+    const found = await adminLookup([email]).catch(() => []);
+    const one = (found || [])[0];
+    if (!one || !one.localId) throw e;
+    if (displayName) await adminUpdateUser({ localId: one.localId, displayName }).catch(() => { });
+    return { uid: one.localId, created: false };
+  }
+}
+
+/* The seat a subscriber takes on an employee's counter. Read fresh, checked
+   here, and then written in the same commit as the subscription itself, with
+   the counter's update time as the precondition: two people acting at the same
+   moment cannot both pass, the second one is refused and retried. */
+async function seatFor(uid) {
+  if (!uid) return null;
+  const st = await fsGetDoc('staff', uid).catch(() => null);
+  const q = await fsGetDoc('staffQuota', uid).catch(() => null);
+  const used = Math.max(0, Math.floor(Number(q && q.used) || 0));
+  const max = st && Number.isFinite(Number(st.maxSubscribers)) ? Math.floor(Number(st.maxSubscribers)) : 0;
+  const unlimited = !st || st.unlimitedSubscribers === true || !(max > 0);
+  return {
+    uid,
+    name: (st && (st.name || st.username)) || uid,
+    username: (st && st.username) || '',
+    used, max, unlimited,
+    updateTime: (q && q._updateTime) || '',
+    exists: !!q,
+    atLimit: !unlimited && used >= max,
+  };
+}
+
+/* one atomic write: the subscription, its place in every package, the employee's
+   counter and the bin row all land together, or none of them does */
+async function restoreSubscriberCommit(entry, sn, seat, override) {
+  const email = String(sn.email || entry.email || '').toLowerCase();
+  const now = new Date().toISOString();
+  const subFields = {
+    name: strV(sn.name || ''), active: boolV(sn.active !== false), until: strV(sn.until || ''),
+    packages: arrV(sn.packages || []), maxDevices: intV(sn.maxDevices || 1),
+    addedBy: strV(sn.addedBy || ''),
+  };
+  if ((sn.devices || []).length) subFields.devices = arrV(sn.devices);
+  const writes = [];
+  const have = await fsGetDoc('subscriptions', email).catch(() => null);
+  writes.push({
+    update: { name: 'subscriptions/' + email, fields: subFields },
+    currentDocument: have ? { updateTime: have._updateTime } : { exists: false },
+  });
+  (sn.packages || []).forEach((p) => {
+    writes.push({
+      update: {
+        name: 'packages/' + p + '/members/' + email,
+        fields: {
+          email: strV(email), name: strV(sn.name || ''), active: boolV(sn.active !== false),
+          until: strV(sn.until || ''), packages: arrV(sn.packages || []),
+          devices: arrV(sn.devices || []), maxDevices: intV(sn.maxDevices || 1), updatedAt: strV(now),
+        },
+      },
+    });
+  });
+  if (seat && seat.uid) {
+    const next = seat.used + 1;
+    writes.push({
+      update: { name: 'staffQuota/' + seat.uid, fields: { used: intV(next), updatedAt: strV(now) } },
+      currentDocument: seat.exists ? { updateTime: seat.updateTime } : { exists: false },
+    });
+  }
+  writes.push({ delete: 'deleted/' + entry.id });
+  await fsCommit(writes);
+  return seat && seat.uid ? { from: seat.used, to: seat.used + 1, override: !!override } : null;
+}
+
+async function actBinRestore(entry, opts) {
+  const sn = entry.snapshot || {};
+  const target = entry.email || entry.username || entry.id;
+  if (state.testMode) { logEntry('binrestore', target, '', 'dry'); toast(t('c.dry')); return { dry: true }; }
+  try {
+    const out = await (async () => {
+    const out = { kind: entry.kind, email: '', password: '', freshPassword: false, created: false };
+    if (entry.kind === 'staff') {
+      const email = sn.email || staffEmail(sn.username || '');
+      const pass = sn.loginPassword || randomPass();
+      const acc = await recreateLogin(email, pass, sn.name || sn.username);
+      const uid = acc.uid || sn.uid || '';
+      if (!uid) throw new Error(t('bin.res.noUid'));
+      const f = fieldsFromRaw(sn.docRaw);
+      Object.assign(f, {
+        name: strV(sn.name || ''), username: strV(sn.username || ''), role: strV(sn.role || 'staff'),
+        active: boolV(sn.active !== false), email: strV(email),
+        maxDevices: intV(sn.maxDevices || 1), maxSubscribers: intV(sn.maxSubscribers || 0),
+        unlimitedSubscribers: boolV(!!sn.unlimitedSubscribers), allPackages: boolV(!!sn.allPackages),
+        packages: arrV(sn.packages || []), devices: arrV(sn.devices || []),
+        appLockPin: strV(sn.appLockPin || ''), createdAt: strV(sn.createdAt || ''), createdBy: strV(sn.createdBy || ''),
+      });
+      if (sn.masterSalt) f.masterSalt = strV(sn.masterSalt);
+      if (sn.masterCheck) f.masterCheck = strV(sn.masterCheck);
+      await fsUpsert('staff', uid, f);
+      if (sn.loginPassword) await fsUpsert('staffSecrets', uid, { loginPassword: strV(sn.loginPassword) });
+      if (sn.quotaUsed != null) await fsUpsert('staffQuota', uid, { used: intV(sn.quotaUsed), updatedAt: strV(new Date().toISOString()) });
+      out.email = email; out.password = pass; out.created = acc.created;
+    } else if (entry.kind === 'subscriber') {
+      const email = String(sn.email || entry.email || '').toLowerCase();
+      const kept = sn.loginPassword || subStoredPassword(email);
+      const pass = (opts && opts.password) || kept || randomPass();
+      out.samePassword = !!kept;
+      // the seat is checked before anything is written; only the admin may push
+      // the counter past the employee's limit, and only after the warning
+      let seat = sn.addedBy ? await seatFor(sn.addedBy) : null;
+      if (seat && seat.atLimit && !(opts && opts.override)) {
+        throw new AppError('binrestore', t('bin.res.noSeat', { name: seat.name, used: seat.used, max: seat.max }));
+      }
+      const acc = await recreateLogin(email, pass, sn.name || '');
+      out.email = email; out.password = pass; out.created = acc.created;
+      out.freshPassword = !kept;
+      if (acc.created) await saveSubSecret(email, pass);
+      let moved = null;
+      for (let attempt = 0; attempt < 3 && !moved; attempt++) {
+        try {
+          moved = await restoreSubscriberCommit(entry, sn, seat, opts && opts.override);
+        } catch (e) {
+          // the counter moved under us: read it again and try once more
+          seat = sn.addedBy ? await seatFor(sn.addedBy) : null;
+          if (seat && seat.atLimit && !(opts && opts.override)) {
+            throw new AppError('binrestore', t('bin.res.noSeat', { name: seat.name, used: seat.used, max: seat.max }));
+          }
+          if (attempt === 2) throw e;
+        }
+      }
+      out.seat = moved;
+    } else {
+      const email = String(sn.email || entry.email || '').toLowerCase();
+      const pass = (opts && opts.password) || randomPass();
+      const acc = await recreateLogin(email, pass, sn.name || '');
+      const uid = acc.uid || sn.uid || '';
+      if (!uid) throw new Error(t('bin.res.noUid'));
+      const f = fieldsFromRaw(sn.docRaw);
+      Object.assign(f, {
+        name: strV(sn.name || ''), email: strV(email),
+      });
+      if (sn.phone) f.phone = strV(sn.phone);
+      if (sn.note) f.note = strV(sn.note);
+      if (sn.maxDevices) f.maxDevices = intV(sn.maxDevices);
+      await fsUpsert('users', uid, f);
+      out.email = email; out.password = pass; out.created = acc.created;
+      out.freshPassword = !(opts && opts.password);
+    }
+    return out;
+    })();
+    logEntry('binrestore', target, restoreDetail(entry, out), 'ok');
+    return out;
+  } catch (e) {
+    logEntry('binrestore', target, '', 'fail');
+    throw e;
+  }
+}
+
+/* the line the activity log keeps for a restore */
+function restoreDetail(entry, out) {
+  const sn = entry.snapshot || {};
+  const who = [sn.name, sn.email || entry.email].filter(Boolean).join(' · ');
+  if (!out || !out.seat) return who;
+  const line = who + ' · ' + t('bin.log.seat', { from: out.seat.from, to: out.seat.to });
+  return out.seat.override ? line + ' · ' + t('bin.log.over') : line;
+}
+
+/* «حذف نهائي»: the person leaves no trace — the bin row, the stored password,
+   the documents, the package mirrors and the login itself. It cannot be undone.
+   What it does NOT touch: another employee's counter, and the activity log. */
+async function actBinPurge(entry) {
+  const sn = entry.snapshot || {};
+  const email = String(sn.email || entry.email || '').toLowerCase();
+  const uid = String(sn.uid || entry.uid || '');
+  const target = email || entry.username || entry.id;
+  if (state.testMode) { logEntry('binpurge', target, '', 'dry'); toast(t('c.dry')); return { dry: true }; }
+  try {
+    const out = await (async () => {
+    const gone = [];
+    const drop = async (col, id, label) => {
+      if (!id) return false;
+      try {
+        const d = await fsGetDoc(col, id);
+        if (!d) return false;
+        await fsDelete(col, id);
+        gone.push(label || (col + '/' + id));
+        return true;
+      } catch (e) { return false; }
+    };
+    if (entry.kind === 'staff') {
+      await drop('staff', uid, 'staff');
+      await drop('staffSecrets', uid, 'staffSecrets');
+      await drop('staffQuota', uid, 'staffQuota');
+    } else {
+      // a login that a half-finished delete may have left behind
+      const found = await adminLookup([email]).catch(() => []);
+      const one = (found || [])[0];
+      if (one && one.localId) {
+        try { await adminDeleteUser(one.localId); gone.push('auth'); } catch (e) { }
+      }
+      await drop('subSecrets', email, 'subSecrets');
+      await drop('applock', email, 'applock');
+      if (entry.kind === 'student') await drop('users', uid, 'users');
+      else await drop('subscriptions', email, 'subscriptions');
+      // the per-package list he was copied into
+      const pkgs = Array.from(new Set((state.packages || []).map((p) => p && p.id).filter((id) => id && id.indexOf('/') < 0)));
+      for (const p of pkgs) {
+        try {
+          await googleFetch(CFG.fsBase + memberPath(p, email), { method: 'DELETE' });
+          gone.push('mirror:' + p);
+        } catch (e) { /* not in that package */ }
+      }
+    }
+    await fsDelete('deleted', entry.id);
+    gone.push('bin');
+    return { removed: gone };
+    })();
+    logEntry('binpurge', target, [sn.name, email].filter(Boolean).join(' · '), 'ok');
+    return out;
+  } catch (e) {
+    logEntry('binpurge', target, '', 'fail');
+    throw e;
+  }
+}
+
 </script>
 <script>
 /* ============================================================
@@ -3004,9 +4028,11 @@ const ICON = {
   down: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 4v11"/><path d="m7 12 5 5 5-5"/><path d="M5 20h14"/></svg>',
   warn: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg>',
   box: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>',
+  app: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8"/></svg>',
   play: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/></svg>',
   shield: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 5 6v6c0 4.4 3 8 7 9 4-1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>',
   key: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="4"/><path d="m11 11 9 9M17 17l2.5-2.5M14 14l2-2"/></svg>',
+  trash: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16"/><path d="M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7"/><path d="M6.2 7l.9 11.4c.06.9.8 1.6 1.7 1.6h6.4c.9 0 1.64-.7 1.7-1.6L17.8 7"/><path d="M10.2 11v5.6M13.8 11v5.6"/></svg>',
 };
 
 function setBusy(on) {
@@ -3146,6 +4172,8 @@ function renderShell() {
     ['keys', 'key', t('nav.keys'), ''],
     ['keylist', 'list', t('nav.keylist'), state.keys.length || ''],
     ['staff', 'staff', t('nav.staff'), (state.staff || []).length || ''],
+    ['students', 'app', t('app.users'), (state.students || []).length || ''],
+    ['bin', 'trash', t('nav.bin'), (state.bin || []).length || ''],
     ['rules', 'shield', t('nav.rules'), ''],
     ['log', 'list', t('nav.log'), counts.log],
     ['settings', 'gear', t('nav.settings'), ''],
@@ -3193,6 +4221,8 @@ function renderShell() {
         ${state.tab === 'keys' ? renderKeys() : ''}
         ${state.tab === 'keylist' ? renderKeyList() : ''}
         ${state.tab === 'staff' ? renderStaff() : ''}
+        ${state.tab === 'students' ? renderStudents() : ''}
+        ${state.tab === 'bin' ? renderBin() : ''}
         ${state.tab === 'rules' ? renderRules() : ''}
         ${state.tab === 'log' ? renderLog() : ''}
         ${state.tab === 'settings' ? renderSettings() : ''}
@@ -3205,7 +4235,7 @@ function tabTitle() {
   const map = {
     subs: 'nav.subs', add: 'add.title', packages: 'nav.packages',
     courses: 'nav.courses', keys: 'nav.keys', keylist: 'nav.keylist', staff: 'nav.staff',
-    rules: 'nav.rules', log: 'log.title', settings: 'set.title',
+    students: 'app.users', bin: 'nav.bin', rules: 'nav.rules', log: 'log.title', settings: 'set.title',
   };
   return t(map[state.tab] || 'nav.subs');
 }
@@ -3531,7 +4561,9 @@ function openModal(html) {
   const m = document.createElement('div');
   m.className = 'modal';
   m.innerHTML = html;
-  m.addEventListener('click', (e) => { if (e.target === m) closeModal(); });
+  // a click outside never closes a dialog: what was typed must not be lost.
+  // Only «إلغاء» or Esc closes it.
+
   root.appendChild(m);
   return m;
 }
@@ -4973,6 +6005,26 @@ function dlgKeyDelete(id) {
 /* ============================================================
    Staff screen: customer-service accounts (no key on their side)
    ============================================================ */
+/* «استخدم 80 من 100» — the number the staff member may still add, and how many
+   he has. Over the cap (the admin lowered it) is shown, not hidden. */
+function quotaCell(s, st) {
+  const q = staffQuotaOf(s);
+  const life = st && st.adds ? `<div class="hint" style="font-size:11px;margin-top:2px">${esc(t('staff.subs.added', { n: st.adds }))}</div>` : '';
+  if (q.unlimited) return `<span class="badge ok">${esc(t('staff.subs.free'))}</span>${q.used ? `<div class="hint" style="font-size:11px;margin-top:2px">${esc(t('staff.subs.usedOnly', { n: q.used }))}</div>` : ''}`;
+  return `<span class="badge mute">${esc(t('staff.subs.used', { n: q.used, max: q.max }))}</span>${life}`;
+}
+
+/* «آخر حركة»: the date stays in one piece and the time sits beside it, so the
+   column never breaks in the middle of the month or the year. */
+function lastCell(iso) {
+  const full = String(fmtTime(iso) || '');
+  const cut = full.indexOf('،');
+  const date = cut >= 0 ? full.slice(0, cut + 1) : full;
+  const time = cut >= 0 ? full.slice(cut + 1).trim() : '';
+  return `<span style="white-space:nowrap">${esc(date)}</span>` +
+    (time ? ` <span style="white-space:nowrap">${esc(time)}</span>` : '');
+}
+
 function renderStaff() {
   const list = state.staff || [];
   const rows = list.map((s) => {
@@ -4981,23 +6033,24 @@ function renderStaff() {
       : `<span class="badge bad">${esc(t('staff.off'))}</span>`;
     return `<tr>
       <td>${esc(s.name || '—')}</td>
-      <td><span class="mono" dir="ltr">${esc(s.username)}</span>
-        <div class="hint" style="font-size:11px;margin-top:2px">${esc(t('c.loginPass'))}: <span class="mono" dir="ltr">${esc(s.loginPassword || '—')}</span></div>
-        <div class="hint" style="font-size:11px;margin-top:2px">${esc(t('c.appPass'))}: <span class="mono" dir="ltr">${esc(s.appLockPin || '—')}</span></div></td>
+      <td><span class="mono" dir="ltr">${esc(s.username)}</span></td>
+      <td><span class="mono" dir="ltr">${esc(s.loginPassword || '—')}</span></td>
+      <td><span class="mono" dir="ltr">${esc(s.appLockPin || '—')}</span></td>
       <td>${state_}</td>
       <td class="c devcell">${esc(String((s.devices || []).length))} / ${esc(String(s.maxDevices || 1))}
         ${(s.devices || []).length ? `<div class="mono" dir="ltr" style="font-size:10.5px;opacity:.75;margin-top:2px">${(s.devices || []).map((d) => esc(String(d).slice(0, 8))).join(' · ')}</div>` : ''}</td>
       <td>${s.allPackages ? `<span class="badge ok">${esc(t('staff.pkgsAll'))}</span>`
         : (s.packages.length ? `<span class="mono" dir="ltr">${esc(s.packages.join(', '))}</span>` : `<span class="hint">${esc(t('staff.pkgsNone'))}</span>`)}</td>
-      <td class="c">${st.adds ? esc(String(st.adds)) : '—'}</td>
-      <td>${st.last ? esc(fmtTime(st.last)) : `<span class="hint">${esc(t('staff.never'))}</span>`}</td>
-      <td>
-        <div class="row" style="gap:6px;flex-wrap:wrap">
+      <td class="c">${quotaCell(s, st)}</td>
+      <td>${st.last ? lastCell(st.last) : `<span class="hint">${esc(t('staff.never'))}</span>`}</td>
+      <td class="actcell">
+        <div class="actgrid">
           <button class="btn sm ghost" data-act="staffName" data-uid="${esc(s.uid)}">${esc(t('staff.name.edit'))}</button>
           <button class="btn sm ghost" data-act="staffUser" data-uid="${esc(s.uid)}">${esc(t('staff.user.edit'))}</button>
           <button class="btn sm ghost" data-act="staffPw" data-uid="${esc(s.uid)}">${esc(t('staff.pw'))}</button>
           <button class="btn sm ghost" data-act="staffPkgs" data-uid="${esc(s.uid)}">${esc(t('staff.pkgs'))}</button>
           <button class="btn sm ghost" data-act="staffDev" data-uid="${esc(s.uid)}">${esc(t('staff.dev'))}</button>
+          <button class="btn sm ghost" data-act="staffQuota" data-uid="${esc(s.uid)}">${esc(t('staff.subs'))}</button>
           ${s.active
             ? `<button class="btn sm ghost" data-act="staffSusp" data-uid="${esc(s.uid)}">${esc(t('staff.suspend'))}</button>`
             : `<button class="btn sm ghost" data-act="staffReact" data-uid="${esc(s.uid)}">${esc(t('staff.reactivate'))}</button>`}
@@ -5015,14 +6068,16 @@ function renderStaff() {
   </div>
   ${list.length ? `
   <div class="panel" style="padding:0;overflow:hidden">
-    <table>
+    <table class="stafftable">
       <thead><tr>
         <th>${esc(t('staff.col.name'))}</th>
         <th>${esc(t('staff.col.user'))}</th>
+        <th>${esc(t('staff.col.loginPass'))}</th>
+        <th>${esc(t('staff.col.appPass'))}</th>
         <th>${esc(t('staff.col.state'))}</th>
         <th class="c">${esc(t('staff.col.devices'))}</th>
         <th>${esc(t('staff.col.pkgs'))}</th>
-        <th class="c">${esc(t('staff.col.adds'))}</th>
+        <th class="c">${esc(t('staff.col.subs'))}</th>
         <th>${esc(t('staff.col.last'))}</th>
         <th>${esc(t('staff.col.actions'))}</th>
       </tr></thead>
@@ -5055,6 +6110,13 @@ function dlgStaffNew() {
             </label>
           </div>
           <p class="hint" style="margin:-4px 0 10px">${esc(t('staff.new.passHint'))}</p>
+          <div class="grid2">
+            <label class="field"><span>${esc(t('staff.new.subs'))}</span>
+              <input type="number" id="st-maxsubs" min="1" max="100000" step="1" value="100" disabled>
+            </label>
+            <label class="checkline" style="align-self:end"><input type="checkbox" id="st-unlim" checked><span class="t">${esc(t('staff.new.unlim'))}</span></label>
+          </div>
+          <p class="hint" style="margin:-4px 0 10px">${esc(t('staff.new.subsHint'))}</p>
           <label class="field"><span>${esc(t('staff.new.duration'))}</span>
             <select id="st-dur">
               <option value="1">${esc(t('dur.1y'))}</option>
@@ -5079,6 +6141,64 @@ function dlgStaffNew() {
   const no = m.querySelector('[data-m=no]');
   if (no) no.onclick = closeModal;
   wirePkgMaster($('#st-allpk'), $('#st-pkgs'));
+  const unlim = $('#st-unlim');
+  const capIn = $('#st-maxsubs');
+  const syncCap = () => { if (capIn) capIn.disabled = !!(unlim && unlim.checked); };
+  if (unlim) unlim.onchange = syncCap;
+  syncCap();
+}
+
+/* The subscriber cap of an existing staff member: the same shape as the device
+   dialog, plus a recount that trusts the subscriber documents over the counter. */
+function dlgStaffQuota(s) {
+  const q = staffQuotaOf(s);
+  openModal(`
+    <div class="sheet" style="max-width:520px">
+      <div class="sheet-head"><h3>${esc(t('staff.subs.title', { user: s.username }))}</h3></div>
+      <div class="sheet-body">
+        <div class="grid2">
+          <label class="field"><span>${esc(t('staff.new.subs'))}</span>
+            <input type="number" id="sq-n" min="1" max="100000" step="1" value="${q.max || 100}" ${q.unlimited ? 'disabled' : ''}>
+          </label>
+          <label class="checkline" style="align-self:end"><input type="checkbox" id="sq-unlim" ${q.unlimited ? 'checked' : ''}><span class="t">${esc(t('staff.new.unlim'))}</span></label>
+        </div>
+        <p class="hint">${esc(t('staff.subs.hint'))}</p>
+        <div class="panel" style="padding:12px 14px;margin-top:6px;background:var(--chip);box-shadow:none">
+          <div style="font-weight:700;font-size:13.5px">${esc(q.unlimited ? t('staff.subs.usedFree', { n: q.used }) : t('staff.subs.used', { n: q.used, max: q.max }))}</div>
+          <div class="hint" style="margin-top:4px">${esc(t('staff.subs.real', { n: staffAddedCount(s.uid) }))}</div>
+          <button class="btn sm ghost" data-m="recount" style="margin-top:10px">${esc(t('staff.subs.recount'))}</button>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
+        <button class="btn primary" data-m="yes">${esc(t('c.save'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  const unlim = $('#sq-unlim');
+  const capIn = $('#sq-n');
+  const syncCap = () => { if (capIn) capIn.disabled = !!(unlim && unlim.checked); };
+  if (unlim) unlim.onchange = syncCap;
+  m.querySelector('[data-m=no]').onclick = closeModal;
+  m.querySelector('[data-m=recount]').onclick = async () => {
+    closeModal();
+    await run(async () => {
+      await actStaffRecount(s);
+      toast(t('staff.subs.recountDone'), 'ok');
+      await refreshAll();
+    });
+  };
+  m.querySelector('[data-m=yes]').onclick = async () => {
+    const unlimited = !!(unlim && unlim.checked);
+    const n = Math.floor(Number(capIn && capIn.value) || 0);
+    if (!unlimited && !(n >= 1 && n <= 100000)) { toast(t('staff.subs.bad'), 'err'); return; }
+    closeModal();
+    await run(async () => {
+      await actStaffSetQuota(s, n, unlimited);
+      toast(t('staff.subs.done'), 'ok');
+      await refreshAll();
+    });
+  };
 }
 
 /* The master switch: on = every package, and the boxes below lock checked. */
@@ -5403,6 +6523,506 @@ function dlgMasterTest() {
   };
 }
 
+
+/* ============================================================
+   تطبيق M.Shaban — the accounts of the main app
+   ============================================================ */
+function studentMethod(s) {
+  if (s.provider === 'google.com') return t('stm.google');
+  if (s.provider === 'password') return t('stm.password');
+  return t('stm.unknown');
+}
+function studentState(s) {
+  if (s.disabledAuth) return 'off';
+  return 'on';
+}
+function studentCounts() {
+  const list = state.students || [];
+  return {
+    all: list.length,
+    on: list.filter((x) => studentState(x) === 'on').length,
+    off: list.filter((x) => studentState(x) === 'off').length,
+    google: list.filter((x) => x.provider === 'google.com').length,
+  };
+}
+function filteredStudents() {
+  const q = String(state.stuQ || '').trim().toLowerCase();
+  const m = state.stuMethod || 'all';
+  const st = state.stuState || 'all';
+  return (state.students || []).filter((s) => {
+    if (q && String(s.name || '').toLowerCase().indexOf(q) < 0 && String(s.email || '').toLowerCase().indexOf(q) < 0) return false;
+    if (m === 'google' && s.provider !== 'google.com') return false;
+    if (m === 'password' && s.provider !== 'password') return false;
+    if (m === 'unknown' && (s.provider === 'google.com' || s.provider === 'password')) return false;
+    if (st === 'on' && studentState(s) !== 'on') return false;
+    if (st === 'off' && studentState(s) !== 'off') return false;
+    return true;
+  });
+}
+
+function renderStudents() {
+  const c = studentCounts();
+  const rows = filteredStudents();
+  const cell = (s) => {
+    const on = studentState(s) === 'on';
+    return `<tr data-act="stuRow" data-uid="${esc(s.uid)}">
+      <td><b>${esc(s.name || '—')}</b></td>
+      <td class="mono" dir="ltr" style="font-size:12.5px">${esc(s.email || '—')}</td>
+      <td>${esc(studentMethod(s))}</td>
+      <td class="hint">${s.createdMs ? esc(fmtTime(new Date(s.createdMs).toISOString())) : '—'}</td>
+      <td class="hint">${s.lastLoginMs ? esc(fmtTime(new Date(s.lastLoginMs).toISOString())) : '—'}</td>
+      <td class="hint" title="${esc(t('stu.devNote'))}">${esc(t('stu.devNA'))}</td>
+      <td>${on ? `<span class="badge ok">${esc(t('stu.on'))}</span>` : `<span class="badge bad">${esc(t('stu.off'))}</span>`}</td>
+      <td style="text-align:end"><button class="btn sm ghost" data-act="stuRow" data-uid="${esc(s.uid)}">${esc(t('stu.open'))}</button></td>
+    </tr>`;
+  };
+  return `
+  <div class="banner info">${esc(t('stu.intro'))}</div>
+  <div class="summary" style="margin-bottom:14px">
+    <div class="stat"><div class="k">${esc(t('stu.cAll'))}</div><div class="v">${c.all}</div></div>
+    <div class="stat on"><div class="k">${esc(t('stu.cOn'))}</div><div class="v">${c.on}</div></div>
+    <div class="stat exp"><div class="k">${esc(t('stu.cOff'))}</div><div class="v">${c.off}</div></div>
+    <div class="stat"><div class="k">${esc(t('stu.cGoogle'))}</div><div class="v">${c.google}</div></div>
+  </div>
+  <div class="toolbar">
+    <div class="search">${ICON.search}<input type="search" id="stu-q" placeholder="${esc(t('stu.search'))}" value="${esc(state.stuQ || '')}"></div>
+    <div class="chips">
+      ${[['all', t('stu.mAll')], ['google', t('stm.google')], ['password', t('stm.password')], ['unknown', t('stm.unknown')]].map(([k, l]) => `<button class="chip ${(state.stuMethod || 'all') === k ? 'on' : ''}" data-act="stuMethod" data-m="${k}">${esc(l)}</button>`).join('')}
+    </div>
+    <div class="chips">
+      ${[['all', t('stu.sAll')], ['on', t('stu.on')], ['off', t('stu.off')]].map(([k, l]) => `<button class="chip ${(state.stuState || 'all') === k ? 'on' : ''}" data-act="stuState" data-m="${k}">${esc(l)}</button>`).join('')}
+    </div>
+    <span class="spacer"></span>
+    <button class="btn sm ghost" data-act="stuExport">${ICON.down}<span>${esc(t('stu.export'))}</span></button>
+  </div>
+  <div class="panel" style="padding:0;overflow:hidden">
+    ${rows.length ? `<div class="tablewrap"><table>
+      <thead><tr>
+        <th>${esc(t('stu.col.name'))}</th><th>${esc(t('stu.col.mail'))}</th><th>${esc(t('stu.col.method'))}</th>
+        <th>${esc(t('stu.col.created'))}</th><th>${esc(t('stu.col.last'))}</th><th>${esc(t('stu.col.dev'))}</th>
+        <th>${esc(t('stu.col.state'))}</th><th></th>
+      </tr></thead>
+      <tbody>${rows.map(cell).join('')}</tbody>
+    </table></div>` : `<div class="empty">${esc(t('stu.empty'))}</div>`}
+  </div>
+  <p class="hint" style="margin-top:10px">${esc(t('stu.devFoot'))}</p>`;
+}
+
+function dlgStudent(uid) {
+  const s = studentByUid(uid);
+  if (!s) return;
+  const on = studentState(s) === 'on';
+  openModal(`
+    <div class="sheet" style="max-width:620px">
+      <div class="sheet-head"><h3>${esc(s.name || s.email || s.uid)}</h3></div>
+      <div class="sheet-body">
+        <div class="kv">
+          <div class="k">${esc(t('stu.col.mail'))}</div><div class="v mono" dir="ltr">${esc(s.email || '—')}</div>
+          <div class="k">${esc(t('stu.phone'))}</div><div class="v mono" dir="ltr">${esc(s.phone || '—')}</div>
+          <div class="k">${esc(t('stu.uid'))}</div><div class="v mono" dir="ltr" style="font-size:11.5px">${esc(s.uid)}</div>
+          <div class="k">${esc(t('stu.col.method'))}</div><div class="v">${esc(studentMethod(s))}</div>
+          <div class="k">${esc(t('stu.col.created'))}</div><div class="v">${s.createdMs ? esc(fmtTime(new Date(s.createdMs).toISOString())) : '—'}</div>
+          <div class="k">${esc(t('stu.col.last'))}</div><div class="v">${s.lastLoginMs ? esc(fmtTime(new Date(s.lastLoginMs).toISOString())) : '—'}</div>
+          <div class="k">${esc(t('stu.col.dev'))}</div><div class="v">— <span class="hint">${esc(t('stu.devNote'))}</span></div>
+          <div class="k">${esc(t('stu.col.state'))}</div><div class="v">${on ? `<span class="badge ok">${esc(t('stu.on'))}</span>` : `<span class="badge bad">${esc(t('stu.off'))}</span>`}</div>
+          <div class="k">${esc(t('stu.note'))}</div><div class="v">${esc(s.note || '—')}</div>
+          <div class="k">${esc(t('stu.maxDev'))}</div><div class="v">${s.maxDevices ? esc(String(s.maxDevices)) : `<span class="hint">${esc(t('stu.maxDevNone'))}</span>`}</div>
+        </div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <button class="btn sm ghost" data-act="stuName" data-uid="${esc(s.uid)}">${esc(t('stu.actName'))}</button>
+          <button class="btn sm ghost" data-act="stuMail" data-uid="${esc(s.uid)}">${esc(t('stu.actMail'))}</button>
+          <button class="btn sm ghost" data-act="stuReset" data-uid="${esc(s.uid)}">${esc(t('stu.actReset'))}</button>
+          <button class="btn sm ghost" data-act="stuNote" data-uid="${esc(s.uid)}">${esc(t('stu.actNote'))}</button>
+          <button class="btn sm ghost" data-act="stuMaxDev" data-uid="${esc(s.uid)}">${esc(t('stu.actMaxDev'))}</button>
+          ${on
+            ? `<button class="btn sm danger" data-act="stuDisable" data-uid="${esc(s.uid)}">${esc(t('stu.actDisable'))}</button>`
+            : `<button class="btn sm primary" data-act="stuEnable" data-uid="${esc(s.uid)}">${esc(t('stu.actEnable'))}</button>`}
+          <button class="btn sm danger" data-act="stuDelete" data-uid="${esc(s.uid)}">${esc(t('stu.actDelete'))}</button>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.close'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  const no = m.querySelector('[data-m=no]');
+  if (no) no.onclick = closeModal;
+}
+
+function dlgStudentText(uid, kind) {
+  const s = studentByUid(uid);
+  if (!s) return;
+  const cfg = {
+    name: { title: t('stu.actName'), label: t('stu.col.name'), value: s.name || '', max: 60 },
+    mail: { title: t('stu.actMail'), label: t('stu.col.mail'), value: s.email || '', max: 120 },
+    note: { title: t('stu.actNote'), label: t('stu.note'), value: s.note || '', max: 120 },
+    maxdev: { title: t('stu.actMaxDev'), label: t('stu.maxDev'), value: String(s.maxDevices || ''), max: 2 },
+  }[kind];
+  openModal(`
+    <div class="sheet" style="max-width:460px">
+      <div class="sheet-head"><h3>${esc(cfg.title)}</h3></div>
+      <div class="sheet-body">
+        <label class="field"><span>${esc(cfg.label)}</span>
+          <input type="text" id="stx" maxlength="${cfg.max}" value="${esc(cfg.value)}" autocomplete="off" spellcheck="false" ${kind === 'maxdev' ? 'inputmode="numeric"' : ''} ${kind === 'mail' ? 'dir="ltr"' : ''}>
+        </label>
+        ${kind === 'maxdev' ? `<p class="hint">${esc(t('stu.maxDevHint'))}</p>` : ''}
+        <div id="stx-msg"></div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
+        <button class="btn primary" data-m="yes">${esc(t('c.save'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  m.querySelector('[data-m=no]').onclick = closeModal;
+  m.querySelector('[data-m=yes]').onclick = async () => {
+    const v = ($('#stx').value || '').trim();
+    if (kind === 'mail' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { msg('#stx-msg', t('stu.badMail'), 'err'); return; }
+    if (kind === 'name' && !v) { msg('#stx-msg', t('stu.badName'), 'err'); return; }
+    if (kind === 'maxdev' && !/^[0-9]{1,2}$/.test(v)) { msg('#stx-msg', t('stu.badDev'), 'err'); return; }
+    closeModal();
+    await run(async () => {
+      if (kind === 'name') await actStudentName(s, v);
+      if (kind === 'mail') await actStudentEmail(s, v);
+      if (kind === 'note') await actStudentNote(s, v);
+      if (kind === 'maxdev') await actStudentMaxDevices(s, v);
+      toast(t('stu.saved'), 'ok');
+      await refreshAll();
+    });
+  };
+}
+
+function dlgStudentDisable(uid) {
+  const s = studentByUid(uid);
+  if (!s) return;
+  openModal(`
+    <div class="sheet" style="max-width:480px">
+      <div class="sheet-head"><h3 style="color:var(--danger)">${esc(t('stu.disableTitle'))}</h3></div>
+      <div class="sheet-body">
+        <p class="hint">${esc(t('stu.disableBody', { mail: s.email || s.uid }))}</p>
+        <label class="field"><span>${esc(t('stu.disableReason'))}</span>
+          <input type="text" id="stx-reason" maxlength="80" autocomplete="off">
+        </label>
+        <div class="msg err">${esc(t('stu.disableAppNote'))}</div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
+        <button class="btn danger" data-m="yes">${esc(t('stu.actDisable'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  m.querySelector('[data-m=no]').onclick = closeModal;
+  m.querySelector('[data-m=yes]').onclick = async () => {
+    const reason = ($('#stx-reason').value || '').trim();
+    closeModal();
+    await run(async () => {
+      await actStudentDisable(s, true, reason);
+      toast(t('stu.disableDone'), 'ok');
+      await refreshAll();
+    });
+  };
+}
+
+function dlgStudentDelete(uid) {
+  const s = studentByUid(uid);
+  if (!s) return;
+  openModal(`
+    <div class="sheet" style="max-width:500px">
+      <div class="sheet-head"><h3 style="color:var(--danger)">${esc(t('stu.deleteTitle'))}</h3></div>
+      <div class="sheet-body">
+        <p class="hint">${esc(t('stu.deleteBody'))}</p>
+        <div class="kv">
+          <div class="k">${esc(t('stu.col.mail'))}</div><div class="v mono" dir="ltr">${esc(s.email || s.uid)}</div>
+        </div>
+        <label class="field"><span>${esc(t('stu.deleteType', { mail: s.email || s.uid }))}</span>
+          <input type="text" id="stx-del" dir="ltr" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
+        <button class="btn danger" data-m="yes" disabled>${esc(t('stu.actDelete'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  const inp = $('#stx-del');
+  const yes = m.querySelector('[data-m=yes]');
+  inp.oninput = () => { yes.disabled = inp.value.trim().toLowerCase() !== String(s.email || s.uid).toLowerCase(); };
+  m.querySelector('[data-m=no]').onclick = closeModal;
+  yes.onclick = async () => {
+    closeModal();
+    await run(async () => {
+      await actStudentDelete(s);
+      toast(t('stu.deleteDone'), 'ok');
+      await refreshAll();
+    });
+  };
+}
+
+
+/* ============================================================
+   المحذوفون — the recycle bin screen
+   ============================================================ */
+function binById(id) { return (state.bin || []).find((e) => e.id === id) || null; }
+
+function binKindLabel(e) {
+  if (e.kind === 'staff') return t('bin.kind.staff');
+  if (e.kind === 'student') return t('bin.kind.student');
+  return t('bin.kind.subscriber');
+}
+
+function binByLabel(e) {
+  const who = e.deletedByName || e.deletedBy || '—';
+  return e.deletedByRole === 'staff' ? t('bin.byStaff', { name: who }) : t('bin.byAdmin', { name: who });
+}
+
+function renderBin() {
+  const list = state.bin || [];
+  if (!list.length) {
+    return `
+  <div class="banner info">${esc(t('bin.intro'))}</div>
+  <div class="panel" style="padding:48px 20px;text-align:center">
+    <div class="binempty-ico">${ICON.trash}</div>
+    <h3 style="margin:14px 0 6px">${esc(t('bin.empty'))}</h3>
+    <p class="hint" style="max-width:540px;margin:0 auto">${esc(t('bin.emptyHint'))}</p>
+  </div>`;
+  }
+  const rows = list.map((e) => `
+    <tr>
+      <td>
+        <b>${esc(e.name || e.username || e.email || '—')}</b>
+        ${e.email ? `<div class="hint mono" dir="ltr" style="font-size:12px">${esc(e.email)}</div>` : ''}
+      </td>
+      <td><span class="badge">${esc(binKindLabel(e))}</span></td>
+      <td style="font-size:13px">${esc(binByLabel(e))}</td>
+      <td class="hint" style="white-space:nowrap">${e.deletedAt ? esc(fmtTime(e.deletedAt)) : '—'}</td>
+      <td>
+        <div class="binact">
+          <button class="btn sm ghost" data-act="binDetails" data-id="${esc(e.id)}">${esc(t('bin.details'))}</button>
+          <button class="btn sm" data-act="binRestore" data-id="${esc(e.id)}">${esc(t('bin.restore'))}</button>
+          <button class="btn sm danger" data-act="binPurge" data-id="${esc(e.id)}">${esc(t('bin.purge'))}</button>
+        </div>
+      </td>
+    </tr>`).join('');
+  return `
+  <div class="banner info">${esc(t('bin.intro'))}</div>
+  <div class="panel" style="padding:0;overflow:hidden">
+    <div class="tablewrap"><table>
+      <thead><tr>
+        <th>${esc(t('bin.col.name'))}</th><th>${esc(t('bin.col.kind'))}</th><th>${esc(t('bin.col.by'))}</th>
+        <th>${esc(t('bin.col.when'))}</th><th>${esc(t('bin.col.actions'))}</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+  </div>`;
+}
+
+function dlgBinDetails(id) {
+  const e = binById(id);
+  if (!e) return;
+  const s = e.snapshot || {};
+  const kv = (k, v, mono) => `<div class="k">${esc(k)}</div><div class="v${mono ? ' mono' : ''}"${mono ? ' dir="ltr"' : ''}>${v === '' || v == null ? '—' : esc(String(v))}</div>`;
+  const pkgList = (s.packages || []).length
+    ? (s.packages || []).map((p) => { const pk = (state.packages || []).find((x) => x.id === p); return pk ? pk.title : p; }).join('، ')
+    : t('bin.none');
+  const devices = (s.devices || []).length ? (s.devices || []).map((d) => String(d).slice(0, 8)).join(' · ') : t('bin.none');
+  const keptSub = e.kind === 'subscriber' ? subStoredPassword(s.email || e.email) : '';
+  const pass = s.loginPassword || keptSub || '';
+  const rows = [
+    kv(t('bin.det.kind'), binKindLabel(e)),
+    kv(t('bin.det.name'), s.name || e.name || ''),
+    kv(t('bin.det.user'), s.username || e.username || '', true),
+    kv(t('bin.det.mail'), s.email || e.email || '', true),
+    kv(t('bin.det.uid'), s.uid || e.uid || '', true),
+  ];
+  if (e.kind === 'subscriber') {
+    rows.push(kv(t('bin.det.state'), s.active === false ? t('bin.det.suspended') : t('bin.det.active')));
+    rows.push(kv(t('bin.det.until'), s.until || ''));
+    rows.push(kv(t('bin.det.packages'), pkgList));
+    rows.push(kv(t('bin.det.devices'), devices));
+    rows.push(kv(t('bin.det.maxdev'), String(s.maxDevices || 1)));
+    rows.push(kv(t('bin.det.addedBy'), s.addedBy || ''));
+    const code = (state.applock || {})[String(s.email || e.email || '').toLowerCase()] || '';
+    rows.push(kv(t('bin.det.appPass'), code || t('bin.none'), true));
+  } else if (e.kind === 'staff') {
+    rows.push(kv(t('bin.det.role'), s.role || 'staff'));
+    rows.push(kv(t('bin.det.state'), s.active === false ? t('bin.det.suspended') : t('bin.det.active')));
+    rows.push(kv(t('bin.det.packages'), s.allPackages ? t('staff.pkgsAll') : pkgList));
+    rows.push(kv(t('bin.det.devices'), devices));
+    rows.push(kv(t('bin.det.maxdev'), String(s.maxDevices || 1)));
+    rows.push(kv(t('bin.det.quota'), s.quotaUsed == null ? '—'
+      : s.unlimitedSubscribers ? t('bin.det.quotaFree', { used: s.quotaUsed })
+      : t('bin.det.quotaOf', { used: s.quotaUsed, max: s.maxSubscribers || 0 })));
+    rows.push(kv(t('bin.det.pin'), s.appLockPin || ''));
+    rows.push(kv(t('bin.det.created'), s.createdAt ? fmtTime(s.createdAt) : ''));
+    rows.push(kv(t('bin.det.createdBy'), s.createdBy || ''));
+  } else {
+    rows.push(kv(t('bin.det.phone'), s.phone || '', true));
+    rows.push(kv(t('bin.det.method'), s.provider === 'google.com' ? t('stm.google') : s.provider === 'password' ? t('stm.password') : t('stm.unknown')));
+    rows.push(kv(t('bin.det.created'), s.createdMs ? fmtTime(new Date(Number(s.createdMs)).toISOString()) : ''));
+    rows.push(kv(t('bin.det.last'), s.lastLoginMs ? fmtTime(new Date(Number(s.lastLoginMs)).toISOString()) : ''));
+    rows.push(kv(t('bin.det.note'), s.note || ''));
+    rows.push(kv(t('bin.det.maxdev'), s.maxDevices ? String(s.maxDevices) : ''));
+  }
+  rows.push(kv(t('bin.det.deletedBy'), binByLabel(e)));
+  rows.push(kv(t('bin.det.deletedAt'), e.deletedAt ? fmtTime(e.deletedAt) : ''));
+  openModal(`
+    <div class="sheet" style="max-width:640px">
+      <div class="sheet-head"><h3>${esc(t('bin.det.title'))}</h3></div>
+      <div class="sheet-body">
+        <div class="kv">${rows.join('')}</div>
+        <div style="margin-top:14px">
+          <div class="k hint" style="margin-bottom:6px">${esc(t('bin.det.loginPass'))}</div>
+          ${pass
+            ? `<div class="copybox" dir="ltr"><span>${esc(pass)}</span><button class="btn sm ghost" data-m="copy">${esc(t('c.copy'))}</button></div>`
+            : `<div class="hint">${esc(t('bin.det.noPass'))}</div>`}
+        </div>
+        ${e.kind === 'subscriber' ? `<p class="hint" style="margin-top:12px">${esc(t('bin.det.appPassNote'))}</p>` : ''}
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.close'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  const cp = m.querySelector('[data-m=copy]');
+  if (cp) cp.onclick = () => { copyText(pass); toast(t('c.copied'), 'ok'); };
+  m.querySelector('[data-m=no]').onclick = closeModal;
+}
+
+async function dlgBinRestore(id) {
+  const e = binById(id);
+  if (!e) return;
+  const s = e.snapshot || {};
+  const google = s.provider === 'google.com';
+  const known = !!(s.loginPassword || (e.kind === 'subscriber' && subStoredPassword(s.email || e.email)));
+  // a subscriber takes a seat on the counter of the employee who added him
+  const seat = (e.kind === 'subscriber' && s.addedBy) ? await seatFor(s.addedBy) : null;
+  const over = !!(seat && seat.atLimit);
+  const overLine = over ? t('bin.res.over', { name: seat.name, used: seat.used, max: seat.max, next: seat.used + 1 }) : '';
+  openModal(`
+    <div class="sheet" style="max-width:540px">
+      <div class="sheet-head"><h3>${esc(t('bin.res.title'))}</h3></div>
+      <div class="sheet-body">
+        <div class="kv">
+          <div class="k">${esc(t('bin.col.name'))}</div><div class="v">${esc(s.name || e.name || e.email)}</div>
+          <div class="k">${esc(t('bin.col.kind'))}</div><div class="v">${esc(binKindLabel(e))}</div>
+          <div class="k">${esc(t('bin.det.mail'))}</div><div class="v mono" dir="ltr">${esc(s.email || e.email || '—')}</div>
+        </div>
+        <p class="hint" style="margin-top:12px">${esc(t('bin.res.body'))}</p>
+        ${known ? `<p class="hint">${esc(t('bin.res.knownPass'))}</p>` : ''}
+        ${google ? `<p class="hint">${esc(t('bin.res.google'))}</p>` : ''}
+        ${!known && !google ? `<p class="hint">${esc(t('bin.res.newPass'))}</p>` : ''}
+        ${over ? `<div class="msg err" style="margin-top:12px">${esc(overLine)}</div>` : ''}
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
+        <button class="btn ${over ? 'danger' : 'primary'}" data-m="yes">${esc(over ? t('bin.res.overYes') : t('bin.restore'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  m.querySelector('[data-m=no]').onclick = closeModal;
+  m.querySelector('[data-m=yes]').onclick = async () => {
+    closeModal();
+    await run(async () => {
+      const r = await actBinRestore(e, { override: over });
+      await refreshAll();
+      dlgBinRestored(r, e);
+    });
+  };
+}
+
+function dlgBinRestored(r, e) {
+  const s = e.snapshot || {};
+  const google = s.provider === 'google.com';
+  const same = !!(r && r.samePassword) || !!s.loginPassword;
+  openModal(`
+    <div class="sheet" style="max-width:520px">
+      <div class="sheet-head"><h3>${ICON.check} ${esc(t('bin.res.done'))}</h3></div>
+      <div class="sheet-body">
+        <p class="hint">${esc(r.created ? t('bin.res.created') : t('bin.res.existed'))}</p>
+        <div class="copybox" dir="ltr"><div>${esc(r.email)}<br><b>${esc(r.password)}</b></div></div>
+        <p class="hint" style="margin-top:10px">${esc(same ? t('bin.res.samePass') : google ? t('bin.res.googlePass') : t('bin.res.freshPass'))}</p>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn primary" data-m="copy">${esc(t('c.copy'))}</button>
+        <button class="btn ghost" data-m="no">${esc(t('c.close'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  m.querySelector('[data-m=copy]').onclick = () => { copyText(r.email + '\n' + r.password); toast(t('c.copied'), 'ok'); };
+  m.querySelector('[data-m=no]').onclick = closeModal;
+}
+
+function dlgBinPurge(id) {
+  const e = binById(id);
+  if (!e) return;
+  const key = String(e.email || e.username || e.name || '');
+  openModal(`
+    <div class="sheet" style="max-width:520px">
+      <div class="sheet-head"><h3 style="color:var(--danger)">${esc(t('bin.purge.title'))}</h3></div>
+      <div class="sheet-body">
+        <p class="hint">${esc(t('bin.purge.body'))}</p>
+        <label class="field"><span>${esc(t('bin.purge.type', { v: key }))}</span>
+          <input type="text" id="bin-del" dir="ltr" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
+        <button class="btn danger" data-m="yes" disabled>${esc(t('bin.purge'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  const inp = $('#bin-del');
+  const yes = m.querySelector('[data-m=yes]');
+  inp.oninput = () => { yes.disabled = inp.value.trim().toLowerCase() !== key.toLowerCase(); };
+  m.querySelector('[data-m=no]').onclick = closeModal;
+  yes.onclick = async () => {
+    closeModal();
+    await run(async () => {
+      const r = await actBinPurge(e);
+      await refreshAll();
+      dlgBinPurged(r && r.removed);
+      toast(t('bin.purge.done'), 'ok');
+    });
+  };
+}
+
+/* what a permanent delete actually took with it */
+function binPartLabel(k) {
+  const key = String(k || '');
+  if (key === 'auth') return t('bin.part.auth');
+  if (key === 'subSecrets') return t('bin.part.subSecrets');
+  if (key === 'staffSecrets') return t('bin.part.staffSecrets');
+  if (key === 'applock') return t('bin.part.applock');
+  if (key === 'subscriptions') return t('bin.part.sub');
+  if (key === 'users') return t('bin.part.user');
+  if (key === 'staff') return t('bin.part.staff');
+  if (key === 'staffQuota') return t('bin.part.quota');
+  if (key === 'bin') return t('bin.part.bin');
+  if (key.indexOf('mirror:') === 0) {
+    const p = key.slice(7);
+    const pk = (state.packages || []).find((x) => x.id === p);
+    return t('bin.part.mirror', { pkg: pk ? pk.title : p });
+  }
+  return key;
+}
+
+function dlgBinPurged(removed) {
+  const list = (removed || []).map((k) => `<li>${esc(binPartLabel(k))}</li>`).join('');
+  openModal(`
+    <div class="sheet" style="max-width:480px">
+      <div class="sheet-head"><h3>${ICON.check} ${esc(t('bin.purge.done'))}</h3></div>
+      <div class="sheet-body">
+        <p class="hint">${esc(t('bin.purge.gone'))}</p>
+        <ul style="margin:10px 0 0;padding-inline-start:20px;font-size:13.5px;line-height:1.9">${list || `<li>${esc(t('bin.none'))}</li>`}</ul>
+        <p class="hint" style="margin-top:12px">${esc(t('bin.purge.left'))}</p>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.close'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  m.querySelector('[data-m=no]').onclick = closeModal;
+}
+
+
 </script>
 <script>
 /* ============================================================
@@ -5509,6 +7129,18 @@ function exportSubs() {
   });
   download(`subscribers-${todayStr()}.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
 }
+function exportStudents() {
+  const head = ['name', 'email', 'phone', 'method', 'created', 'last_login', 'status', 'note', 'max_devices', 'uid'];
+  const lines = [head.join(',')];
+  filteredStudents().forEach((s) => lines.push([
+    s.name, s.email, s.phone, studentMethod(s),
+    s.createdMs ? new Date(s.createdMs).toISOString() : '',
+    s.lastLoginMs ? new Date(s.lastLoginMs).toISOString() : '',
+    studentState(s) === 'on' ? 'active' : 'disabled',
+    s.note, s.maxDevices || '', s.uid,
+  ].map(csvCell).join(',')));
+  download(`student-app-${todayStr()}.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+}
 function exportLog() {
   const head = ['time', 'action', 'target', 'detail', 'result', 'by'];
   const lines = [head.join(',')];
@@ -5593,6 +7225,7 @@ document.addEventListener('click', async (ev) => {
     if (act === 'staffUser') { dlgStaffRenameUser(st); return; }
     if (act === 'staffDev') { dlgStaffDevices(st); return; }
     if (act === 'staffPkgs') { dlgStaffPackages(st); return; }
+  if (act === 'staffQuota') { dlgStaffQuota(st); return; }
     if (act === 'staffDel') { dlgStaffDelete(st); return; }
     if (act === 'staffSusp') {
       if (!(await dlgConfirm(t('staff.suspend'), esc(t('staff.susp.confirm', { user: st.username })), t('staff.suspend'), true))) return;
@@ -5606,6 +7239,34 @@ document.addEventListener('click', async (ev) => {
     }
   }
   if (act === 'reload') { refreshAll(); return; }
+  if (act === 'stuRow') { dlgStudent(el.dataset.uid); return; }
+  if (act === 'stuMethod') { state.stuMethod = el.dataset.m; render(); return; }
+  if (act === 'stuState') { state.stuState = el.dataset.m; render(); return; }
+  if (act === 'stuName') { closeModal(); dlgStudentText(el.dataset.uid, 'name'); return; }
+  if (act === 'stuMail') { closeModal(); dlgStudentText(el.dataset.uid, 'mail'); return; }
+  if (act === 'stuNote') { closeModal(); dlgStudentText(el.dataset.uid, 'note'); return; }
+  if (act === 'stuMaxDev') { closeModal(); dlgStudentText(el.dataset.uid, 'maxdev'); return; }
+  if (act === 'stuDisable') { closeModal(); dlgStudentDisable(el.dataset.uid); return; }
+  if (act === 'stuDelete') { closeModal(); dlgStudentDelete(el.dataset.uid); return; }
+  if (act === 'stuEnable') {
+    const st = studentByUid(el.dataset.uid);
+    closeModal();
+    if (!st) return;
+    await run(async () => { await actStudentDisable(st, false, ''); toast(t('stu.enableDone'), 'ok'); await refreshAll(); });
+    return;
+  }
+  if (act === 'stuReset') {
+    const st = studentByUid(el.dataset.uid);
+    closeModal();
+    if (!st) return;
+    if (st.provider === 'google.com') { toast(t('stu.resetGoogle'), 'err'); return; }
+    await run(async () => { await actStudentReset(st); toast(t('stu.resetDone', { mail: st.email }), 'ok'); });
+    return;
+  }
+  if (act === 'stuExport') { exportStudents(); return; }
+  if (act === 'binDetails') { dlgBinDetails(el.dataset.id); return; }
+  if (act === 'binRestore') { dlgBinRestore(el.dataset.id); return; }
+  if (act === 'binPurge') { dlgBinPurge(el.dataset.id); return; }
   if (act === 'masterPw') { dlgMasterPassword(); return; }
   if (act === 'masterTest') { dlgMasterTest(); return; }
   if (act === 'pkgNew') { dlgPkg(null); return; }
@@ -5802,6 +7463,8 @@ document.addEventListener('submit', async (ev) => {
     const password = $('#st-pass').value || '';
     const maxDevices = Math.floor(Number($('#st-dev').value) || 1);
     const allPackages = $('#st-allpk').checked;
+    const unlimitedSubscribers = !!($('#st-unlim') && $('#st-unlim').checked);
+    const maxSubscribers = Math.floor(Number($('#st-maxsubs') && $('#st-maxsubs').value) || 0);
     const duration = ($('#st-dur') && $('#st-dur').value) || 'forever';
     const packages = $$('#st-pkgs input[data-pkg]').filter((i) => i.checked).map((i) => i.dataset.pkg);
     if (name.length < 2) { msg('#st-msg', t('staff.badName'), 'err'); return; }
@@ -5810,8 +7473,9 @@ document.addEventListener('submit', async (ev) => {
     if (password.length < 6) { msg('#st-msg', t('staff.badPass'), 'err'); return; }
     if (!(maxDevices >= 1 && maxDevices <= 5)) { msg('#st-msg', t('staff.dev.bad'), 'err'); return; }
     if (!allPackages && !packages.length) { msg('#st-msg', t('staff.pkgsEmpty'), 'err'); return; }
+    if (!unlimitedSubscribers && !(maxSubscribers >= 1 && maxSubscribers <= 100000)) { msg('#st-msg', t('staff.subs.bad'), 'err'); return; }
     await run(async () => {
-      const r = await actStaffCreate({ name, username, password, maxDevices, allPackages, packages, duration });
+      const r = await actStaffCreate({ name, username, password, maxDevices, allPackages, packages, duration, maxSubscribers, unlimitedSubscribers });
       closeModal();
       if (r && r.dry) { await refreshAll(); return; }
       toast(t('staff.created', { user: username }), 'ok');
@@ -5889,6 +7553,10 @@ document.addEventListener('change', (ev) => {
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-quick]');
   if (b) { const i = $('#nu-until'); if (i) i.value = addMonths(todayStr(), Number(b.dataset.quick)); }
+});
+document.addEventListener('input', (ev) => {
+  const el = ev.target;
+  if (el && el.id === 'stu-q') { state.stuQ = el.value; render(); }
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') { closeModal(); if (state.drawer) { state.drawer = null; render(); } }
