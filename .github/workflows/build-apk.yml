@@ -1708,9 +1708,9 @@ jobs:
           Source: "$src\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
           [Icons]
-          Name: "{group}\\M.Shaban"; Filename: "{app}\\m_shaban_app.exe"; WorkingDir: "{app}"
+          Name: "{group}\\M.Shaban"; Filename: "{app}\\m_shaban_app.exe"; WorkingDir: "{app}"; AppUserModelID: "com.mshaban.m_shaban_app"
           Name: "{group}\\{cm:UninstallProgram,M.Shaban}"; Filename: "{uninstallexe}"
-          Name: "{autodesktop}\\M.Shaban"; Filename: "{app}\\m_shaban_app.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+          Name: "{autodesktop}\\M.Shaban"; Filename: "{app}\\m_shaban_app.exe"; WorkingDir: "{app}"; Tasks: desktopicon; AppUserModelID: "com.mshaban.m_shaban_app"
 
           [Run]
           Filename: "{app}\\m_shaban_app.exe"; Description: "{cm:LaunchProgram,M.Shaban}"; Flags: nowait postinstall skipifsilent

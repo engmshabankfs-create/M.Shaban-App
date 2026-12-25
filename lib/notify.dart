@@ -20,6 +20,22 @@ const String kNewsChannelId = 'ms_news_v2';
 const String kNewsChannelName = 'أخبار M.Shaban';
 const String kNewsChannelDesc = 'نسخة جديدة من التطبيق أو أداة جديدة';
 
+/// Windows identifies a toast sender by an App User Model ID, and it only
+/// shows a toast when a Start Menu shortcut carries the same id. This is that
+/// id: the installer stamps it on the shortcut (see installer.iss in the
+/// build), and the app hands it to the notification plugin. The GUID is the
+/// plugin's own registration key for the tap callback; both are fixed for the
+/// life of the app, because changing either orphans every toast already sent.
+const String kWindowsAppUserModelId = 'com.mshaban.m_shaban_app';
+const String kWindowsToastGuid = '2f6b0f3a-9c4d-4f27-8f5e-1b7a6d3c8e21';
+
+/// Windows has no notification permission to ask for: a toast either has a
+/// matching shortcut or it is dropped.
+bool get _windows => Platform.isWindows;
+
+/// Where the news can be posted at all.
+bool get notificationsSupported => Platform.isAndroid || Platform.isWindows;
+
 /// The id the news used to be posted on. Kept only so it can be deleted.
 const String _oldChannelId = 'ms_news';
 
@@ -88,11 +104,20 @@ bool _ready = false;
 /// Sets up the channel. Safe to call more than once, and safe in the
 /// background isolate the periodic check runs in.
 Future<void> initNotifications() async {
-  if (!Platform.isAndroid || _ready) return;
+  if (!notificationsSupported || _ready) return;
   const android = AndroidInitializationSettings(kNotificationIcon);
   try {
     await _plugin.initialize(
-      settings: const InitializationSettings(android: android),
+      settings: InitializationSettings(
+        android: Platform.isAndroid ? android : null,
+        windows: _windows
+            ? const WindowsInitializationSettings(
+                appName: 'M.Shaban',
+                appUserModelId: kWindowsAppUserModelId,
+                guid: kWindowsToastGuid,
+              )
+            : null,
+      ),
       // A tap is routed by payload. A new version can be installed from the
       // phone's notification shade even if the app itself never opens.
       onDidReceiveNotificationResponse: (response) {
@@ -111,6 +136,10 @@ Future<void> initNotifications() async {
         }
       },
     );
+    if (!Platform.isAndroid) {
+      _ready = true;
+      return;
+    }
     final impl = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     await impl?.createNotificationChannel(kNewsChannel);
@@ -130,6 +159,8 @@ Future<void> initNotifications() async {
 
 /// Whether the app may post a notification right now.
 Future<bool> notificationsAllowed() async {
+  // A Windows toast has no permission to check: it appears or it does not.
+  if (_windows) return true;
   if (!Platform.isAndroid) return false;
   await initNotifications();
   try {
@@ -163,7 +194,7 @@ Future<bool> askNotifications() async {
 /// asked, so a tap on an update notice while the app was closed opened the app
 /// and nothing else. This is the asking.
 Future<String?> takeLaunchPayload() async {
-  if (!Platform.isAndroid) return null;
+  if (!notificationsSupported) return null;
   await initNotifications();
   try {
     final details = await _plugin.getNotificationAppLaunchDetails();
@@ -210,9 +241,10 @@ Future<void> showNews({
   required String body,
   String? payload,
 }) async {
-  if (!Platform.isAndroid) return;
+  if (!notificationsSupported) return;
   await initNotifications();
   const details = NotificationDetails(
+    windows: WindowsNotificationDetails(),
     android: AndroidNotificationDetails(
       kNewsChannelId,
       kNewsChannelName,

@@ -27,6 +27,26 @@ void main() {
     expect(kNewsChannel.id, kNewsChannelId);
   });
 
+  test('the Windows toast id is the one the installer stamps on the shortcut',
+      () {
+    expect(kWindowsAppUserModelId, 'com.mshaban.m_shaban_app');
+    // Windows drops a toast whose App User Model ID has no Start Menu shortcut
+    // carrying it, with no error anywhere. The installer and the app have to
+    // name the same id, so the build file is read here rather than trusted.
+    final workflow = File('.github/workflows/build-apk.yml').readAsStringSync();
+    final stamps = RegExp(r'AppUserModelID: "([^"]+)"')
+        .allMatches(workflow)
+        .map((m) => m.group(1))
+        .toSet();
+    expect(stamps, contains(kWindowsAppUserModelId),
+        reason: 'the shortcut and the app must name one id');
+    // The plugin's activation key: a GUID, fixed for the life of the app.
+    expect(
+        RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+            .hasMatch(kWindowsToastGuid),
+        isTrue);
+  });
+
   test('a payload points at one thing, and an unknown one points nowhere', () {
     expect(routePayload('update').target, NotificationTarget.update);
     expect(routePayload('tools').target, NotificationTarget.tools);

@@ -125,7 +125,9 @@ String newestVersion(String feedVersion, String? published) {
 /// version and at most one for tools that were not there before. Everything
 /// already announced is remembered, so the same news never repeats.
 Future<void> checkForNews({bool foreground = false}) async {
-  if (!Platform.isAndroid) return;
+  // Windows posts the same toast through the same plugin; there is no
+  // WorkManager there, so the check runs when the app opens.
+  if (!notificationsSupported) return;
   final feed = await _fetchFeed();
 
   // The release notes on GitHub are the authority on what was published; the
