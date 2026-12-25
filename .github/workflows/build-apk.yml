@@ -233,6 +233,21 @@ jobs:
             | od -An -tx1 | tr -d ' \n' | grep -qi '^89504e470d0a1a0a$' \
             || { echo "::error::ic_notification.png is not a PNG"; exit 1; }
           echo "notification icon: $(wc -c < android/app/src/main/res/drawable/ic_notification.png) bytes"
+          # The icon is named only from Dart (kNotificationIcon) and from the
+          # send payload, and the release build shrinks resources: a name that
+          # nothing in the manifest or the XML refers to is dropped, and the
+          # notification then shows the launcher icon. 1.3.12 shipped exactly
+          # that way. This meta-data is the reference that keeps it, and it is
+          # also what Android reads for a notification the system draws itself,
+          # so one line fixes the icon and the shrinking together.
+          sed -i 's|</application>|        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_notification" />\n    </application>|' "$m"
+          grep -q 'default_notification_icon' "$m" \
+            || { echo "::error::the notification icon is not named in the manifest, so the build will shrink it away"; exit 1; }
+          # Belt and braces: an explicit keep rule, so the resource survives
+          # even if that reference is ever dropped.
+          mkdir -p android/app/src/main/res/raw
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_notification" />' > android/app/src/main/res/raw/keep.xml
+          cat android/app/src/main/res/raw/keep.xml
           # A literal colour in android:drawable is rejected from v21 on, so the
           # window background is a plain rectangle shape filled with the colour.
           for d in drawable drawable-v21; do
@@ -557,6 +572,24 @@ jobs:
           "$aapt2" dump resources "$apk" | grep -q 'ic_launcher' \
             || { echo '::error::the launcher icon is not in the APK resources'; exit 1; }
 
+      - name: Check the notification icon is inside the APK
+        # A file on disk before the build proves nothing about the package: the
+        # release build shrinks resources, and 1.3.12 shipped without this one
+        # while every earlier check passed. This reads the built APK.
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          aapt2=$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          [ -n "$aapt2" ] || { echo '::error::aapt2 not found'; exit 1; }
+          res=$("$aapt2" dump resources "$apk")
+          grep -i 'ic_notification' <<< "$res" | head -3 || true
+          grep -q 'drawable/ic_notification' <<< "$res" \
+            || { echo '::error::drawable/ic_notification is not in the APK: every notification would show the launcher icon'; exit 1; }
+          man=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+          grep -q 'default_notification_icon' <<< "$man" \
+            || { echo '::error::the APK manifest carries no default_notification_icon'; exit 1; }
+          echo 'the notification icon is in the package and named in the manifest'
+
       - name: Check both architectures are inside the universal APK
         # Proves the file really is universal, and that no emulator-only
         # architecture is padding it out, before it can be published.
@@ -597,10 +630,6 @@ jobs:
           # rather than assumed.
           grep -q 'android.permission.POST_NOTIFICATIONS' "$f" \
             || { echo "::error::POST_NOTIFICATIONS is missing from the merged manifest"; exit 1; }
-          # The icon the notifications name has to be in the package: a name
-          # that resolves to nothing is a notification with a blank icon.
-          test -f android/app/src/main/res/drawable/ic_notification.png \
-            || { echo "::error::ic_notification.png is missing from the resources"; exit 1; }
           # The background check is a WorkManager job: without these two the
           # phone never runs it after a restart, or never wakes for it at all,
           # and the notification he asked for quietly stops existing.
