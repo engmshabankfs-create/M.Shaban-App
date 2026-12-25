@@ -713,10 +713,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: Read the Windows version already on the release
+        id: winver
+        # This job publishes the phone file and the notes. The Windows installer
+        # comes from the other job, minutes later, so the notes must not claim a
+        # Windows build that is not on the release yet: the app reads that line,
+        # downloads what is still the previous installer, installs the version
+        # it already had, and offers the same update again. So the line is
+        # carried over untouched here, and the Windows job writes it when its
+        # file is really up.
+        run: |
+          set -euo pipefail
+          v=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/${{ github.repository }}/releases/tags/apk-latest" \
+            | python3 -c 'import json,re,sys; body=(json.load(sys.stdin).get("body") or ""); m=re.search(r"windows-version:\s*v?([0-9]+(?:\.[0-9]+)*)", body, re.I); print(m.group(1) if m else "")' \
+            || true)
+          echo "windows version on the release: ${v:-<none>}"
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+
       - name: Publish the APK
-        # On for 1.3.20: he said publish. The push below and the Windows upload
-        # are switched with it.
-        if: true
+        # Off again after 1.3.20: nothing publishes until he names the version.
+        # The push below and the Windows upload are switched with it.
+        if: false
         # The in-app updater reads this release by tag and by the version line
         # in the notes, and picks its file by the asset names below, so those
         # names stay exactly as they are. Only the APKs are published from
@@ -731,7 +749,7 @@ jobs:
           body: |
             Latest APK of the M.Shaban engineering tools app.
             version: ${{ steps.version.outputs.value }}
-            windows-version: ${{ steps.version.outputs.value }}
+            windows-version: ${{ steps.winver.outputs.value }}
 
             **M.Shaban.apk** is the only phone file: both architectures are
             inside, so the same file installs on any Android phone, old or new.
@@ -746,7 +764,7 @@ jobs:
         #
         # The switch above is shared: this step goes off with it, or a build
         # that publishes nothing would announce a version nobody can download.
-        if: true
+        if: false
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           PUSH_TITLE: 'تحديث مطلوب من M.Shaban'
@@ -2111,7 +2129,7 @@ jobs:
         # This is the third switch, and it belongs with the other two: off for
         # a build that publishes nothing, or the release would carry a new
         # installer under a body that still names the old version.
-        if: always()
+        if: false
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -2135,5 +2153,17 @@ jobs:
           fi
           # shellcheck disable=SC2086
           gh release upload apk-latest $files --clobber --repo "$GITHUB_REPOSITORY"
+          # The installer is on the release now, so the notes may say so. This
+          # is the only place windows-version is written: before this line runs,
+          # the release keeps naming the Windows build that really exists.
+          ver="${{ steps.version.outputs.value }}"
+          body=$(gh release view apk-latest --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          if printf '%s' "$body" | grep -q '^windows-version:'; then
+            printf '%s\n' "$body" | sed -E "s/^windows-version:.*/windows-version: ${ver}/" > notes.txt
+          else
+            printf '%s\nwindows-version: %s\n' "$body" "$ver" > notes.txt
+          fi
+          gh release edit apk-latest --notes-file notes.txt --repo "$GITHUB_REPOSITORY"
+          gh release view apk-latest --repo "$GITHUB_REPOSITORY" --json body --jq .body | head -3
           gh release view apk-latest --repo "$GITHUB_REPOSITORY" --json assets \
             --jq '.assets[] | "\(.name) \(.size)"'
