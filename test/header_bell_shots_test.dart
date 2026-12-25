@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:m_shaban_app/auth_service.dart';
 import 'package:m_shaban_app/main.dart' show AppScope, AppState, RootShell;
+import 'package:m_shaban_app/settings_page.dart';
 import 'package:m_shaban_app/theme.dart';
 
 Future<void> _loadFonts() async {
@@ -121,4 +122,43 @@ void main() {
       size: const Size(1280, 720), ar: false, name: 'header_bell_en'));
   testWidgets('narrow desktop', (tester) => shot(tester,
       size: const Size(720, 620), ar: true, name: 'header_bell_narrow'));
+
+  Future<void> settingsShot(
+    WidgetTester tester, {
+    required bool ar,
+    required String name,
+  }) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(_loadFonts);
+    final state = _state(ar: ar);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: AppScope(
+          state: state,
+          child: MaterialApp(
+            theme: buildTheme(false),
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => Directionality(
+              textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+              child: child!,
+            ),
+            home: Scaffold(body: SettingsPage(showLockup: false, onBack: () {})),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await _precache(tester, find.byType(SettingsPage));
+    await tester.pump(const Duration(milliseconds: 400));
+    await _save(tester, key, name);
+  }
+
+  testWidgets('settings header arabic', (tester) =>
+      settingsShot(tester, ar: true, name: 'settings_back_ar'));
+  testWidgets('settings header english', (tester) =>
+      settingsShot(tester, ar: false, name: 'settings_back_en'));
 }

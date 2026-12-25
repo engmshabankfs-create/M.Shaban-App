@@ -89,19 +89,12 @@ class SettingsPage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(8, 6, 16, 18),
               child: SafeArea(
                 bottom: false,
-                child: Row(
+                // The way back keeps the right-hand corner in both
+                // languages, the corner the Arabic header already used, and
+                // the title stays centred on the band itself.
+                child: Stack(
                   children: [
-                    IconButton(
-                      onPressed:
-                          onBack ?? () => Navigator.of(context).maybePop(),
-                      icon: Icon(
-                        Directionality.of(context) == TextDirection.rtl
-                            ? Icons.arrow_forward_rounded
-                            : Icons.arrow_back_rounded,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Expanded(
+                    Center(
                       child: Text(
                         s.settings,
                         textAlign: TextAlign.center,
@@ -112,7 +105,19 @@ class SettingsPage extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 40),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        onPressed:
+                            onBack ?? () => Navigator.of(context).maybePop(),
+                        icon: Icon(
+                          state.ar
+                              ? Icons.arrow_forward_rounded
+                              : Icons.arrow_back_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
