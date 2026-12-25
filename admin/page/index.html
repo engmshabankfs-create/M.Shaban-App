@@ -2299,7 +2299,7 @@ const CFG = {
   adminEmail: 'eng.m.shaban.kfs@gmail.com',
   domain: 'subscribers.mshaban.app',
   staffDomain: 'staff.mshaban.app',
-  version: '2.6.0',
+  version: '2.6.1',
   scopes: [
     'https://www.googleapis.com/auth/cloud-platform',
     'https://www.googleapis.com/auth/identitytoolkit',
@@ -4583,11 +4583,31 @@ function studentSnapshot(st) {
   };
 }
 
-/* one row in the bin; the snapshot travels as JSON so the rules stay simple */
+/* who may see a bin row about these packages: every employee whose own
+   packages cover all of them, plus every employee who holds all packages. The
+   list is written on the row itself, because a rule cannot walk a subset for a
+   query: the screen asks for its own uid inside this list, and the rule checks
+   the same thing. A row with no packages belongs to nobody. */
+function binVisibleTo(pkgs) {
+  const want = (pkgs || []).map(String).filter(Boolean);
+  if (!want.length) return [];
+  return (state.staff || []).filter((s) => {
+    if (!s.uid) return false;
+    if (s.allPackages === true) return true;
+    const have = (s.packages || []).map(String);
+    return want.every((p) => have.indexOf(p) >= 0);
+  }).map((s) => String(s.uid));
+}
+
+/* one row in the bin; the snapshot travels as JSON so the rules stay simple.
+   The three fields the staff read rule needs sit on the row, not inside the
+   JSON: the packages the subscriber was on, who may see it, and a real
+   timestamp for when it was removed. */
 async function archiveAccount(snap) {
   const id = binId();
   const by = (state.session && state.session.email) || CFG.adminEmail;
-  await fsCreate('deleted', id, {
+  const pkgs = Array.isArray(snap.packages) ? snap.packages.map(String) : [];
+  const fields = {
     kind: strV(snap.kind || ''),
     uid: strV(snap.uid || ''),
     email: strV(snap.email || ''),
@@ -4597,10 +4617,13 @@ async function archiveAccount(snap) {
     deletedBy: strV(CFG.adminEmail),
     deletedByName: strV(by),
     deletedByRole: strV('admin'),
-    deletedAt: strV(new Date().toISOString()),
+    deletedAt: { timestampValue: new Date().toISOString() },
     source: strV('admin'),
     deleteOk: boolV(true),
-  });
+  };
+  if (pkgs.length) fields.packages = arrV(pkgs);
+  fields.visibleTo = arrV(binVisibleTo(pkgs));
+  await fsCreate('deleted', id, fields);
   return id;
 }
 

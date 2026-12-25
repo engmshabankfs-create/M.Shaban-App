@@ -1083,7 +1083,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.5.0',
+  version: '1.5.1',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -1376,12 +1376,12 @@ async function syncMember(email, sub) {
   await Promise.all(jobs);
 }
 
-async function fsQuery(collection, field, value, limit) {
+async function fsQuery(collection, field, value, limit, op) {
   return withToken(async (tok) => {
     const body = {
       structuredQuery: {
         from: [{ collectionId: collection }],
-        where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: String(value) } } },
+        where: { fieldFilter: { field: { fieldPath: field }, op: op || 'EQUAL', value: { stringValue: String(value) } } },
         limit: limit || 200,
       },
     };
@@ -2026,9 +2026,19 @@ function renderKeepPlace() {
    the add behaves exactly as it did before. */
 async function loadBin() {
   try {
-    /* the rows this employee wrote, by uid. The read rule uses the same field,
-       so the query and the rule agree on one test. */
-    state.bin = await fsQuery('deleted', 'deletedBy', myUid(), 200);
+    /* two questions, because a query can only name one field: the rows this
+       employee wrote himself (deletedBy == uid), and the rows the admin removed
+       inside his own packages (visibleTo holds his uid). The read rule allows
+       exactly these two, so both queries are provable and neither returns
+       anything he may not see. */
+    const mine = await fsQuery('deleted', 'deletedBy', myUid(), 200);
+    const shared = await fsQuery('deleted', 'visibleTo', myUid(), 200, 'ARRAY_CONTAINS');
+    const seen = {};
+    state.bin = mine.concat(shared).filter((r) => {
+      if (!r || !r._id || seen[r._id]) return false;
+      seen[r._id] = true;
+      return true;
+    });
   } catch (e) {
     state.bin = [];
     state.binAt = new Date().toISOString();    // no retry on every attempt
