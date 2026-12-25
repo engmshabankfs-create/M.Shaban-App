@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:m_shaban_app/notify.dart';
+import 'package:m_shaban_app/push.dart';
 
 void main() {
   test('the status-bar icon is a silhouette the build carries', () {
@@ -57,5 +58,21 @@ void main() {
       expect(routePayload(bad).target, NotificationTarget.unknown, reason: bad);
       expect(routePayload(bad).toolId, isNull, reason: bad);
     }
+  });
+
+  test('a notice payload also says which message the tap was for', () {
+    expect(routePayload('notices').target, NotificationTarget.notices);
+    expect(routePayload('notices').toolId, isNull);
+    final one = routePayload('notices:admin-42');
+    expect(one.target, NotificationTarget.notices);
+    expect(one.toolId, 'admin-42');
+  });
+
+  test('a pushed message keeps its own id, so a retry leaves one row', () {
+    expect(pushPayload({'route': 'notices', 'notice_id': 'admin-42'}),
+        'notices:admin-42');
+    expect(pushPayload({'route': 'notices'}), 'notices');
+    expect(pushPayload({'route': 'update', 'notice_id': 'x'}), 'update');
+    expect(pushPayload({}), isNull);
   });
 }

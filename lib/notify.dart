@@ -86,6 +86,10 @@ NotificationRoute routePayload(String payload) {
   if (payload == 'update') return const NotificationRoute(NotificationTarget.update);
   if (payload == 'tools') return const NotificationRoute(NotificationTarget.tools);
   if (payload == 'notices') return const NotificationRoute(NotificationTarget.notices);
+  // "notices:<id>": the list, and which message inside it the tap came for.
+  if (payload.startsWith('notices:') && payload.length > 8) {
+    return NotificationRoute(NotificationTarget.notices, payload.substring(8));
+  }
   if (payload.startsWith('tool:') && payload.length > 5) {
     return NotificationRoute(NotificationTarget.tool, payload.substring(5));
   }

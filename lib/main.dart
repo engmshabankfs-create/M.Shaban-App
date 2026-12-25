@@ -306,12 +306,16 @@ class AppState extends ChangeNotifier {
     }
     await _yieldToTheOpening();
     await _loadNotices();
-    await _drainPushNotices();
+    await drainPushNotices();
     // A push that arrives while the app is open draws its toast in push.dart
     // and lands here for the bell.
-    onPushNotice = (title, body, route) {
+    onPushNotice = (title, body, route, noticeId) {
+      // Keyed by the message's own id when it has one: a retried send that
+      // arrives twice still leaves one row in the bell.
       addNotice(AppNotice(
-        id: 'push-${DateTime.now().millisecondsSinceEpoch}',
+        id: (noticeId != null && noticeId.isNotEmpty)
+            ? noticeId
+            : 'push-${DateTime.now().millisecondsSinceEpoch}',
         kind: NoticeKind.general,
         title: title,
         body: body,
@@ -424,7 +428,7 @@ class AppState extends ChangeNotifier {
     favorites.clear();
     notices.clear();
     await _loadNotices();
-    await _drainPushNotices();
+    await drainPushNotices();
     await _loadFavorites();
     try {
       ar = await AccountScope.getBool('ms_lang_ar') ?? true;
@@ -530,7 +534,7 @@ class AppState extends ChangeNotifier {
   /// A push that arrived while the app was closed was left in a device-level
   /// queue by the background isolate, which has no account to file it under.
   /// The first start after it moves those lines into this account's bell.
-  Future<void> _drainPushNotices() async {
+  Future<void> drainPushNotices() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getStringList(kPushPendingKey);
@@ -994,16 +998,53 @@ class _RootShellState extends State<RootShell> {
           return;
         }
       case NotificationTarget.notices:
-        _openNotifications(context);
+        await _openNotifications(context, noticeId: route.toolId);
       case NotificationTarget.unknown:
-        break;
+        // A payload this build does not know still lands somewhere useful:
+        // the list, without marking anything read behind his back.
+        await _openNotifications(context, markAll: false);
     }
   }
 
-  void _openNotifications(BuildContext context) {
-    AppScope.of(context).markNoticesRead();
+  /// Opens the bell. With a notice id it lands on that message: it is marked
+  /// read, and the page scrolls to it. A tap can arrive before the message was
+  /// moved out of the queue the background isolate left, so the queue is
+  /// drained once here and looked at again; if it is still not there the list
+  /// still opens, never a dead end.
+  Future<void> _openNotifications(
+    BuildContext context, {
+    String? noticeId,
+    bool markAll = true,
+  }) async {
+    final state = AppScope.of(context);
+    if (noticeId == null) {
+      if (markAll) state.markNoticesRead();
+      if (!context.mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const NotificationsPage()),
+      );
+      return;
+    }
+    AppNotice? notice;
+    for (final n in state.notices) {
+      if (n.id == noticeId) {
+        notice = n;
+        break;
+      }
+    }
+    if (notice == null) {
+      await state.drainPushNotices();
+      for (final n in state.notices) {
+        if (n.id == noticeId) {
+          notice = n;
+          break;
+        }
+      }
+    }
+    if (notice != null) state.markNoticeRead(notice);
+    if (!context.mounted) return;
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const NotificationsPage()),
+      MaterialPageRoute(builder: (_) => NotificationsPage(focusId: noticeId)),
     );
   }
 

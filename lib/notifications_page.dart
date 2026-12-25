@@ -17,7 +17,10 @@ import 'update_check.dart';
 /// about: a tool opens the tool, an update opens the update sheet, and a plain
 /// message just marks itself read.
 class NotificationsPage extends StatelessWidget {
-  const NotificationsPage({super.key});
+  const NotificationsPage({super.key, this.focusId});
+
+  /// The message a tap came for: marked read already, and scrolled into view.
+  final String? focusId;
 
   @override
   Widget build(BuildContext context) {
@@ -40,19 +43,12 @@ class NotificationsPage extends StatelessWidget {
       ),
       body: state.notices.isEmpty
           ? _empty(context, s, c)
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              itemCount: state.notices.length + 1,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, i) => i == state.notices.length
-                  ? _phoneRows(context, s, c)
-                  : _tile(
-                      context,
-                      state,
-                      state.notices[i],
-                      s,
-                      c,
-                    ),
+          : _NoticeList(
+              notices: state.notices,
+              focusId: focusId,
+              footer: _phoneRows(context, s, c),
+              tileOf: (context, notice, focused) =>
+                  _tile(context, state, notice, s, c, focused: focused),
             ),
     );
   }
@@ -228,8 +224,9 @@ class NotificationsPage extends StatelessWidget {
     AppState state,
     AppNotice notice,
     S s,
-    AppColors c,
-  ) {
+    AppColors c, {
+    bool focused = false,
+  }) {
     final (icon, colour) = switch (notice.kind) {
       NoticeKind.update => (Icons.system_update_alt_rounded, kGreen),
       NoticeKind.tool => (Icons.grid_view_rounded, kBlue),
@@ -237,7 +234,7 @@ class NotificationsPage extends StatelessWidget {
       NoticeKind.general => (Icons.notifications_none_rounded, kAmber),
     };
 
-    return Material(
+    final card = Material(
       color: c.card,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
@@ -301,6 +298,16 @@ class NotificationsPage extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!focused) return card;
+    // The one he tapped wears a ring, so it is obvious which message the
+    // notification was about when the list is long.
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kBlue, width: 1.5),
+      ),
+      child: card,
     );
   }
 
@@ -424,6 +431,61 @@ class _PushRowState extends State<_PushRow> {
       body: body,
       action: _busy ? s.pushBusy : s.pushRetry,
       onTap: _retry,
+    );
+  }
+}
+
+/// The rows, plus the one the tap came for. A plain ListView cannot be told to
+/// scroll to an item, so the focused row carries a key and is scrolled to once
+/// the first frame is laid out.
+class _NoticeList extends StatefulWidget {
+  const _NoticeList({
+    required this.notices,
+    required this.focusId,
+    required this.footer,
+    required this.tileOf,
+  });
+
+  final List<AppNotice> notices;
+  final String? focusId;
+  final Widget footer;
+  final Widget Function(BuildContext, AppNotice, bool) tileOf;
+
+  @override
+  State<_NoticeList> createState() => _NoticeListState();
+}
+
+class _NoticeListState extends State<_NoticeList> {
+  final GlobalKey _focusKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focusId == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _focusKey.currentContext;
+      if (ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 250),
+        alignment: 0.1,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: widget.notices.length + 1,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, i) {
+        if (i == widget.notices.length) return widget.footer;
+        final notice = widget.notices[i];
+        final focused = widget.focusId != null && notice.id == widget.focusId;
+        final tile = widget.tileOf(context, notice, focused);
+        return focused ? KeyedSubtree(key: _focusKey, child: tile) : tile;
+      },
     );
   }
 }

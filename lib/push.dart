@@ -26,7 +26,20 @@ import 'update_check.dart' show kAppVersion;
 /// Called for a message that arrives while the app is open, so the bell can
 /// carry it too. The background isolate cannot reach the app's list, so it
 /// leaves the message in a device-level queue that the next start drains.
-void Function(String title, String body, String? route)? onPushNotice;
+void Function(String title, String body, String? route, String? noticeId)?
+    onPushNotice;
+
+/// The tap payload for a message. The route is what decides the screen; the
+/// id is which notice, so a tap can land on that one message inside the list.
+String? pushPayload(Map<String, dynamic> data) {
+  final route = data['route'];
+  if (route is! String || route.isEmpty) return null;
+  final id = data['notice_id'];
+  if (route == 'notices' && id is String && id.isNotEmpty) {
+    return 'notices:$id';
+  }
+  return route;
+}
 
 const String kPushChannelId = 'ms_push';
 const String kPushChannelName = 'رسائل M.Shaban';
@@ -255,8 +268,13 @@ Future<void> _rememberPush(RemoteMessage m) async {
   try {
     final prefs = await SharedPreferences.getInstance();
     final list = prefs.getStringList(kPushPendingKey) ?? <String>[];
+    // The admin screen's message carries its own id, and the same message can
+    // arrive twice when a run is retried: one id means one row in the bell.
+    final noticeId = m.data['notice_id'];
     list.add(jsonEncode(<String, String?>{
-      'id': 'push-${m.messageId ?? DateTime.now().millisecondsSinceEpoch}',
+      'id': (noticeId is String && noticeId.isNotEmpty)
+          ? noticeId
+          : 'push-${m.messageId ?? DateTime.now().millisecondsSinceEpoch}',
       'title': title,
       'body': body,
       'route': m.data['route'],
@@ -272,7 +290,10 @@ Future<void> _rememberPush(RemoteMessage m) async {
 
 /// What the app does with a message in any state.
 void _handle(RemoteMessage m, {required bool fromTap}) {
-  final payload = m.data['route'];
+  final payload = pushPayload(m.data);
+  final noticeId = m.data['notice_id'] is String
+      ? m.data['notice_id'] as String
+      : null;
   if (fromTap) {
     if (payload is String && payload.isNotEmpty) {
       final handler = onNotificationTap;
@@ -286,13 +307,13 @@ void _handle(RemoteMessage m, {required bool fromTap}) {
   final body = m.notification?.body ?? (m.data['body'] as String? ?? '');
   if (title.isEmpty && body.isEmpty) return;
   final tell = onPushNotice;
-  if (tell != null) tell(title, body, payload is String ? payload : null);
+  if (tell != null) tell(title, body, payload, noticeId);
   _local.show(
     id: (m.messageId ?? '').hashCode & 0x7fffffff,
     title: title,
     body: body,
     notificationDetails: const NotificationDetails(android: kPushDetails),
-    payload: payload is String ? payload : null,
+    payload: payload,
   );
 }
 
