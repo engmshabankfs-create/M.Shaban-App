@@ -28,6 +28,11 @@ on:
         required: false
         default: 'notices'
         type: string
+      notice_id:
+        description: 'معرّف الرسالة (اختياري، بيتولد في صفحة الأدمن)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -48,6 +53,7 @@ jobs:
           PUSH_TITLE: ${{ github.event_name == 'release' && github.event.release.name || inputs.title }}
           PUSH_BODY: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.body }}
           PUSH_ROUTE: ${{ github.event_name == 'release' && 'update' || inputs.route }}
+          PUSH_NOTICE_ID: ${{ github.event_name == 'release' && '' || inputs.notice_id }}
         run: |
           set -euo pipefail
           if [ -z "${FIREBASE_SERVICE_ACCOUNT// /}" ]; then

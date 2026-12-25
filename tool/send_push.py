@@ -72,12 +72,18 @@ def tokens(token):
     return out
 
 
-def send(token, device, title, body, route):
+def send(token, device, title, body, route, notice_id=''):
+    data = {'route': route}
+    if notice_id:
+        data['notice_id'] = notice_id
     message = {
         'message': {
             'token': device,
+            # The whole message rides in the notification body: the app stores
+            # it in the bell as it is, so the notifications page can show a long
+            # notice in full even though the shade only previews it.
             'notification': {'title': title, 'body': body},
-            'data': {'route': route},
+            'data': data,
             'android': {
                 'priority': 'high',
                 'notification': {
@@ -102,19 +108,37 @@ def main():
     title = os.environ.get('PUSH_TITLE', '').strip()
     body = os.environ.get('PUSH_BODY', '').strip()
     route = os.environ.get('PUSH_ROUTE', 'notices').strip() or 'notices'
+    notice_id = os.environ.get('PUSH_NOTICE_ID', '').strip()
     if not title or not body:
         raise SystemExit('a push needs a title and a body')
+
+    # FCM caps a message at 4 KB, and Arabic costs two bytes a character, so
+    # the ceiling is stated here instead of failing inside Google with a
+    # message nobody can read. The admin page shows the same numbers.
+    if len(body) > 1500 or len(body.encode('utf-8')) > 3000:
+        raise SystemExit(
+            'the message is too long: %d characters, %d bytes (limit 1500 '
+            'characters / 3000 bytes)'
+            % (len(body), len(body.encode('utf-8'))))
+    if len(title) > 80:
+        raise SystemExit('the title is too long: %d characters (limit 80)'
+                         % len(title))
+    print('title=%d chars body=%d chars/%d bytes notice_id=%s'
+          % (len(title), len(body), len(body.encode('utf-8')),
+             notice_id or '-'))
 
     token = access_token(sa)
     devices = tokens(token)
     print('registered devices: %d' % len(devices))
     if not devices:
-        print('nothing to send to: no device has registered a token yet')
-        return 0
+        # He pressed send and no phone has a token: that is a failed send, not
+        # a quiet success. It reads that way in the run.
+        print('::error::nothing to send to: no device has registered a token yet')
+        return 1
 
     sent, pruned, failed = 0, 0, 0
     for d in devices:
-        status, text = send(token, d['token'], title, body, route)
+        status, text = send(token, d['token'], title, body, route, notice_id)
         if status == 200:
             sent += 1
             print('sent  %s… (%s)' % (d['token'][:12], d['appVersion'] or '?'))
@@ -139,6 +163,11 @@ def main():
     print('registered=%d sent=%d pruned=%d failed=%d'
           % (len(devices), sent, pruned, failed))
     if failed:
+        print('::error::%d of %d sends failed: the message did not reach every '
+              'device' % (failed, len(devices)))
+        return 1
+    if sent == 0:
+        print('::error::no message was sent: every stored token was dead')
         return 1
     return 0
 
