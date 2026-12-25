@@ -268,6 +268,10 @@ void _handle(RemoteMessage m, {required bool fromTap}) {
 /// is closed comes here, and it has to set up its own plugins first.
 @pragma('vm:entry-point')
 Future<void> pushBackgroundHandler(RemoteMessage message) async {
+  // A message that carries a notification block is already drawn by Android
+  // itself, and drawing it again here is the second copy that appeared under
+  // the first in the shade. Only a data-only message needs this handler.
+  if (message.notification != null) return;
   await Firebase.initializeApp();
   await initNotifications();
   await _local.initialize(
