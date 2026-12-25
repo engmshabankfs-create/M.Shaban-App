@@ -25,6 +25,16 @@ import 'theme.dart';
 /// The subscription document is checked once before the first byte is served,
 /// and watched for the whole lesson: if the account stops being active, the
 /// video is torn down and the screen locks in Arabic.
+/// Whether the lesson may keep playing right now: the account is on and its
+/// term has not run out.
+///
+/// Read from the state the app already holds, so a term that ends in the middle
+/// of a lesson is noticed on the spot, without waiting for a network read. A
+/// check that fails because the connection dropped changes nothing here: the
+/// stored state stands, and a subscriber in good standing is never interrupted
+/// by bad signal.
+bool lessonMayPlay(Subscriptions subs) => subs.me?.open ?? false;
+
 class PlayerPage extends StatefulWidget {
   const PlayerPage({
     super.key,
@@ -56,6 +66,13 @@ enum _Phase { checking, playing, locked, failed }
 class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   _Phase _phase = _Phase.checking;
   VideoServer? _server;
+
+  /// Watches the term while the lesson plays. The subscription document is
+  /// re-read on its own five-minute beat (Subscriptions.startWatch); this is
+  /// the free half: the date the app already holds, read every half minute, so
+  /// a term that ends at 21:00 stops a lesson at 21:00 rather than whenever
+  /// the next read lands.
+  Timer? _expiry;
   WebViewEnvironment? _environment;
   InAppWebViewController? _web;
 
@@ -138,6 +155,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _expiry?.cancel();
+    _expiry = null;
     widget.subs.stopWatch();
     widget.subs.removeListener(_onSubs);
     _guard?.cancel();
@@ -150,7 +169,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   void _onSubs() {
     if (!mounted) return;
-    if (!widget.subs.active && _phase != _Phase.locked) {
+    // The term counts as much as the flag: an account whose last day has passed
+    // is closed, whatever `active` still says.
+    if (!lessonMayPlay(widget.subs) && _phase != _Phase.locked) {
       _lock();
     }
   }
@@ -201,6 +222,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     // lock goes on here - before the server starts and before a byte of video
     // exists - and comes off in dispose, after the screen behind has painted.
     await lockCaptureForPlayer();
+    _expiry ??= Timer.periodic(const Duration(seconds: 30), (_) {
+      if (_phase == _Phase.playing && !lessonMayPlay(widget.subs)) _lock();
+    });
     // The check before the first byte. A stale session that lost its
     // subscription never reaches the key, let alone the video.
     _stageTo('التحقق من الاشتراك');
