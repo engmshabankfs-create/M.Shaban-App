@@ -541,6 +541,30 @@ class AuthService extends ChangeNotifier {
     return remote ?? account;
   }
 
+  /// The URL the profile write PATCHes, with the mask that names its fields.
+  ///
+  /// A PATCH with no mask replaces the whole document: every field the body
+  /// does not carry is deleted, and a record that holds anything this app does
+  /// not know about would be refused outright once the rules only allow these
+  /// three. The mask says exactly what is written, the same way the devices and
+  /// the app lock are written.
+  static String profilePatchUrl(String uid) =>
+      'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/'
+      '(default)/documents/users/$uid'
+      '?updateMask.fieldPaths=name'
+      '&updateMask.fieldPaths=email'
+      '&updateMask.fieldPaths=phone';
+
+  /// The three fields the profile write carries, named exactly as the mask
+  /// names them.
+  static Map<String, dynamic> profilePatchBody(AuthUser account) => {
+        'fields': {
+          'name': {'stringValue': account.name},
+          'email': {'stringValue': account.email},
+          'phone': {'stringValue': account.phone},
+        },
+      };
+
   /// Writes name, email and mobile to `users/<uid>` in the project's database.
   /// Silent: a missing database or a blocked write leaves the account working
   /// with the copy on the device.
@@ -558,24 +582,11 @@ class AuthService extends ChangeNotifier {
       final client = HttpClient()
         ..connectionTimeout = const Duration(seconds: 15);
       try {
-        final url = Uri.parse(
-            'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents/users/${account.id}');
-        final request = await client.patchUrl(url);
+        final request = await client
+            .patchUrl(Uri.parse(profilePatchUrl(account.id)));
         request.headers.contentType = ContentType.json;
         request.headers.set('Authorization', 'Bearer $token');
-        request.write(jsonEncode({
-          'fields': {
-            'name': {
-              'stringValue': account.name,
-            },
-            'email': {
-              'stringValue': account.email,
-            },
-            'phone': {
-              'stringValue': account.phone,
-            },
-          },
-        }));
+        request.write(jsonEncode(profilePatchBody(account)));
         final response = await request.close();
         await response.drain<void>();
       } finally {
