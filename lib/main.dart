@@ -901,6 +901,13 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     onNotificationTap = _onNotificationPayload;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      // A push the app was started by. FCM answers this once, and the answer
+      // can come before this screen exists - push.dart holds it for exactly
+      // that case instead of dropping it.
+      final tapped = takePushTapPayload();
+      if (tapped != null) await _onNotificationPayload(tapped);
+      if (!mounted) return;
+      // A notification the app drew itself: that plugin keeps its payload.
       final launched = await takeLaunchPayload();
       if (!mounted) return;
       if (launched != null) await _onNotificationPayload(launched);

@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -28,6 +30,21 @@ import 'update_check.dart' show kAppVersion;
 /// leaves the message in a device-level queue that the next start drains.
 void Function(String title, String body, String? route, String? noticeId)?
     onPushNotice;
+
+/// A tap that arrived before the app had anywhere to put it.
+///
+/// `getInitialMessage` answers once, and it can answer before the screen that
+/// handles a tap exists: the app starts, push setup runs, and only later does
+/// the shell build. When that happens the payload waits here instead of being
+/// dropped, and the shell asks for it on its first frame.
+String? _tapBeforeShell;
+
+/// The tap that started this app, if the shell was not up in time. Read once.
+String? takePushTapPayload() {
+  final p = _tapBeforeShell;
+  _tapBeforeShell = null;
+  return p;
+}
 
 /// The tap payload for a message. The route is what decides the screen; the
 /// id is which notice, so a tap can land on that one message inside the list.
@@ -295,9 +312,14 @@ void _handle(RemoteMessage m, {required bool fromTap}) {
       ? m.data['notice_id'] as String
       : null;
   if (fromTap) {
-    if (payload is String && payload.isNotEmpty) {
+    if (payload != null && payload.isNotEmpty) {
       final handler = onNotificationTap;
-      if (handler != null) handler(payload);
+      if (handler != null) {
+        handler(payload);
+      } else {
+        // Nothing is listening yet: keep it for the first frame.
+        _tapBeforeShell = payload;
+      }
     }
     return;
   }
@@ -321,6 +343,11 @@ void _handle(RemoteMessage m, {required bool fromTap}) {
 /// is closed comes here, and it has to set up its own plugins first.
 @pragma('vm:entry-point')
 Future<void> pushBackgroundHandler(RemoteMessage message) async {
+  // This isolate is a second Dart engine with no plugins behind it. Without
+  // this line SharedPreferences throws MissingPluginException, the write below
+  // is swallowed by its own catch, and the message never reaches the bell -
+  // which is exactly what a notice that arrived while the app was closed did.
+  DartPluginRegistrant.ensureInitialized();
   // The bell has to know about this message even when Android draws it, and
   // this isolate has no app to tell: the line waits in a device-level queue and
   // the next start moves it into the account's own list.
@@ -385,7 +412,7 @@ Future<void> startPush({
 
     final token = await messaging.getToken();
     if (token != null && token.isNotEmpty) {
-      await _writeAndRecord(token: token, uid: uid, email: email, idToken: idToken);
+      await _writeUntilLanded(token: token, uid: uid, email: email, idToken: idToken);
     } else {
       // No token from FCM means nothing was written and nothing will arrive.
       // That used to leave no trace at all.
@@ -396,7 +423,7 @@ Future<void> startPush({
     // follows, and so does the state, so a device never goes silent without
     // saying so.
     messaging.onTokenRefresh.listen((fresh) async {
-      await _writeAndRecord(token: fresh, uid: uid, email: email, idToken: idToken);
+      await _writeUntilLanded(token: fresh, uid: uid, email: email, idToken: idToken);
     });
   } catch (e) {
     DartLog.line('dart: push setup failed: $e');
@@ -405,7 +432,7 @@ Future<void> startPush({
 }
 
 /// Writes one token document and records what really happened to it.
-Future<void> _writeAndRecord({
+Future<bool> _writeAndRecord({
   required String token,
   required String? uid,
   required String? email,
@@ -427,6 +454,40 @@ Future<void> _writeAndRecord({
   );
   await recordPushState(pushOutcome(status, hadAccount: had));
   DartLog.line('dart: push token written ($status)');
+  return status != null && status >= 200 && status < 300;
+}
+
+/// Writes the token until the document really takes it.
+///
+/// The first attempt can fail for reasons that have nothing to do with the
+/// phone being wrong: the session's idToken is being refreshed, the radio is
+/// still waking up, the request times out. Giving up there left a device whose
+/// document still named an older version, with nothing on the phone to say so
+/// and no second try until the next launch. Five attempts over about a minute
+/// covers a cold start on a slow connection.
+Future<void> _writeUntilLanded({
+  required String token,
+  required String? uid,
+  required String? email,
+  required Future<String?> Function() idToken,
+}) async {
+  const waits = <Duration>[
+    Duration(seconds: 3),
+    Duration(seconds: 6),
+    Duration(seconds: 12),
+    Duration(seconds: 20),
+    Duration(seconds: 30),
+  ];
+  for (var attempt = 0; attempt <= waits.length; attempt++) {
+    final landed = await _writeAndRecord(
+        token: token, uid: uid, email: email, idToken: idToken);
+    if (landed) return;
+    if (attempt == waits.length) break;
+    DartLog.line('dart: push token not written, retrying in '
+        '${waits[attempt].inSeconds}s');
+    await Future<void>.delayed(waits[attempt]);
+  }
+  DartLog.line('dart: push token still not written after retries');
 }
 
 /// Signs this device out of push.
