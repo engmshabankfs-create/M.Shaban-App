@@ -889,12 +889,13 @@ class RootShell extends StatefulWidget {
   State<RootShell> createState() => _RootShellState();
 }
 
-class _RootShellState extends State<RootShell> {
+class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   int _index = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // A tap on a notification is routed here whether the app was open or was
     // started by the tap: one place decides what a payload points at.
     onNotificationTap = _onNotificationPayload;
@@ -913,6 +914,17 @@ class _RootShellState extends State<RootShell> {
       if (!mounted) return;
       _startUpdateChecks();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    // A message that arrived while the app sat in the background was left in
+    // the device queue by the background isolate, which has no account to file
+    // it under. Coming back to the front is the moment to move it into the
+    // bell - not only the next cold start, which may be days away.
+    if (!mounted) return;
+    AppScope.of(context).drainPushNotices();
   }
 
   Timer? _updateFirst;
@@ -953,6 +965,7 @@ class _RootShellState extends State<RootShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _updateFirst?.cancel();
     _updateEvery?.cancel();
     super.dispose();
