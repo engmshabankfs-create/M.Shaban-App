@@ -54,5 +54,8 @@ jobs:
             echo "::error::the secret FIREBASE_SERVICE_ACCOUNT is not set. Add the service account JSON as a repository secret with exactly that name."
             exit 1
           fi
-          pip install --quiet google-auth
+          # google.auth.transport.requests is what the sender uses, and it
+          # imports requests: installing google-auth alone left the send
+          # failing on a missing module before it ever reached Firestore.
+          pip install --quiet 'google-auth[requests]'
           python3 tool/send_push.py
