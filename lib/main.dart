@@ -929,11 +929,12 @@ class _RootShellState extends State<RootShell> {
           id: 'update-${update.version}',
           kind: NoticeKind.update,
           title: state.ar
-              ? 'نسخة جديدة من M.Shaban'
-              : 'A new version of M.Shaban',
+              ? 'تحديث مطلوب من M.Shaban'
+              : 'Update required for M.Shaban',
           body: state.ar
-              ? 'الإصدار ${update.version} نزل. دوس لتحديث التطبيق.'
-              : 'Version ${update.version} is out. Tap to update.',
+              ? 'الإصدار ${update.version} لازم يتثبّت عشان التطبيق يشتغل. دوس هنا.'
+              : 'Version ${update.version} has to be installed for the app to '
+                  'work. Tap here.',
           updateAvailable: true,
         ));
       },

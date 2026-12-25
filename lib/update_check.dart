@@ -299,26 +299,31 @@ class _Words {
   final bool ar;
   final bool windows;
 
-  String get title => ar ? 'تحديث جديد' : 'Update available';
+  String get title => ar ? 'تحديث مطلوب' : 'Update required';
   String body(String v) {
     if (windows) {
       return ar
-          ? 'فيه نسخة أحدث من البرنامج ($v). هنزّلها وأفتح المثبت على طول، '
-              'كمّل خطوات التثبيت والبرنامج هيرجع يفتح لوحده.'
-          : 'A newer version ($v) is available. It downloads and the installer '
-              'opens by itself; finish the steps and the app reopens.';
+          ? 'الإصدار ($v) لازم يتثبّت الأول، والبرنامج مش هيشتغل قبل كده. '
+              'هنزّله وأفتح المثبت على طول، كمّل خطوات التثبيت والبرنامج '
+              'هيرجع يفتح لوحده.'
+          : 'Version $v has to be installed first; the app does not work '
+              'until it is. It downloads and the installer opens by itself; '
+              'finish the steps and the app reopens.';
     }
     return ar
-        ? 'يوجد إصدار أحدث ($v). هل تريد التحديث الآن؟'
-        : 'A newer version ($v) is available. Update now?';
+        ? 'الإصدار ($v) لازم يتثبّت الأول، والتطبيق مش هيشتغل قبل كده. '
+            'دوس تحديث وهو هينزّل ويثبّت لوحده.'
+        : 'Version $v has to be installed first; the app does not work until '
+            'it is. Tap Update and it downloads and installs by itself.';
   }
 
-  String get update => ar ? 'تحديث' : 'Update';
+  String get update => ar ? 'تحديث الآن' : 'Update now';
   String get retry => ar ? 'حاول تاني' : 'Try again';
   String get closeForNow => ar ? 'بعد كده' : 'Not now';
   String get stillOld => ar
-      ? 'التطبيق هيفضل على النسخة القديمة لحد ما التحديث يتم.'
-      : 'The app stays on the old version until the update goes through.';
+      ? 'التطبيق مش هيشتغل غير بعد ما التحديث يتم. جرّب تاني لما النت يرجع.'
+      : 'The app does not work until the update goes through. Try again when '
+          'the connection is back.';
   String get downloadHere => ar
       ? 'حمّل النسخة من هنا'
       : 'Download the build from here';

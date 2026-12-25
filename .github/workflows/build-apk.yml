@@ -744,8 +744,8 @@ jobs:
         if: true
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          PUSH_TITLE: 'نسخة جديدة من M.Shaban'
-          PUSH_BODY: 'الإصدار ${{ steps.version.outputs.value }} نزل. اضغط لتحديث التطبيق.'
+          PUSH_TITLE: 'تحديث مطلوب من M.Shaban'
+          PUSH_BODY: 'الإصدار ${{ steps.version.outputs.value }} لازم يتثبّت عشان التطبيق يشتغل. دوس هنا.'
           PUSH_ROUTE: 'update'
         run: |
           set -euo pipefail

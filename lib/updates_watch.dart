@@ -163,8 +163,8 @@ Future<void> checkForNews({bool foreground = false}) async {
     }
     await showNews(
       id: 1001,
-      title: 'نسخة جديدة من M.Shaban',
-      body: 'الإصدار $latest نزل. اضغط لتحديث التطبيق.',
+      title: 'تحديث مطلوب من M.Shaban',
+      body: 'الإصدار $latest لازم يتثبّت عشان التطبيق يشتغل. دوس هنا.',
       payload: 'update',
     );
     await prefs.setString(_seenVersion, latest);
