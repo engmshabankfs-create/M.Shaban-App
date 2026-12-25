@@ -139,6 +139,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _probe?.cancel();
     VideoServer.stop();
     unawaited(_wipeWebView());
+    unawaited(releaseCaptureAfterPlayer());
     super.dispose();
   }
 
@@ -191,10 +192,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     // A retry starts clean: the missing-component note belongs to one attempt.
     _needsWebView2 = false;
     _webView2Missing = false;
-    // Windows: the window is excluded from screen capture before a byte is
-    // served. The runner answers with what Windows actually holds, and that
-    // answer is in the startup log; nothing here waits on it.
-    unawaited(captureStatus(apply: true));
+    // The lesson is the one thing in this app that may not be captured, so the
+    // lock goes on here - before the server starts and before a byte of video
+    // exists - and comes off in dispose, after the screen behind has painted.
+    await lockCaptureForPlayer();
     // The check before the first byte. A stale session that lost its
     // subscription never reaches the key, let alone the video.
     _stageTo('التحقق من الاشتراك');

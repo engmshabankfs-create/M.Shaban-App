@@ -331,9 +331,15 @@ jobs:
           set -euo pipefail
           kt=$(find android/app/src/main/kotlin -name MainActivity.kt | head -1)
           test -n "$kt" || { echo "::error::MainActivity.kt not found"; exit 1; }
-          printf '%s\n' 'package com.mshaban.m_shaban_app' '' 'import android.media.AudioAttributes' 'import android.media.AudioManager' 'import android.os.Build' 'import android.os.Bundle' 'import android.view.WindowManager' 'import io.flutter.embedding.android.FlutterFragmentActivity' 'import io.flutter.embedding.engine.FlutterEngine' 'import io.flutter.plugin.common.MethodChannel' '' 'class MainActivity : FlutterFragmentActivity() {' '    override fun onCreate(savedInstanceState: Bundle?) {' '        // Which theme the app runs in is written by Flutter before it draws.' '        // Reading it here lets the launch window and Android 12 s own splash' '        // take the same colour, so nothing white appears before the intro.' '        val dark = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)' '            .getBoolean("flutter.ms_dark", false)' '        setTheme(if (dark) R.style.LaunchThemeDark else R.style.LaunchTheme)' '        super.onCreate(savedInstanceState)' '        // Nothing in this app is for a camera or a recorder. FLAG_SECURE makes' '        // every screenshot, screen recording, external-display mirror and ADB' '        // capture of it come out black, with no message and no warning.' '        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)' '        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {' '            // Internal audio capture gets silence: a recorder that grabs the' '            // device audio records nothing of the lesson.' '            val am = getSystemService(AUDIO_SERVICE) as AudioManager' '            am.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)' '        }' '    }' '' '    // The app updates itself, and which APK to download depends on what this' '    // phone can run: Build.SUPPORTED_ABIS is Android s own answer, most' '    // preferred first. Read here and handed to Dart, never guessed.' '    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {' '        super.configureFlutterEngine(flutterEngine)' '        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "m.shaban/abi")' '            .setMethodCallHandler { call, result ->' '                if (call.method == "supportedAbis") {' '                    result.success(Build.SUPPORTED_ABIS.toList())' '                } else if (call.method == "installedSplits") {' '                    // Whether this copy came from split APKs: the update flow' '                    // asks before it hands a single APK to the installer.' '                    // Read by reflection on purpose: the split-name fields' '                    // move between SDK levels, and a build that cannot see a' '                    // constant must not fail over a question this small.' '                    try {' '                        val ai = packageManager.getApplicationInfo(packageName, 0)' '                        val names = ai.javaClass.getField("splitNames").get(ai) as? Array<*>' '                        result.success(names?.mapNotNull { it as? String } ?: emptyList<String>())' '                    } catch (e: Exception) {' '                        result.success(emptyList<String>())' '                    }' '                } else if (call.method == "notificationSettings") {' '                    // The switch the app cannot flip itself: once a student has refused the permission, only this screen can give it back.' '                    try {' '                        startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)' '                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        result.success(false)' '                    }' '                } else if (call.method == "batterySettings") {' '                    // The system screen where this app can be exempted from' '                    // battery optimisation. Opened from Settings, never' '                    // asked for silently.' '                    try {' '                        startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        result.success(false)' '                    }' '                } else if (call.method == "batteryExempt") {' '                    // Doze only: the task killers some phones add are not in this answer.' '                    try {' '                        val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager' '                        result.success(pm.isIgnoringBatteryOptimizations(packageName))' '                    } catch (e: Exception) {' '                        result.success(null)' '                    }' '                } else if (call.method == "batteryRequest") {' '                    // The system s own one-tap exemption dialog for this app.' '                    try {' '                        startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)' '                            .setData(android.net.Uri.parse("package:" + packageName)))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        result.success(false)' '                    }' '                } else if (call.method == "manufacturer") {' '                    result.success(android.os.Build.MANUFACTURER)' '                } else if (call.method == "autostartSettings") {' '                    // No API and no dialog exists for this switch; the screen is the most any app can do.' '                    try {' '                        startActivity(android.content.Intent().setComponent(android.content.ComponentName(' '                            "com.miui.securitycenter",' '                            "com.miui.permcenter.autostart.AutoStartManagementActivity")))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        try {' '                            startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)' '                                .setData(android.net.Uri.parse("package:" + packageName)))' '                            result.success(true)' '                        } catch (e2: Exception) {' '                            result.success(false)' '                        }' '                    }' '                } else {' '                    result.notImplemented()' '                }' '            }' '    }' '}' > "$kt"
+          printf '%s\n' 'package com.mshaban.m_shaban_app' '' 'import android.media.AudioAttributes' 'import android.media.AudioManager' 'import android.os.Build' 'import android.os.Bundle' 'import android.view.WindowManager' 'import io.flutter.embedding.android.FlutterFragmentActivity' 'import io.flutter.embedding.engine.FlutterEngine' 'import io.flutter.plugin.common.MethodChannel' '' 'class MainActivity : FlutterFragmentActivity() {' '    override fun onCreate(savedInstanceState: Bundle?) {' '        // Which theme the app runs in is written by Flutter before it draws.' '        // Reading it here lets the launch window and Android 12 s own splash' '        // take the same colour, so nothing white appears before the intro.' '        val dark = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)' '            .getBoolean("flutter.ms_dark", false)' '        setTheme(if (dark) R.style.LaunchThemeDark else R.style.LaunchTheme)' '        super.onCreate(savedInstanceState)' '        // The app is capturable; only the lesson player is not. FLAG_SECURE' '        // is set and cleared from Dart while that one screen is open, so a' '        // screenshot of the tools, the catalogue or the settings works and' '        // the video still cannot be taken.' '        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {' '            // Internal audio capture gets silence: a recorder that grabs the' '            // device audio records nothing of the lesson.' '            val am = getSystemService(AUDIO_SERVICE) as AudioManager' '            am.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)' '        }' '    }' '' '    // The app updates itself, and which APK to download depends on what this' '    // phone can run: Build.SUPPORTED_ABIS is Android s own answer, most' '    // preferred first. Read here and handed to Dart, never guessed.' '    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {' '        super.configureFlutterEngine(flutterEngine)' '        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "m.shaban/abi")' '            .setMethodCallHandler { call, result ->' '                if (call.method == "supportedAbis") {' '                    result.success(Build.SUPPORTED_ABIS.toList())' '                } else if (call.method == "installedSplits") {' '                    // Whether this copy came from split APKs: the update flow' '                    // asks before it hands a single APK to the installer.' '                    // Read by reflection on purpose: the split-name fields' '                    // move between SDK levels, and a build that cannot see a' '                    // constant must not fail over a question this small.' '                    try {' '                        val ai = packageManager.getApplicationInfo(packageName, 0)' '                        val names = ai.javaClass.getField("splitNames").get(ai) as? Array<*>' '                        result.success(names?.mapNotNull { it as? String } ?: emptyList<String>())' '                    } catch (e: Exception) {' '                        result.success(emptyList<String>())' '                    }' '                } else if (call.method == "notificationSettings") {' '                    // The switch the app cannot flip itself: once a student has refused the permission, only this screen can give it back.' '                    try {' '                        startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)' '                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        result.success(false)' '                    }' '                } else if (call.method == "batterySettings") {' '                    // The system screen where this app can be exempted from' '                    // battery optimisation. Opened from Settings, never' '                    // asked for silently.' '                    try {' '                        startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        result.success(false)' '                    }' '                } else if (call.method == "batteryExempt") {' '                    // Doze only: the task killers some phones add are not in this answer.' '                    try {' '                        val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager' '                        result.success(pm.isIgnoringBatteryOptimizations(packageName))' '                    } catch (e: Exception) {' '                        result.success(null)' '                    }' '                } else if (call.method == "batteryRequest") {' '                    // The system s own one-tap exemption dialog for this app.' '                    try {' '                        startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)' '                            .setData(android.net.Uri.parse("package:" + packageName)))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        result.success(false)' '                    }' '                } else if (call.method == "manufacturer") {' '                    result.success(android.os.Build.MANUFACTURER)' '                } else if (call.method == "autostartSettings") {' '                    // No API and no dialog exists for this switch; the screen is the most any app can do.' '                    try {' '                        startActivity(android.content.Intent().setComponent(android.content.ComponentName(' '                            "com.miui.securitycenter",' '                            "com.miui.permcenter.autostart.AutoStartManagementActivity")))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        try {' '                            startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)' '                                .setData(android.net.Uri.parse("package:" + packageName)))' '                            result.success(true)' '                        } catch (e2: Exception) {' '                            result.success(false)' '                        }' '                    }' '                } else if (call.method == "captureLock") {' '                    // The player asks for the lock when it opens and gives it back when it closes. On the UI thread: window flags are not thread safe.' '                    val on = call.argument<Boolean>("on") ?: false' '                    runOnUiThread {' '                        if (on) {' '                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)' '                        } else {' '                            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)' '                        }' '                    }' '                    result.success(true)' '                } else {' '                    result.notImplemented()' '                }' '            }' '    }' '}' > "$kt"
           grep -q 'LaunchThemeDark' "$kt" || { echo "::error::MainActivity not patched"; exit 1; }
-          grep -q 'FLAG_SECURE' "$kt" || { echo "::error::the app does not block screenshots and recording"; exit 1; }
+          grep -q 'captureLock' "$kt" || { echo "::error::the player cannot ask for the screenshot lock"; exit 1; }
+          # The lock belongs to the player alone: exactly one place sets it, and
+          # a second one (a blanket addFlags in onCreate) makes the whole app
+          # uncapturable again.
+          flag_count=$(grep -c 'window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)' "$kt" || true)
+          [ "$flag_count" = "1" ] \
+            || { echo "::error::FLAG_SECURE must be set in exactly one place, by the player; found $flag_count"; exit 1; }
           # The recents card draws the icon in its own header from the task
           # description. With none it falls back to Android's default robot,
           # whatever the launcher entry looks like - which is exactly what he
@@ -1315,6 +1321,12 @@ jobs:
 
           // What the last attempt produced. The log writes it, and the app's
           // own screen reads it back over the m.shaban/capture channel.
+          // Whether the window should be excluded right now. The app starts
+          // capturable and only the lesson player asks for the lock, so this is
+          // 0 until Dart asks for it. The worker thread below re-applies the
+          // flag, and it has to respect this or it would put back the exclusion
+          // the player just released.
+          int g_captureWanted = 0;
           int g_captureSet = 0;
           int g_captureApplied = 0;
           int g_captureAffinity = 0;
@@ -1357,6 +1369,9 @@ jobs:
           // Set it, then ask Windows what it now holds: the return value alone
           // has been wrong before, and the read-back is the fact.
           void MShabanCaptureApply(HWND top) {
+            if (g_captureWanted == 0) {
+              return;
+            }
             ++g_captureAttempts;
             if (g_captureBuild == 0) {
               g_captureBuild = MShabanWindowsBuild();
@@ -1387,6 +1402,40 @@ jobs:
                           g_captureSet, g_captureAffinity, g_captureApplied,
                           g_captureError, g_captureBuild, g_captureAttempts);
             }
+          }
+
+          // The player asks for the lock when it opens and gives it back when it
+          // closes. WDA_NONE is the only value that means "capturable again".
+          void MShabanCaptureSet(HWND top, int on) {
+            g_captureWanted = on != 0 ? 1 : 0;
+            if (g_captureWanted != 0) {
+              MShabanCaptureApply(top);
+              return;
+            }
+            ++g_captureAttempts;
+            if (top == nullptr || !::IsWindow(top)) {
+              g_captureSet = 0;
+              g_captureApplied = 0;
+              g_captureError = ERROR_INVALID_WINDOW_HANDLE;
+              return;
+            }
+            g_captureSet =
+                ::SetWindowDisplayAffinity(top, WDA_NONE) ? 1 : 0;
+            g_captureError = g_captureSet ? 0 : ::GetLastError();
+            DWORD affinity = 0;
+            if (::GetWindowDisplayAffinity(top, &affinity)) {
+              g_captureAffinity = static_cast<int>(affinity);
+            } else {
+              g_captureAffinity = -1;
+            }
+            g_captureApplied =
+                (g_captureAffinity == static_cast<int>(WDA_EXCLUDEFROMCAPTURE))
+                    ? 1
+                    : 0;
+            MShabanLogf(L"capture released: set=%d affinity=0x%X applied=%d "
+                        L"error=%lu",
+                        g_captureSet, g_captureAffinity, g_captureApplied,
+                        g_captureError);
           }
 
           // Read by the app over the channel, so "is it on?" is answered by
@@ -1553,9 +1602,10 @@ jobs:
             }
             window.SetQuitOnClose(true);
             MShabanLogf(L"window created  hwnd=%p", window.GetHandle());
-            // Excluded before it is ever shown, and without asking Flutter for
-            // anything: this is the call that was missing in 1.3.4.
-            MShabanCaptureApply(window.GetHandle());
+            // The window opens capturable. The exclusion is the lesson
+            // player's alone: it asks for it when it opens and gives it back
+            // when it closes, so the tools and the catalogue can be
+            // photographed and the video cannot.
             HANDLE captureWorker = ::CreateThread(
                 nullptr, 0, MShabanCaptureLoop, window.GetHandle(), 0, nullptr);
             if (captureWorker != nullptr) {
@@ -1629,7 +1679,7 @@ jobs:
           grep -q 'ReadWindowState' windows/runner/main.cpp || { echo "::error::window state not read"; exit 1; }
           grep -q 'SaveWindowState' windows/runner/main.cpp || { echo "::error::window state not saved"; exit 1; }
           grep -q 'M.Shaban' windows/runner/main.cpp || { echo "::error::window title not set"; exit 1; }
-          grep -q 'MShabanCaptureApply(window.GetHandle())' windows/runner/main.cpp || { echo "::error::the window is not excluded from capture"; exit 1; }
+          grep -q 'g_captureWanted = 0' windows/runner/main.cpp || { echo "::error::the window must open capturable, with the lock left to the player"; exit 1; }
           grep -q 'g_captureApplied' windows/runner/main.cpp || { echo "::error::the capture result is not read back"; exit 1; }
           # His own icon instead of Flutter's: the exe icon comes from the
           # resource file, and the window and taskbar take the same one.
@@ -1663,6 +1713,7 @@ jobs:
                             '#include <string>\n\n'
                             'extern void MShabanAfterFirstFrame(HWND);\n'
                             'extern void MShabanCaptureApply(HWND);\n'
+                            'extern void MShabanCaptureSet(HWND, int);\n'
                             'extern int MShabanCaptureApplied();\n'
                             'extern int MShabanCaptureAffinity();\n'
                             'extern unsigned long MShabanCaptureError();\n'
@@ -1691,12 +1742,26 @@ jobs:
                          "             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>\n"
                          "                 result) {\n"
                          "        const std::string& name = call.method_name();\n"
-                         "        if (name != \"status\" && name != \"apply\") {\n"
+                         "        if (name != \"status\" && name != \"apply\" &&\n"
+                         "            name != \"capture\") {\n"
                          "          result->NotImplemented();\n"
                          "          return;\n"
                          "        }\n"
                          "        if (name == \"apply\") {\n"
                          "          ::MShabanCaptureApply(this->GetHandle());\n"
+                         "        }\n"
+                         "        if (name == \"capture\") {\n"
+                         "          const auto* args =\n"
+                         "              std::get_if<flutter::EncodableMap>(call.arguments());\n"
+                         "          int on = 0;\n"
+                         "          if (args != nullptr) {\n"
+                         "            auto it = args->find(flutter::EncodableValue(\"on\"));\n"
+                         "            if (it != args->end()) {\n"
+                         "              const auto* flag = std::get_if<bool>(&it->second);\n"
+                         "              if (flag != nullptr && *flag) on = 1;\n"
+                         "            }\n"
+                         "          }\n"
+                         "          ::MShabanCaptureSet(this->GetHandle(), on);\n"
                          "        }\n"
                          "        flutter::EncodableMap answer;\n"
                          "        answer[flutter::EncodableValue(\"applied\")] =\n"

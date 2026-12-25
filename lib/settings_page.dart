@@ -780,7 +780,7 @@ class SettingsPage extends StatelessWidget {
                 return Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    status.label(s.ar),
+                    status.playerLabel(s.ar),
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11.5, color: c.secondary),
                   ),
