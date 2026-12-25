@@ -2319,7 +2319,7 @@ const CFG = {
   adminEmail: 'eng.m.shaban.kfs@gmail.com',
   domain: 'subscribers.mshaban.app',
   staffDomain: 'staff.mshaban.app',
-  version: '2.6.4',
+  version: '2.6.6',
   scopes: [
     'https://www.googleapis.com/auth/cloud-platform',
     'https://www.googleapis.com/auth/identitytoolkit',
@@ -3505,7 +3505,22 @@ async function actRenewTerm(row, newUntil) {
    subscription with no date at all (an open subscription has no term). */
 async function actSyncUntilTs() {
   const todo = (state.rows || []).filter((r) => r.doc && r.until && String(r.untilTs || '').slice(0, 10) !== untilTsStr(r.until).slice(0, 10));
-  return write('untilts', todo.length + ' subscribers', '', async () => {
+  /* v29: the subscription names the account the app signed up with, so a staff
+     change to the device cap can reach that account's own copy. A subscription
+     with no uid gets one here, matched on the email the app registered. */
+  const byEmail = {};
+  Object.keys(state.userDocs || {}).forEach((uid) => {
+    const d = state.userDocs[uid] || {};
+    const e = String(d.email || '').toLowerCase();
+    if (e) byEmail[e] = uid;
+  });
+  const noUid = (state.rows || []).filter((r) => r.doc && !r.uid && byEmail[String(r.email || '').toLowerCase()]);
+  /* v29: the rule that lets an employee keep the app's copy of the device cap in
+     step finds the subscription through users/{uid}.email, and the app itself
+     never writes that field. The admin fills it here from the Auth record it
+     already reads, so the rule has something real to read. */
+  const noMail = (state.students || []).filter((st) => st.uid && st.email && !(state.userDocs[st.uid] || {}).email);
+  return write('untilts', todo.length + ' subscribers, ' + noUid.length + ' uids', '', async () => {
     const fails = [];
     let done = 0;
     for (const r of todo) {
@@ -3515,6 +3530,25 @@ async function actSyncUntilTs() {
         done++;
       } catch (e) {
         fails.push(r.username + ': ' + (e.message || 'error'));
+      }
+    }
+    for (const r of noUid) {
+      try {
+        const uid = byEmail[String(r.email || '').toLowerCase()];
+        await fsPatch('subscriptions', r.email, { uid: strV(uid) });
+        r.uid = uid;
+        done++;
+      } catch (e) {
+        fails.push(r.username + ': ' + (e.message || 'error'));
+      }
+    }
+    for (const st of noMail) {
+      try {
+        await fsPatch('users', st.uid, { email: strV(String(st.email)) });
+        state.userDocs[st.uid] = Object.assign({}, state.userDocs[st.uid] || {}, { email: String(st.email) });
+        done++;
+      } catch (e) {
+        fails.push((st.email || st.uid) + ': ' + (e.message || 'error'));
       }
     }
     if (fails.length) throw new AppError('untilts', done + ' fixed, ' + fails.length + ' failed \u2014 ' + fails.slice(0, 4).join(' | '));
@@ -6694,10 +6728,6 @@ function dlgCourse(c) {
 /* ============================================================
    Rules screen, import, profile dialog
    ============================================================ */
-function staffRulesText() {
-  // the exact text that is published on mshaban-app since 2026-12-22 23:44
-  return "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n\n    match /users/{uid} {\n      allow read, write: if request.auth != null && request.auth.uid == uid;\n    }\n\n    function sub() {\n      return get(/databases/$(database)/documents/subscriptions/$(request.auth.token.email)).data;\n    }\n    function isActiveSubscriber() {\n      return request.auth != null && sub().active == true;\n    }\n    function canReadPackage(pkg) {\n      return isActiveSubscriber() && (pkg in sub().packages || 'full' in sub().packages);\n    }\n\n    // staff: the customer-service build. It never holds a package key.\n    function staffPath() {\n      return /databases/$(database)/documents/staff/$(request.auth.uid);\n    }\n    function isStaff() {\n      return request.auth != null\n          && exists(staffPath())\n          && get(staffPath()).data.role == 'staff'\n          && get(staffPath()).data.active == true;\n    }\n    function staffData() {\n      return get(staffPath()).data;\n    }\n    function allowedPackages(pkgs) {\n      return staffData().allPackages == true\n          || pkgs.toSet().difference(staffData().packages.toSet()).size() == 0;\n    }\n\n    match /subscriptions/{email} {\n      allow read: if request.auth != null\n                  && (request.auth.token.email == email || isStaff());\n\n      // the student's own device list, as before\n      allow update: if request.auth != null\n                    && request.auth.token.email == email\n                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['devices'])\n                    && request.resource.data.devices.size() <= 5;\n\n      // staff: add a subscriber, inside the packages that staff member is allowed\n      allow create: if isStaff()\n                    && request.resource.data.keys().hasOnly(['name','active','until','packages','maxDevices'])\n                    && request.resource.data.name is string\n                    && request.resource.data.active is bool\n                    && allowedPackages(request.resource.data.packages);\n\n      // staff: suspend, reactivate, move the date, change packages. Nothing else.\n      allow update: if isStaff()\n                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active','until','packages'])\n                    && allowedPackages(request.resource.data.packages);\n\n      // no delete rule anywhere: a subscriber document is never removed by a client\n    }\n\n    match /packages/{id} {\n      allow read: if true;\n    }\n    match /packageKeys/{id} {\n      allow read: if canReadPackage(id);\n    }\n    match /courses/{doc} {\n      allow read: if true;\n    }\n    match /courseKeys/{doc} {\n      allow read: if canReadPackage(resource.data.package);\n    }\n\n    match /staff/{uid} {\n      allow read: if request.auth != null && request.auth.uid == uid;\n      allow write: if false;\n    }\n\n    match /adminLog/{id} {\n      allow create: if isStaff()\n                    && request.resource.data.by == staffData().name + ' (' + staffData().username + ')';\n      allow read: if isStaff()\n                  && resource.data.by == staffData().name + ' (' + staffData().username + ')';\n    }\n  }\n}";
-}
 
 function renderRules() {
   const r = state.rules;
@@ -6722,20 +6752,6 @@ function renderRules() {
     <button class="btn sm ghost" data-act="rulesCopy">${esc(t('c.copy'))}</button>
     <button class="btn sm ghost" data-act="rulesCheck">${esc(t('rules.check'))}</button>
     <button class="btn sm danger" data-act="rulesDeploy">${esc(t('rules.deploy'))}</button>
-  </div>
-  <div class="panel" style="padding:14px 16px;margin-bottom:12px">
-    <div style="font-weight:700;margin-bottom:6px">${esc(t('rules.staffTitle'))}</div>
-    ${staffLive
-      ? `<div class="msg ok">${esc(t('rules.staffLive'))}</div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
-      <button class="btn sm ghost" data-act="staffRulesCopy">${esc(t('rules.staffCopy'))}</button>
-    </div>`
-      : `<p class="hint" style="margin:0 0 10px">${esc(t('rules.staffBody'))}</p>
-    <div class="row" style="gap:8px;flex-wrap:wrap">
-      <button class="btn sm ghost" data-act="staffRulesInsert">${esc(t('rules.staffInsert'))}</button>
-      <button class="btn sm ghost" data-act="staffRulesCopy">${esc(t('rules.staffCopy'))}</button>
-    </div>
-    <div class="msg warn" style="margin-top:10px">${esc(t('rules.staffWarn'))}</div>`}
   </div>
   <div class="panel" style="padding:0">
     <textarea id="rules-text" spellcheck="false" dir="ltr" style="width:100%;min-height:420px;border:0;border-radius:18px;font-family:var(--mono);font-size:12.5px;line-height:1.6;padding:16px;background:transparent;resize:vertical">${esc(r.content)}</textarea>
@@ -9224,13 +9240,6 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (act === 'rulesCopy') { copyText($('#rules-text') ? $('#rules-text').value : state.rules.content); return; }
-  if (act === 'staffRulesCopy') { copyText(staffRulesText()); toast(t('c.copied'), 'ok'); return; }
-  if (act === 'staffRulesInsert') {
-    const box = $('#rules-text');
-    if (box) box.value = staffRulesText();
-    msg('#rules-msg', t('rules.staffInserted'), 'ok');
-    return;
-  }
   if (act === 'rulesDiagCopy') { copyText(state.rules.diag || ''); toast(t('c.copied'), 'ok'); return; }
   if (act === 'rulesCheck') {
     const content = $('#rules-text') ? $('#rules-text').value : state.rules.content;

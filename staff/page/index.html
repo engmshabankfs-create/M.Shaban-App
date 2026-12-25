@@ -660,17 +660,13 @@ const I18N = {
     'subs.unit': 'مشترك',
     'th.dev': 'الأجهزة',
     'act.dev': 'الأجهزة',
-    'act.pass': 'كلمة السر',
-    'pass.title': 'كلمة سر {name}',
-    'pass.old': 'كلمة السر الحالية',
-    'pass.new': 'كلمة السر الجديدة',
-    'pass.none': 'مفيش كلمة سر متخزنة للمشترك ده',
-    'pass.loading': 'بنجيب كلمة السر الحالية…',
-    'pass.hint': 'الكلمة الجديدة بتتسجل في السجل مع القديمة، والأدمن هو اللي بيشوف السجل.',
-    'pass.keep': 'القديمة والجديدة بتتسجل في سجل التغييرات ومحدش غير الأدمن بيقراها.',
-    'pass.changed': 'كلمة السر اتغيرت',
-    'pass.short': 'كلمة السر لازم ٦ حروف على الأقل',
-    'pass.long': 'كلمة السر طويلة أوي (الحد ١٢٨)',
+    'act.pass': 'الباسورد',
+    'pass.title': 'باسورد {name}',
+    'pass.current': 'الباسورد المسجل',
+    'pass.none': 'مفيش باسورد مسجل للمشترك ده',
+    'pass.loading': 'بنجيب الباسورد…',
+    'pass.hint': 'ده الباسورد المسجل للمشترك، للعرض بس. تغيير كلمة السر من لوحة الأدمن وحدها.',
+    'dev.mirrorWarn': 'حد الأجهزة اتغير هنا، بس نسخة التطبيق ماتزامنتش: المشترك ده مش مربوط بحساب التطبيق. الأدمن يشغّل مزامنة الاشتراكات مرة واحدة.',
     'act.dev.title': 'عدد أجهزة {name}',
     'act.dev.hint': 'من 1 لـ 5. ده عدد الأجهزة اللي المشترك يقدر يفتح منها في نفس الوقت.',
     'act.dev.bad': 'اكتب رقم من 1 لـ 5.',
@@ -914,15 +910,11 @@ const I18N = {
     'act.dev': 'Devices',
     'act.pass': 'Password',
     'pass.title': "{name}'s password",
-    'pass.old': 'Current password',
-    'pass.new': 'New password',
+    'pass.current': 'Stored password',
     'pass.none': 'No password is stored for this subscriber',
-    'pass.loading': 'Reading the current password…',
-    'pass.hint': 'The new password is logged with the old one, and the admin is the one who sees the log.',
-    'pass.keep': 'Both values go to the change log, which only the admin reads.',
-    'pass.changed': 'password changed',
-    'pass.short': 'The password needs at least 6 characters',
-    'pass.long': 'The password is too long (limit 128)',
+    'pass.loading': 'Reading the password…',
+    'pass.hint': 'The password this subscriber signs in with, shown only. Changing it is done from the admin page.',
+    'dev.mirrorWarn': 'The device limit changed here, but the app copy did not: this subscriber is not linked to an app account. The admin runs the subscription sync once.',
     'act.dev.title': 'Devices for {name}',
     'act.dev.hint': '1 to 5. How many devices the subscriber may use at the same time.',
     'act.dev.bad': 'Type a number from 1 to 5.',
@@ -1083,7 +1075,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.5.1',
+  version: '1.6.1',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -1298,6 +1290,12 @@ async function fsList(collection) {
   }
   return out;
 }
+async function fsDelete(collection, id) {
+  return withToken((tok) => httpJson(CFG.fsBase + '/' + encodeURIComponent(collection) + '/' + encodeURIComponent(id), {
+    method: 'DELETE', headers: { Authorization: 'Bearer ' + tok },
+  }));
+}
+
 async function fsGetDoc(collection, id) {
   try {
     return fsDoc(await fsFetch('/' + encodeURIComponent(collection) + '/' + encodeURIComponent(id)));
@@ -2209,6 +2207,26 @@ async function actPackages(id, pkgs) {
   finally { state.busy = false; state.modal = null; render(); }
 }
 
+/* The subscription is the truth for the device cap and the device list: it is
+   what the staff and the admin own, and what the rules already read. The student
+   app reads its own copy on /users/{uid}, so every writer here also writes that
+   copy in the same action. */
+async function mirrorDeviceCap(studentUid, maxDevices, devices) {
+  /* A subscription written before v29 carries no uid, so the app's copy cannot
+     be found from here. That is said plainly on the screen instead of failing
+     silently: the admin fills the uid once from the sync on the expiry screen. */
+  if (!studentUid) { state.mirrorWarn = true; return false; }
+  state.mirrorWarn = false;
+  try {
+    await fsPatch('users', studentUid, {
+      maxDevices: intV(maxDevices),
+      devices: arrV(devices || []),
+      deviceCount: intV((devices || []).length),
+    }, ['maxDevices', 'devices', 'deviceCount']);
+    return true;
+  } catch (e) { return false; }
+}
+
 async function actSubDevices(id, n) {
   const s = subById(id);
   if (!s) return;
@@ -2221,6 +2239,7 @@ async function actSubDevices(id, n) {
       s.maxDevices = max;
       await syncMember(s._id, s);
     }
+    await mirrorDeviceCap(s.uid, max, s.devices);
     await logAction('dev', s._id, (s.name || '') + ' · ' + String(max), 'ok',
       { field: 'maxDevices', old: oldMax, new: String(max), subName: s.name || '' });
     toast(t('ok.done'));
@@ -2264,6 +2283,7 @@ async function actSubDelDevice(id, devId) {
     }
     s.devices = next;
     await syncMember(s._id, s);
+    await mirrorDeviceCap(s.uid, Number(s.maxDevices) || 1, next);
     await logAction('devdel', s._id, (s.name || '') + ' · ' + String(devId).slice(0, 8), 'ok',
       { field: 'devices', old: String(devId), new: '', subName: s.name || '' });
     toast(t('act.dev.delDone'));
@@ -2271,48 +2291,25 @@ async function actSubDelDevice(id, devId) {
   finally { state.busy = false; render(); }
 }
 
-/* كلمة السر: the employee may change it, and the log keeps what it was and what
-   it became. The old value is read first, from the document only the admin used
-   to read; the two values go to changeLogSecrets, never into the log row. */
-async function loadOldPassword(id) {
+/* كلمة السر: للعرض فقط. النسخة دي مش بتغيّر باسورد أي حد: تغيير كلمة السر
+   من لوحة الأدمن وحدها، بمفتاح الخدمة، وهو اللي بيوصل فعلًا لـ Firebase Auth.
+   اللي هنا بيقرا المستند الواحد /subSecrets/{email} — القواعد بتسمح `get`
+   لمشترك جوه باكدجات الموظف، و`list` مقفول — وبيعرض القيمة زي ما هي، أو
+   بيقول إن مفيش باسورد مسجل، أو بيعرض سبب الرفض. */
+async function loadCurrentPassword(id) {
+  const put = (patch) => {
+    if (state.modal && state.modal.kind === 'pass' && state.modal.id === id) {
+      Object.assign(state.modal, patch);
+      render();
+    }
+  };
   try {
     const cur = await fsGetDoc('subSecrets', id);
-    if (state.modal && state.modal.kind === 'pass' && state.modal.id === id) {
-      state.modal.old = cur ? String(cur.password || '') : '';
-      state.modal.loaded = true;
-      render();
-    }
+    const val = cur ? String(cur.password || '') : '';
+    put({ old: val, has: val.length > 0, loaded: true, err: '' });
   } catch (e) {
-    if (state.modal && state.modal.kind === 'pass' && state.modal.id === id) {
-      state.modal.old = '';
-      state.modal.loaded = true;
-      state.modal.err = friendly(e);
-      render();
-    }
+    put({ old: '', has: false, loaded: true, err: friendly(e) });
   }
-}
-
-async function actPassword(id, next) {
-  const s = subById(id);
-  if (!s) return;
-  const pass = String(next || '');
-  if (pass.length < 6) { toast(t('pass.short'), 'err'); return; }
-  if (pass.length > 128) { toast(t('pass.long'), 'err'); return; }
-  state.busy = true;
-  try {
-    let old = '';
-    try {
-      const cur = await fsGetDoc('subSecrets', s._id);
-      old = cur ? String(cur.password || '') : '';
-    } catch (e) { old = ''; }
-    if (!state.prefs.testMode) {
-      await fsPatch('subSecrets', s._id, { password: strV(pass), by: strV(myUid()) }, ['password', 'by']);
-    }
-    await logAction('pass', s._id, (s.name || s._id) + ' · ' + t('pass.changed'), 'ok',
-      { field: 'password', old: old, new: pass, secret: true, subName: s.name || '' });
-    toast(t('ok.done'));
-  } catch (e) { toast(friendly(e), 'err'); }
-  finally { state.busy = false; state.modal = null; render(); }
 }
 
 /* المحذوفون — the recycle bin
@@ -2363,6 +2360,14 @@ function subSnapshotForBin(s, found) {
 }
 async function archiveSubscriber(s, found) {
   const snap = subSnapshotForBin(s, found);
+  /* A delete that failed halfway and is retried must not leave two rows about
+     the same subscriber: the row the first attempt wrote is reused when it is
+     still there and still his. */
+  try {
+    const rows = await fsQuery('deleted', 'email', snap.email, 20);
+    const mine = (rows || []).find((r) => String(r.deletedBy) === String(myUid()) && !r.restoredAt);
+    if (mine && mine._id) return mine._id;
+  } catch (e) { /* the check is best effort; a read that fails never blocks the delete */ }
   return fsCreate('deleted', binId(), {
     kind: strV('subscriber'),
     uid: strV(''),
@@ -2630,13 +2635,18 @@ async function undoMemberRows(email, pkgs) {
   }
   return 'ok';
 }
-/* the staff build may write /subSecrets but never read or delete it, so the
-   password is blanked instead of removed, and the result is reported unverified */
+/* A failed add leaves nothing behind: every document the attempt created is
+   deleted, not marked. A marked document kept the email taken forever, so the
+   next attempt answered ALREADY_EXISTS. */
 async function undoSubSecret(email) {
   try {
-    await fsPatch('subSecrets', email, { password: strV('ROLLED-BACK'), by: strV(myUid()) });
-    return 'unverified';
-  } catch (e) { return 'fail'; }
+    await fsDelete('subSecrets', email);
+  } catch (e) {
+    if (!(e && Number(e.status) === 404)) return 'fail';   // already gone is the goal
+  }
+  let left = null;
+  try { left = await fsGetDoc('subSecrets', email); } catch (e) { return 'unverified'; }
+  return left ? 'still-there' : 'ok';
 }
 async function runUndo(undo) {
   const bad = [];
@@ -2707,6 +2717,7 @@ async function actAdd(form) {
       packages: arrV(pkgs),
       maxDevices: intV(form.maxDevices || 1),
       addedBy: strV(uid),
+      uid: strV((acc && acc.localId) || ''),
     };
     await writeSubscriberWithQuota(email, fields);
     undo.push({ name: 'sub', fn: () => undoSubscriberCommit(email, uid, prevUsed) });
@@ -2719,6 +2730,14 @@ async function actAdd(form) {
       });
     }
     undo.push({ name: 'member', fn: () => undoMemberRows(email, pkgs) });
+    /* 3b) the app's own copy on /users/{uid}: the email it reads there. Written
+       now, the moment the sign-in account exists, so a brand-new subscriber
+       needs no admin sync later. Best effort on purpose: until the v30 rules are
+       live this create is refused, and that must not fail an add that already
+       succeeded - the admin's sync fills the email in that case. */
+    try {
+      if (acc && acc.localId) await fsCreate('users', acc.localId, { email: strV(email) });
+    } catch (e) { /* v30 not live yet: nothing to do here */ }
     // 4) the sign-in password, kept for the admin alone
     await fsCreate('subSecrets', email, {
       password: strV(pass), email: strV(email),
@@ -3202,6 +3221,7 @@ function shell() {
         </button>
       </div>
       <div class="content">
+        ${state.view === 'subs' ? mirrorWarnLine() : ''}
         ${state.view === 'subs' ? subsView() : state.view === 'add' ? addView() : state.view === 'log' ? logView() : state.view === 'support' ? supportView() : meView()}
       </div>
     </main>
@@ -3314,6 +3334,12 @@ function rowView(s) {
       <button class="btn sm ghost danger-text" data-act="del" data-id="${esc(s._id)}">${esc(t('act.del'))}</button>
     </td>
   </tr>`;
+}
+
+/* the app's copy of the device cap could not be written: say so, do not pretend */
+function mirrorWarnLine() {
+  if (!state.mirrorWarn) return '';
+  return `<div class="msg err" style="margin:0 0 10px">${esc(t('dev.mirrorWarn'))}</div>`;
 }
 
 /* «عدد المشتركين المسموح له»: the number the admin set, and how much of it is
@@ -3614,17 +3640,18 @@ function modalView() {
     </div></div>`;
   }
   if (m.kind === 'pass') {
-    const oldVal = m.loaded
-      ? `<div class="mono" dir="ltr" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg2)">${esc(m.old || t('pass.none'))}</div>`
-      : `<div class="hint">${esc(t('pass.loading'))}</div>`;
+    /* عرض فقط: القيمة المقروءة من /subSecrets/{email}، أو «مفيش باسورد مسجل»،
+       أو سبب الرفض. مفيش خانة كتابة ومفيش زرار حفظ، لأن التغيير مش من هنا. */
+    const box = !m.loaded
+      ? `<div class="hint">${esc(t('pass.loading'))}</div>`
+      : m.err
+        ? `<div class="msg err" style="margin:0">${esc(m.err)}</div>`
+        : `<div class="copybox mono" dir="ltr">${esc(m.has ? m.old : t('pass.none'))}</div>`;
     return `<div class="modal"><div class="sheet">
       <h2>${esc(t('pass.title', { name: m.name }))}</h2>
       <p class="hint">${esc(t('pass.hint'))}</p>
-      <label class="field"><span>${esc(t('pass.old'))}</span>${oldVal}</label>
-      <label class="field"><span>${esc(t('pass.new'))}</span><input id="pw-new" type="text" dir="ltr" maxlength="128" autocomplete="off" spellcheck="false"></label>
-      <p class="hint">${esc(t('pass.keep'))}</p>
-      <div class="row end"><button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
-      <button class="btn primary" data-m="savepass">${esc(t('c.save'))}</button></div>
+      <label class="field"><span>${esc(t('pass.current'))}</span>${box}</label>
+      <div class="row end"><button class="btn ghost" data-m="no">${esc(t('c.close'))}</button></div>
     </div></div>`;
   }
   if (m.kind === 'subdev') {
@@ -3792,7 +3819,6 @@ function wire() {
         return;
       }
       if (m === 'savename') { actRename(modal.id, document.getElementById('rn-name').value); return; }
-      if (m === 'savepass') { actPassword(modal.id, document.getElementById('pw-new').value); return; }
       if (m === 'clear') { closeModal(); clearLockPin(); return; }
       if (m === 'ok' && (modal.kind === 'pin1' || modal.kind === 'pin2')) {
         const v = String(document.getElementById('pk-in').value || '').trim();
@@ -3851,9 +3877,9 @@ function wire() {
     if (act === 'name') { state.modal = { kind: 'name', id }; render(); return; }
     if (act === 'pass') {
       const s = subById(id);
-      state.modal = { kind: 'pass', id, name: s ? (s.name || s._id) : id, old: '', loaded: false };
+      state.modal = { kind: 'pass', id, name: s ? (s.name || s._id) : id, old: '', has: false, loaded: false, err: '' };
       render();
-      loadOldPassword(id);
+      loadCurrentPassword(id);
       return;
     }
     if (act === 'del') { actDeleteSub(id); return; }
