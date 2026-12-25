@@ -733,12 +733,16 @@ jobs:
         # it already had, and offers the same update again. So the line is
         # carried over untouched here, and the Windows job writes it when its
         # file is really up.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          v=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
-            "https://api.github.com/repos/${{ github.repository }}/releases/tags/apk-latest" \
-            | python3 -c 'import json,re,sys; body=(json.load(sys.stdin).get("body") or ""); m=re.search(r"windows-version:\s*v?([0-9]+(?:\.[0-9]+)*)", body, re.I); print(m.group(1) if m else "")' \
-            || true)
+          # Read with the job's own token, not an anonymous call: an anonymous
+          # one is rate limited, and its silence once published an empty
+          # windows-version line - which reads to the desktop app as "no
+          # Windows build at all". A read that fails now fails the step.
+          body=$(gh release view apk-latest --repo "$GITHUB_REPOSITORY" --json body -q .body)
+          v=$(printf '%s' "$body" | python3 -c 'import re,sys; body=sys.stdin.read(); m=re.search(r"windows-version:\s*v?([0-9]+(?:\.[0-9]+)*)", body, re.I); print(m.group(1) if m else "")')
           echo "windows version on the release: ${v:-<none>}"
           echo "value=$v" >> "$GITHUB_OUTPUT"
 
