@@ -1075,7 +1075,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.6.1',
+  version: '1.6.2',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -1269,6 +1269,21 @@ const strV = (s) => ({ stringValue: String(s) });
 const boolV = (b) => ({ booleanValue: !!b });
 const arrV = (a) => ({ arrayValue: { values: (a || []).map((x) => strV(x)) } });
 const intV = (n) => ({ integerValue: String(Math.floor(Number(n) || 0)) });
+/* the app's own device shape on /users/{uid}: an array of maps with these
+   three string fields, exactly what auth_service reads and writes. */
+const devicesV = (list) => ({
+  arrayValue: {
+    values: (list || []).map((d) => ({
+      mapValue: {
+        fields: {
+          deviceId: strV(String((d && d.deviceId) || '')),
+          platform: strV(String((d && d.platform) || '')),
+          lastSeen: strV(String((d && d.lastSeen) || '')),
+        },
+      },
+    })),
+  },
+});
 
 function fsFetch(path, opts) {
   return withToken((tok) => {
@@ -2207,24 +2222,46 @@ async function actPackages(id, pkgs) {
   finally { state.busy = false; state.modal = null; render(); }
 }
 
-/* The subscription is the truth for the device cap and the device list: it is
-   what the staff and the admin own, and what the rules already read. The student
-   app reads its own copy on /users/{uid}, so every writer here also writes that
-   copy in the same action. */
-async function mirrorDeviceCap(studentUid, maxDevices, devices) {
+/* The subscription is the truth for which devices are allowed and for the cap.
+   The student app reads its own copy on /users/{uid}, so every writer here also
+   writes that copy in the same action - in the app's own shape, because the app
+   reads that field as an array of maps {deviceId, platform, lastSeen} and skips
+   anything else. A list of plain ids reads as empty there, the cap stops
+   applying, and the app's next write is refused: its rule forbids the list from
+   getting shorter. So: same ids as the subscription, and the platform/lastSeen
+   the app itself wrote kept for every device it already knows. */
+async function mirrorDeviceCap(studentUid, email, maxDevices, devices) {
   /* A subscription written before v29 carries no uid, so the app's copy cannot
      be found from here. That is said plainly on the screen instead of failing
      silently: the admin fills the uid once from the sync on the expiry screen. */
   if (!studentUid) { state.mirrorWarn = true; return false; }
   state.mirrorWarn = false;
+  const ids = (devices || []).map((d) => String(d || '')).filter(Boolean).slice(0, 5);
+  /* what the app itself recorded: a map per device. Anything else in there is a
+     list of ids this build wrote before 1.6.2 - dropped, not carried over. */
+  let known = [];
   try {
-    await fsPatch('users', studentUid, {
-      maxDevices: intV(maxDevices),
-      devices: arrV(devices || []),
-      deviceCount: intV((devices || []).length),
-    }, ['maxDevices', 'devices', 'deviceCount']);
+    const cur = await fsGetDoc('users', studentUid);
+    const raw = cur && Array.isArray(cur.devices) ? cur.devices : [];
+    known = raw
+      .filter((d) => d && typeof d === 'object' && d.deviceId)
+      .map((d) => ({ deviceId: String(d.deviceId), platform: String(d.platform || ''), lastSeen: String(d.lastSeen || '') }));
+  } catch (e) { known = []; }
+  const byId = {};
+  known.forEach((d) => { byId[d.deviceId] = d; });
+  const next = ids.map((id) => byId[id] || { deviceId: id, platform: '', lastSeen: '' });
+  const fields = { maxDevices: intV(maxDevices), devices: devicesV(next), deviceCount: intV(next.length) };
+  const put = () => fsPatch('users', studentUid, fields, ['maxDevices', 'devices', 'deviceCount']);
+  try {
+    await put();
     return true;
-  } catch (e) { return false; }
+  } catch (e) {
+    /* a subscriber the app never signed in on has no copy yet: the rules let the
+       employee create it with the email, then the same write lands */
+    if (!email) return false;
+    try { await fsCreate('users', studentUid, { email: strV(String(email)) }); } catch (e2) { /* it is there already */ }
+    try { await put(); return true; } catch (e3) { return false; }
+  }
 }
 
 async function actSubDevices(id, n) {
@@ -2239,7 +2276,7 @@ async function actSubDevices(id, n) {
       s.maxDevices = max;
       await syncMember(s._id, s);
     }
-    await mirrorDeviceCap(s.uid, max, s.devices);
+    await mirrorDeviceCap(s.uid, s._id, max, s.devices);
     await logAction('dev', s._id, (s.name || '') + ' · ' + String(max), 'ok',
       { field: 'maxDevices', old: oldMax, new: String(max), subName: s.name || '' });
     toast(t('ok.done'));
@@ -2283,7 +2320,7 @@ async function actSubDelDevice(id, devId) {
     }
     s.devices = next;
     await syncMember(s._id, s);
-    await mirrorDeviceCap(s.uid, Number(s.maxDevices) || 1, next);
+    await mirrorDeviceCap(s.uid, s._id, Number(s.maxDevices) || 1, next);
     await logAction('devdel', s._id, (s.name || '') + ' · ' + String(devId).slice(0, 8), 'ok',
       { field: 'devices', old: String(devId), new: '', subName: s.name || '' });
     toast(t('act.dev.delDone'));

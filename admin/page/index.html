@@ -372,7 +372,6 @@ const I18N = {
     'sort.left': 'الباقي',
     'filter.all': 'الكل',
     'filter.active': 'نشط',
-    'filter.soon': 'قرب ينتهي',
     'filter.expired': 'منتهي',
     'filter.suspended': 'موقوف',
     'filter.problems': 'محتاج مراجعة',
@@ -1049,7 +1048,6 @@ const I18N = {
     'sort.left': 'Days left',
     'filter.all': 'All',
     'filter.active': 'Active',
-    'filter.soon': 'Ending soon',
     'filter.expired': 'Expired',
     'filter.suspended': 'Suspended',
     'filter.problems': 'Needs a look',
@@ -2319,7 +2317,7 @@ const CFG = {
   adminEmail: 'eng.m.shaban.kfs@gmail.com',
   domain: 'subscribers.mshaban.app',
   staffDomain: 'staff.mshaban.app',
-  version: '2.6.6',
+  version: '2.6.7',
   scopes: [
     'https://www.googleapis.com/auth/cloud-platform',
     'https://www.googleapis.com/auth/identitytoolkit',
@@ -3126,17 +3124,20 @@ async function pullRemoteLog() {
 
 /* ---------- write gate: test mode + logging ---------- */
 async function write(action, target, detail, fn) {
+  /* a run whose size is only known once it is done passes a function, so the log
+     line reports what really happened instead of a count from before it started */
+  const say = (v) => (typeof v === 'function' ? v() : v);
   if (state.testMode) {
-    logEntry(action, target, detail, 'dry');
+    logEntry(action, say(target), say(detail), 'dry');
     toast(t('c.dry'));
     return { dry: true };
   }
   try {
     const r = await fn();
-    logEntry(action, target, detail, 'ok');
+    logEntry(action, say(target), say(detail), 'ok');
     return r;
   } catch (e) {
-    logEntry(action, target, detail, 'fail');
+    logEntry(action, say(target), say(detail), 'fail');
     throw e;
   }
 }
@@ -3325,7 +3326,6 @@ function visibleRows() {
   let rows = state.rows.filter((r) => {
     const s = statusOf(r);
     if (state.filter === 'active' && !isActiveStatus(s)) return false;
-    if (state.filter === 'soon' && !(s === 'soon' || s === 'today')) return false;
     if (state.filter === 'expired' && s !== 'expired') return false;
     if (state.filter === 'suspended' && !(s === 'suspended' || s === 'disabled')) return false;
     if (state.filter === 'problems' && !(s === 'nodoc' || s === 'noauth')) return false;
@@ -3502,42 +3502,38 @@ async function actRenewTerm(row, newUntil) {
 /* The one-time fill: every subscriber that has a date but no matching
    timestamp gets one, so the courses gate has something to compare. Nothing is
    written for a document that already agrees, and nothing is written for a
-   subscription with no date at all (an open subscription has no term). */
+   subscription with no date at all (an open subscription has no term).
+   v29: the same press also gives the subscription the uid of the account the app
+   signed up with, and gives the app's own copy the email the rules read.
+   v30: both happen in one run - the uid is matched on the app copies as they are
+   after this run wrote their emails, so a single press is enough. */
 async function actSyncUntilTs() {
   const todo = (state.rows || []).filter((r) => r.doc && r.until && String(r.untilTs || '').slice(0, 10) !== untilTsStr(r.until).slice(0, 10));
-  /* v29: the subscription names the account the app signed up with, so a staff
-     change to the device cap can reach that account's own copy. A subscription
-     with no uid gets one here, matched on the email the app registered. */
-  const byEmail = {};
-  Object.keys(state.userDocs || {}).forEach((uid) => {
-    const d = state.userDocs[uid] || {};
-    const e = String(d.email || '').toLowerCase();
-    if (e) byEmail[e] = uid;
-  });
-  const noUid = (state.rows || []).filter((r) => r.doc && !r.uid && byEmail[String(r.email || '').toLowerCase()]);
-  /* v29: the rule that lets an employee keep the app's copy of the device cap in
-     step finds the subscription through users/{uid}.email, and the app itself
-     never writes that field. The admin fills it here from the Auth record it
-     already reads, so the rule has something real to read. */
+  /* the rule that lets an employee keep the app's copy of the device cap in step
+     finds the subscription through users/{uid}.email, and the app itself never
+     writes that field. The admin fills it here from the Auth record it already
+     reads, so the rule has something real to read. */
   const noMail = (state.students || []).filter((st) => st.uid && st.email && !(state.userDocs[st.uid] || {}).email);
-  return write('untilts', todo.length + ' subscribers, ' + noUid.length + ' uids', '', async () => {
+  /* the uid on the subscription: recomputed after the emails above, so a
+     subscriber that needed both gets both in this press */
+  const uidCandidates = () => {
+    const byEmail = {};
+    Object.keys(state.userDocs || {}).forEach((uid) => {
+      const d = state.userDocs[uid] || {};
+      const e = String(d.email || '').toLowerCase();
+      if (e) byEmail[e] = uid;
+    });
+    return (state.rows || []).filter((r) => r.doc && !r.uid && byEmail[String(r.email || '').toLowerCase()]);
+  };
+  const counts = { ts: 0, mail: 0, uid: 0 };
+  return write('untilts', () => counts.ts + ' subscribers, ' + counts.uid + ' uids, ' + counts.mail + ' emails', '', async () => {
     const fails = [];
     let done = 0;
     for (const r of todo) {
       try {
         await fsPatch('subscriptions', r.email, { untilTs: untilTsV(r.until) });
         r.untilTs = untilTsStr(r.until);
-        done++;
-      } catch (e) {
-        fails.push(r.username + ': ' + (e.message || 'error'));
-      }
-    }
-    for (const r of noUid) {
-      try {
-        const uid = byEmail[String(r.email || '').toLowerCase()];
-        await fsPatch('subscriptions', r.email, { uid: strV(uid) });
-        r.uid = uid;
-        done++;
+        counts.ts++; done++;
       } catch (e) {
         fails.push(r.username + ': ' + (e.message || 'error'));
       }
@@ -3546,9 +3542,25 @@ async function actSyncUntilTs() {
       try {
         await fsPatch('users', st.uid, { email: strV(String(st.email)) });
         state.userDocs[st.uid] = Object.assign({}, state.userDocs[st.uid] || {}, { email: String(st.email) });
-        done++;
+        counts.mail++; done++;
       } catch (e) {
         fails.push((st.email || st.uid) + ': ' + (e.message || 'error'));
+      }
+    }
+    const byEmail = {};
+    Object.keys(state.userDocs || {}).forEach((uid) => {
+      const d = state.userDocs[uid] || {};
+      const e = String(d.email || '').toLowerCase();
+      if (e) byEmail[e] = uid;
+    });
+    for (const r of uidCandidates()) {
+      try {
+        const uid = byEmail[String(r.email || '').toLowerCase()];
+        await fsPatch('subscriptions', r.email, { uid: strV(uid) });
+        r.uid = uid;
+        counts.uid++; done++;
+      } catch (e) {
+        fails.push(r.username + ': ' + (e.message || 'error'));
       }
     }
     if (fails.length) throw new AppError('untilts', done + ' fixed, ' + fails.length + ' failed \u2014 ' + fails.slice(0, 4).join(' | '));
@@ -5646,7 +5658,7 @@ function statusBadge(r) {
 
 function renderSubs(c) {
   const rows = visibleRows();
-  const filters = ['all', 'active', 'soon', 'expired', 'suspended', 'problems', 'expiring'];
+  const filters = ['all', 'active', 'expired', 'suspended', 'problems', 'expiring'];
   const expList = expiringRows(state.expDays);
   const chips = filters.map((f) => {
     const label = f === 'expiring' ? t('filter.expiring', { n: expList.length }) : t('filter.' + f);
