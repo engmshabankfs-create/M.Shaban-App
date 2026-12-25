@@ -104,6 +104,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 
 .nav button.on{background:rgba(255,255,255,.15);color:#fff}
 .nav .ico{width:18px;height:18px;flex:none;opacity:.95}
 .nav .count{margin-inline-start:auto;font-size:11.5px;background:rgba(255,255,255,.16);padding:1px 7px;border-radius:999px}
+.nav .count.warn{background:rgba(255,149,0,.95);color:#fff;font-weight:800}
 .side-foot{margin-top:auto;border-top:1px solid rgba(255,255,255,.12);padding-top:12px;display:flex;flex-direction:column;gap:8px}
 .side-foot .who{font-size:12px;color:rgba(255,255,255,.65);word-break:break-all}
 .side-foot .row{gap:6px}
@@ -217,7 +218,7 @@ tbody tr:hover td{background:rgba(0,122,255,.05)}
   display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
 .toast{background:#1C1C1E;color:#fff;padding:10px 16px;border-radius:12px;font-size:13.5px;box-shadow:var(--shadow);
   animation:pop .15s ease;max-width:90vw}
-.toast.err{background:#B3261E} .toast.ok{background:#1B7F3B}
+.toast.err{background:#B3261E} .toast.ok{background:#1B7F3B} .toast.warn{background:#B26A00}
 [dir=rtl] #toasts{transform:translateX(50%)}
 
 /* ---------- busy ---------- */
@@ -265,6 +266,7 @@ textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,122,255,.14)
 .banner{align-items:flex-start;padding:12px 18px;line-height:1.75;overflow-wrap:anywhere;word-break:normal}
 .banner > span{min-width:0;flex:1 1 auto}
 .banner svg{flex:none;margin-top:2px}
+.banner .btn .ico{width:18px;height:18px;margin:0}
 
 /* ---------- registered device ids ---------- */
 .devlist{display:flex;flex-direction:column;gap:6px}
@@ -516,6 +518,27 @@ const I18N = {
     'log.dry': 'تجربة',
     'log.fail': 'فشل',
     'log.ok': 'تم',
+    'log.search': 'ابحث في السجل (نوع، شخص، تفاصيل)',
+    'log.kind': 'النوع',
+    'log.who': 'مين عمله',
+    'log.from': 'من تاريخ',
+    'log.to': 'لتاريخ',
+    'log.all': 'الكل',
+    'log.count': '{a} من {b} سطر',
+    'log.pageOf': 'صفحة {a} من {b}',
+    'log.prev': 'السابق',
+    'log.next': 'التالي',
+    'log.none': 'مفيش سطور بالفلتر ده.',
+    'la.signin': 'فتح البرنامج',
+    'exp.title': '{n} اشتراك هينتهي خلال {d} يوم',
+    'exp.none': 'مفيش اشتراك هينتهي خلال {d} يوم',
+    'exp.window': 'المدة',
+    'exp.days': '{n} أيام',
+    'exp.show': 'اعرضهم',
+    'exp.report': 'تقرير CSV',
+    'exp.badgeTip': 'اشتراكات قربت تنتهي',
+    'exp.toast': 'تنبيه: {n} اشتراك هينتهي خلال {d} يوم',
+    'filter.expiring': 'قرب ينتهي ({n})',
     'la.add': 'إضافة مشترك',
     'la.remove': 'حذف مشترك',
     'la.del': 'حذف مشترك',
@@ -1126,6 +1149,27 @@ const I18N = {
     'log.dry': 'dry run',
     'log.fail': 'failed',
     'log.ok': 'done',
+    'log.search': 'Search the log (type, person, detail)',
+    'log.kind': 'Type',
+    'log.who': 'Done by',
+    'log.from': 'From',
+    'log.to': 'To',
+    'log.all': 'All',
+    'log.count': '{a} of {b} lines',
+    'log.pageOf': 'Page {a} of {b}',
+    'log.prev': 'Previous',
+    'log.next': 'Next',
+    'log.none': 'No lines match this filter.',
+    'la.signin': 'Opened the app',
+    'exp.title': '{n} subscriptions end within {d} days',
+    'exp.none': 'No subscription ends within {d} days',
+    'exp.window': 'Window',
+    'exp.days': '{n} days',
+    'exp.show': 'Show them',
+    'exp.report': 'CSV report',
+    'exp.badgeTip': 'Subscriptions close to their end',
+    'exp.toast': 'Heads up: {n} subscriptions end within {d} days',
+    'filter.expiring': 'Ending soon ({n})',
     'la.add': 'Added a subscriber',
     'la.remove': 'Removed a subscriber',
     'la.del': 'Deleted a subscriber',
@@ -1982,6 +2026,96 @@ Object.assign(I18N.en, {
   'la.keydel': 'Key deleted',
 });
 
+/* ---------- «المنتهي» (2.5.0) ---------- */
+Object.assign(I18N.ar, {
+  'nav.expired': 'المنتهي',
+  'exp.intro': 'كل حساب عدّى تاريخ انتهائه. القاعدة واحدة في البرنامج كله: الحساب منتهي لما التاريخ موجود وعدّى. الحساب الموقوف بحالة تانية لوحده ومش بيتحسب هنا، عشان الرقم في الشريط والتابات والقوايم يبقى رقم واحد.',
+  'exp.tab.students': 'الطلاب',
+  'exp.tab.staff': 'الموظفين',
+  'exp.count': '{n} حساب منتهي',
+  'exp.empty': 'مفيش حسابات منتهية.',
+  'exp.col.user': 'اسم المستخدم',
+  'exp.col.ago': 'منتهي من',
+  'exp.col.act': 'الإجراء',
+  'exp.ago': '{n} يوم',
+  'exp.agoToday': 'خلص النهاردة',
+  'exp.renew': 'تجديد',
+  'exp.renew.title': 'تجديد — {name}',
+  'exp.renew.current': 'بينتهي حاليًا: {d}',
+  'exp.renew.from': 'التمديد من: {d}',
+  'exp.renew.p3m': '٣ شهور',
+  'exp.renew.p6m': '٦ شهور',
+  'exp.renew.p1y': 'سنة',
+  'exp.renew.p2y': 'سنتين',
+  'exp.renew.p3y': '٣ سنين',
+  'exp.renew.custom': 'مدة مخصصة',
+  'exp.renew.months': 'شهور',
+  'exp.renew.years': 'سنين',
+  'exp.renew.useCustom': 'استخدم المدة دي',
+  'exp.renew.preview': 'هينتهي في: {d}',
+  'exp.renew.save': 'تجديد',
+  'exp.renew.done': 'اتجدد {name} لحد {d}',
+  'exp.badgeTip': 'عدد الحسابات المنتهية',
+  'la.staffrenew': 'تجديد مدة موظف',
+  'la.staffshorten': 'تقصير مدة موظف',
+});
+Object.assign(I18N.en, {
+  'nav.expired': 'Expired',
+  'exp.intro': 'Every account whose end date has passed. One rule across the app: an account is expired when the date exists and has gone by. A manually suspended account is a different state and is not counted here, so the badge, the tabs and the lists carry one number.',
+  'exp.tab.students': 'Students',
+  'exp.tab.staff': 'Staff',
+  'exp.count': '{n} expired',
+  'exp.empty': 'No expired accounts.',
+  'exp.col.user': 'Username',
+  'exp.col.ago': 'Ended',
+  'exp.col.act': 'Action',
+  'exp.ago': '{n} days ago',
+  'exp.agoToday': 'ended today',
+  'exp.renew': 'Renew',
+  'exp.renew.title': 'Renew — {name}',
+  'exp.renew.current': 'Currently ends: {d}',
+  'exp.renew.from': 'Extending from: {d}',
+  'exp.renew.p3m': '3 months',
+  'exp.renew.p6m': '6 months',
+  'exp.renew.p1y': '1 year',
+  'exp.renew.p2y': '2 years',
+  'exp.renew.p3y': '3 years',
+  'exp.renew.custom': 'Custom',
+  'exp.renew.months': 'months',
+  'exp.renew.years': 'years',
+  'exp.renew.useCustom': 'Use this',
+  'exp.renew.preview': 'Will end on: {d}',
+  'exp.renew.save': 'Renew',
+  'exp.renew.done': '{name} renewed to {d}',
+  'exp.badgeTip': 'Number of expired accounts',
+  'la.staffrenew': 'Staff term renewed',
+  'la.staffshorten': 'Staff term shortened',
+});
+
+/* ---------- a new subscriber cannot be born expired (2.5.0) ---------- */
+Object.assign(I18N.ar, {
+  'add.pastDate': 'التاريخ اللي كتبته عدّى. اختار تاريخ النهاردة أو بعده — الاشتراك بيتعمل بتاريخ انتهاء لسه جاي.',
+});
+Object.assign(I18N.en, {
+  'add.pastDate': 'That end date has already passed. Pick today or later — a new subscription is created with a date still to come.',
+});
+
+/* ---------- the timestamp the courses gate reads (2.5.0) ---------- */
+Object.assign(I18N.ar, {
+  'exp.sync': 'تحديث تواريخ الحجب',
+  'exp.syncTip': 'يكتب ختم الوقت اللي قاعدة الكورسات بتقارنه، لكل مشترك عنده تاريخ انتهاء',
+  'exp.syncBody': 'هيتم كتابة ختم وقت (نهاية يوم الانتهاء) لكل مشترك عنده تاريخ ومش عنده الختم ده أو الختم عنده قديم. المشترك اللي من غير تاريخ مش هيتلمس. العملية دي بتقرا الاشتراكات وبتكتب الختم بس — مفيش أي تغيير في التواريخ نفسها.',
+  'exp.syncDone': 'اتحدث {n} مشترك',
+  'la.untilts': 'تحديث تواريخ الحجب',
+});
+Object.assign(I18N.en, {
+  'exp.sync': 'Fill the gate timestamps',
+  'exp.syncTip': 'Writes the timestamp the courses rule compares, for every subscriber that has an end date',
+  'exp.syncBody': 'Every subscriber with an end date gets a timestamp (the end of that day); a subscriber whose timestamp already agrees is skipped, and one with no date is not touched. Only the timestamp is written — no date changes.',
+  'exp.syncDone': '{n} subscribers updated',
+  'la.untilts': 'Filled the gate timestamps',
+});
+
 </script>
 <script>
 /* ============================================================
@@ -1993,7 +2127,7 @@ const CFG = {
   adminEmail: 'eng.m.shaban.kfs@gmail.com',
   domain: 'subscribers.mshaban.app',
   staffDomain: 'staff.mshaban.app',
-  version: '2.3.2',
+  version: '2.4.2',
   scopes: [
     'https://www.googleapis.com/auth/cloud-platform',
     'https://www.googleapis.com/auth/identitytoolkit',
@@ -2057,6 +2191,32 @@ function daysLeft(until) {
   const a = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((d - a) / 86400000);
 }
+/* The first moment of the day after `day`, in the operator's own timezone, as
+   both a Firestore timestamp value and the ISO string Firestore hands back.
+   The courses rule compares it with request.time, so a subscription stays open
+   for the whole day it ends on. */
+function untilTsStr(day) {
+  const d = parseDay(day);
+  if (!d) return '';
+  const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+  const off = -new Date().getTimezoneOffset();
+  const sign = off >= 0 ? '+' : '-';
+  const hh = String(Math.floor(Math.abs(off) / 60)).padStart(2, '0');
+  const mm = String(Math.abs(off) % 60).padStart(2, '0');
+  return fmtDay(next) + 'T00:00:00.000' + sign + hh + ':' + mm;
+}
+function untilTsV(day) {
+  const s = untilTsStr(day);
+  return s ? { timestampValue: s } : null;
+}
+/* every write of `until` goes through this, so the pair never drifts apart */
+function untilFields(day) {
+  const f = { until: strV(day || '') };
+  const ts = untilTsV(day);
+  if (ts) f.untilTs = ts;
+  return f;
+}
+
 function addMonths(dayStr, n) {
   const d = parseDay(dayStr) || new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
   const day = d.getDate();
@@ -2630,12 +2790,17 @@ async function rulesCreateRuleset(content) {
     body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content }] } }),
   });
 }
+/* The body is the update request, not the release: the release sits inside
+   `release`. Sent flat, the API answers 400 "Unknown name rulesetName" and the
+   publish button does nothing — which is how it behaved until 2.5.0. */
 async function rulesUpdateRelease(rulesetName) {
   return googleFetch(`${RULES_BASE}/projects/${CFG.projectId}/releases/${RULES_RELEASE}?updateMask=rulesetName`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      name: `projects/${CFG.projectId}/releases/${RULES_RELEASE}`,
-      rulesetName,
+      release: {
+        name: `projects/${CFG.projectId}/releases/${RULES_RELEASE}`,
+        rulesetName,
+      },
     }),
   });
 }
@@ -2678,7 +2843,7 @@ const state = {
 /* ---------- log ---------- */
 function pushLog(entry) {
   state.log.unshift(entry);
-  if (state.log.length > 800) state.log.length = 800;
+  if (state.log.length > 5000) state.log.length = 5000;
   store.set(LS.log, state.log);
 }
 function logEntry(action, target, detail, result) {
@@ -2696,9 +2861,18 @@ function logEntry(action, target, detail, result) {
   }
   return entry;
 }
+/* one line for every time the program is opened: who, and when */
+function logSignIn(session) {
+  if (window.__signinLogged) return;
+  window.__signinLogged = true;
+  const who = (session && session.email) || CFG.adminEmail;
+  const where = [navigator.platform || '', window.screen ? (window.screen.width + 'x' + window.screen.height) : '']
+    .filter(Boolean).join(' · ');
+  logEntry('signin', who, where, 'ok');
+}
 async function pullRemoteLog() {
   try {
-    const docs = await fsList('adminLog', 300);
+    const docs = await fsList('adminLog', 500);
     const seen = new Set(state.log.map((e) => e.id));
     let added = 0;
     docs.forEach((d) => {
@@ -2849,6 +3023,7 @@ function mergeRows(subs, users) {
       packages: Array.isArray(d.packages) ? d.packages : [],
       active: d.active !== false,
       until: d.until || '',
+      untilTs: d.untilTs || '',
       devices: Array.isArray(d.devices) ? d.devices.filter((x) => typeof x === 'string' && x) : [],
       maxDevices: Number.isFinite(maxD) && maxD > 0 ? maxD : 1,
       doc: d,
@@ -2897,6 +3072,17 @@ function summary() {
   return c;
 }
 
+/* the subscriptions that end within n days: the reminder and the report read
+   the same list, so the number on the badge is the number in the file */
+function expiringRows(n) {
+  const days = Number(n) || 30;
+  return (state.rows || []).filter((r) => {
+    const s = statusOf(r);
+    if (s === 'suspended' || s === 'disabled') return false;
+    const d = daysLeft(r.until);
+    return d != null && d >= 0 && d <= days;
+  }).sort((x, y) => daysLeft(x.until) - daysLeft(y.until));
+}
 function visibleRows() {
   const q = state.search.trim().toLowerCase();
   let rows = state.rows.filter((r) => {
@@ -2906,6 +3092,13 @@ function visibleRows() {
     if (state.filter === 'expired' && s !== 'expired') return false;
     if (state.filter === 'suspended' && !(s === 'suspended' || s === 'disabled')) return false;
     if (state.filter === 'problems' && !(s === 'nodoc' || s === 'noauth')) return false;
+    if (state.filter === 'expiring') {
+      /* the same rule the badge and the report use, so the number he reads on
+         the badge is the number of rows he gets when he asks to see them */
+      if (s === 'suspended' || s === 'disabled') return false;
+      const d = daysLeft(r.until);
+      if (d == null || d < 0 || d > (Number(state.expDays) || 30)) return false;
+    }
     if (!q) return true;
     return (r.name || '').toLowerCase().includes(q) || r.username.toLowerCase().includes(q) ||
       (r.packages || []).join(' ').toLowerCase().includes(q) || (r.email || '').includes(q);
@@ -2986,6 +3179,11 @@ function undoWords(bad) {
 async function actAdd(f) {
   const email = emailFor(f.username);
   return write('add', f.username, [f.name, (f.packages || []).join(','), f.until].filter(Boolean).join(' · '), async () => {
+    /* a date that has already passed would create a working account that shows
+       as expired the moment it exists: refused here, before anything is made */
+    if (f.until && daysLeft(f.until) != null && daysLeft(f.until) < 0) {
+      throw new AppError('pastdate', t('add.pastDate'));
+    }
     const undo = [];
     let localId = null;
     try {
@@ -2995,7 +3193,7 @@ async function actAdd(f) {
       await saveSubSecretStrict(email, f.password);
       undo.push({ name: 'secret', fn: () => undoDocStep('subSecrets', email) });
       const fields = { name: strV(f.name), active: boolV(true), packages: arrV(f.packages || []), maxDevices: intV(f.maxDevices || 1) };
-      if (f.until) fields.until = strV(f.until);
+      if (f.until) Object.assign(fields, untilFields(f.until));
       await fsCreate('subscriptions', email, fields);
       undo.push({ name: 'sub', fn: () => undoDocStep('subscriptions', email) });
       await syncMemberStrict(email, { name: f.name, active: true, until: f.until || '', packages: f.packages || [], maxDevices: f.maxDevices || 1 });
@@ -3050,10 +3248,47 @@ async function actReactivate(row) {
   });
 }
 
+/* تجديد من قسم «المنتهي»: the date moves and the account comes back in the
+   same write, so a renewed student opens the app straight away. */
+async function actRenewTerm(row, newUntil) {
+  return write('renew', row.username, (row.until || '\u2014') + ' \u2192 ' + (newUntil || '\u2014'), async () => {
+    if (!row.doc) throw new AppError('nodoc', 'no document');
+    await fsPatch('subscriptions', row.email, Object.assign({ active: boolV(true) }, untilFields(newUntil)));
+    await syncMemberIndex(row.email, Object.assign({}, row, { until: newUntil || '', active: true }));
+    if (row.auth && row.auth.localId && row.auth.disabled) {
+      await adminUpdateUser({ localId: row.auth.localId, disableUser: false });
+    }
+    return true;
+  });
+}
+
+/* The one-time fill: every subscriber that has a date but no matching
+   timestamp gets one, so the courses gate has something to compare. Nothing is
+   written for a document that already agrees, and nothing is written for a
+   subscription with no date at all (an open subscription has no term). */
+async function actSyncUntilTs() {
+  const todo = (state.rows || []).filter((r) => r.doc && r.until && String(r.untilTs || '').slice(0, 10) !== untilTsStr(r.until).slice(0, 10));
+  return write('untilts', todo.length + ' subscribers', '', async () => {
+    const fails = [];
+    let done = 0;
+    for (const r of todo) {
+      try {
+        await fsPatch('subscriptions', r.email, { untilTs: untilTsV(r.until) });
+        r.untilTs = untilTsStr(r.until);
+        done++;
+      } catch (e) {
+        fails.push(r.username + ': ' + (e.message || 'error'));
+      }
+    }
+    if (fails.length) throw new AppError('untilts', done + ' fixed, ' + fails.length + ' failed \u2014 ' + fails.slice(0, 4).join(' | '));
+    return { done };
+  });
+}
+
 async function actSetUntil(row, newUntil) {
   const action = daysLeft(newUntil) < daysLeft(row.until) ? 'shorten' : 'renew';
   return write(action, row.username, (row.until || '—') + ' → ' + (newUntil || '—'), async () => {
-    await fsPatch('subscriptions', row.email, { until: strV(newUntil || '') });
+    await fsPatch('subscriptions', row.email, untilFields(newUntil));
     await syncMemberIndex(row.email, Object.assign({}, row, { until: newUntil || '' }));
     return true;
   });
@@ -3127,7 +3362,7 @@ async function actSetPassword(row, password) {
 async function actFixDoc(row, password, until) {
   return write('createdoc', row.username, until || '', async () => {
     const fields = { name: strV(row.name || row.username), active: boolV(true), packages: arrV(['full']) };
-    if (until) fields.until = strV(until);
+    if (until) Object.assign(fields, untilFields(until));
     await fsCreate('subscriptions', row.email, fields);
     return true;
   });
@@ -3280,7 +3515,7 @@ async function actBulk(op, emails, months) {
           const dl = daysLeft(r.until);
           const base = dl != null && dl >= 0 ? r.until : todayStr();
           if (!r.doc) throw new AppError('nodoc', 'no document');
-          await fsPatch('subscriptions', r.email, { until: strV(addMonths(base, months)) });
+          await fsPatch('subscriptions', r.email, untilFields(addMonths(base, months)));
         }
       } catch (e) {
         fails.push(r.username + ': ' + (e.message || 'error'));
@@ -3303,8 +3538,11 @@ async function actImport(rows) {
         const u = await adminCreateUser(email, row.password, row.name);
         localId = u.localId;
         await saveSubSecret(email, row.password);
+        if (row.until && daysLeft(row.until) != null && daysLeft(row.until) < 0) {
+          throw new AppError('pastdate', t('add.pastDate'));
+        }
         const fields = { name: strV(row.name), active: boolV(true), packages: arrV(row.packages || []) };
-        if (row.until) fields.until = strV(row.until);
+        if (row.until) Object.assign(fields, untilFields(row.until));
         await fsCreate('subscriptions', email, fields);
         ok.push(row);
       } catch (e) {
@@ -3555,6 +3793,7 @@ function mergeStaff(docs, users) {
       packages: Array.isArray(d.packages) ? d.packages.filter((x) => typeof x === 'string' && x) : [],
       createdAt: d.createdAt || '',
       createdBy: d.createdBy || '',
+      until: d.until ? String(d.until).slice(0, 10) : '',
       appLockPin: d.appLockPin ? String(d.appLockPin) : '',
       masterCheck: d.masterCheck || '',
       masterSalt: d.masterSalt || '',
@@ -3783,6 +4022,18 @@ async function actStaffDelete(s) {
     try { await fsDelete('staffSecrets', s.uid); } catch (e) { }
     try { await fsDelete('staffQuota', s.uid); } catch (e) { }
     if (s.auth && s.auth.localId) await adminDeleteUser(s.auth.localId);
+    return true;
+  });
+}
+
+/* تجديد مدة موظف: the term lives on the staff document and nothing wrote it
+   after creation, so this is the only path that moves it. Renewal also clears a
+   suspension, the same way renewing a student does. */
+async function actStaffRenewTerm(s, newUntil) {
+  return write('staffrenew', s.username || s.name || s.uid, (s.until || '\u2014') + ' \u2192 ' + (newUntil || '\u2014'), async () => {
+    await fsPatch('staff', s.uid, { until: strV(newUntil || ''), active: boolV(true) });
+    s.until = newUntil || '';
+    s.active = true;
     return true;
   });
 }
@@ -4200,6 +4451,9 @@ async function restoreSubscriberCommit(entry, sn, seat, override) {
     packages: arrV(sn.packages || []), maxDevices: intV(sn.maxDevices || 1),
     addedBy: strV(sn.addedBy || ''),
   };
+  // the restored row carries the gate timestamp with its date, never without
+  const restoredTs = untilTsV(sn.until || '');
+  if (restoredTs) subFields.untilTs = restoredTs;
   if ((sn.devices || []).length) subFields.devices = arrV(sn.devices);
   const writes = [];
   const have = await fsGetDoc('subscriptions', email).catch(() => null);
@@ -4571,8 +4825,11 @@ function renderLock() {
 function renderShell() {
   const c = summary();
   const counts = { subs: state.rows.length, add: '', log: state.log.length, settings: '' };
+  const expSoon = expiringRows(state.expDays).length;
+  const expGone = expiredCount();
   const nav = [
     ['subs', 'users', t('nav.subs'), counts.subs],
+    ['expired', 'warn', t('nav.expired'), expGone],
     ['add', 'plus', t('nav.add'), ''],
     ['packages', 'box', t('nav.packages'), state.packages.length || ''],
     ['courses', 'play', t('nav.courses'), state.courses.length || ''],
@@ -4587,7 +4844,7 @@ function renderShell() {
   ];
   const tabs = nav.map(([id, ic, label, count]) => `
     <button data-act="tab" data-tab="${id}" class="${state.tab === id ? 'on' : ''}">
-      ${ICON[ic]}<span>${esc(label)}</span>${count ? `<span class="count">${count}</span>` : ''}
+      ${ICON[ic]}<span>${esc(label)}</span>${count && id !== 'expired' ? `<span class="count">${count}</span>` : ''}${id === 'expired' && count ? `<span class="count warn" title="${esc(t('exp.badgeTip'))}">${count}</span>` : ''}${id === 'subs' && expSoon ? `<span class="count warn" title="${esc(t('exp.badgeTip'))}">${expSoon}</span>` : ''}
     </button>`).join('');
 
   return `
@@ -4622,6 +4879,7 @@ function renderShell() {
       </div>
       <div class="content">
         ${state.tab === 'subs' ? renderSubs(c) : ''}
+        ${state.tab === 'expired' ? renderExpired() : ''}
         ${state.tab === 'add' ? renderAdd() : ''}
         ${state.tab === 'packages' ? renderPackages() : ''}
         ${state.tab === 'courses' ? renderCourses() : ''}
@@ -4640,7 +4898,7 @@ function renderShell() {
 
 function tabTitle() {
   const map = {
-    subs: 'nav.subs', add: 'add.title', packages: 'nav.packages',
+    subs: 'nav.subs', expired: 'nav.expired', add: 'add.title', packages: 'nav.packages',
     courses: 'nav.courses', keys: 'nav.keys', keylist: 'nav.keylist', staff: 'nav.staff',
     students: 'app.users', bin: 'nav.bin', rules: 'nav.rules', log: 'log.title', settings: 'set.title',
   };
@@ -4684,17 +4942,37 @@ function statusBadge(r) {
 
 function renderSubs(c) {
   const rows = visibleRows();
-  const filters = ['all', 'active', 'soon', 'expired', 'suspended', 'problems'];
-  const chips = filters.map((f) => `<button class="chip ${state.filter === f ? 'on' : ''}" data-act="filter" data-filter="${f}">${esc(t('filter.' + f))}${f === 'problems' && c.problems ? ' (' + c.problems + ')' : ''}</button>`).join('');
+  const filters = ['all', 'active', 'soon', 'expired', 'suspended', 'problems', 'expiring'];
+  const expList = expiringRows(state.expDays);
+  const chips = filters.map((f) => {
+    const label = f === 'expiring' ? t('filter.expiring', { n: expList.length }) : t('filter.' + f);
+    return `<button class="chip ${state.filter === f ? 'on' : ''}" data-act="filter" data-filter="${f}">${esc(label)}${f === 'problems' && c.problems ? ' (' + c.problems + ')' : ''}</button>`;
+  }).join('');
+  const expBox = `<div class="banner ${expList.length ? 'warn' : 'info'}" style="align-items:center;flex-wrap:wrap;gap:10px">
+    <span style="font-size:18px">${expList.length ? '⏳' : '✓'}</span>
+    <span style="font-weight:800">${esc(expList.length ? t('exp.title', { n: expList.length, d: state.expDays }) : t('exp.none', { d: state.expDays }))}</span>
+    <span class="spacer"></span>
+    <label class="field" style="margin:0;min-width:120px;flex:none"><span style="margin:0 0 2px">${esc(t('exp.window'))}</span>
+      <select id="exp-days">
+        ${[7, 30, 60, 90].map((d) => `<option value="${d}" ${Number(state.expDays) === d ? 'selected' : ''}>${esc(t('exp.days', { n: d }))}</option>`).join('')}
+      </select></label>
+    ${expList.length ? `<button class="btn sm" style="flex:none;white-space:nowrap" data-act="expshow">${esc(t('exp.show'))}</button>` : ''}
+    <button class="btn sm ghost" style="flex:none;white-space:nowrap" data-act="expreport">${ICON.down}<span>${esc(t('exp.report'))}</span></button>
+  </div>`;
+  if (expList.length && !window.__expWarned) {
+    window.__expWarned = true;
+    setTimeout(() => toast(t('exp.toast', { n: expList.length, d: state.expDays }), 'warn'), 400);
+  }
   const banner = state.offline
     ? `<div class="banner err">${ICON.warn}<span>${esc(state.lastLoad && state.rows.length ? t('c.offline', { t: fmtTime(state.lastLoad) }) : (state.loadErr || t('c.offlineNone')))}</span><span class="spacer"></span><button class="btn sm ghost" data-act="refresh">${esc(t('c.retry'))}</button></div>` : '';
 
   return `
   ${banner}
+  ${expBox}
   <div class="summary">
     <div class="stat"><div class="k">${esc(t('sum.total'))}</div><div class="v">${c.total}</div></div>
     <div class="stat on"><div class="k">${esc(t('sum.active'))}</div><div class="v">${c.active}</div></div>
-    <div class="stat soon"><div class="k">${esc(t('sum.soon'))}</div><div class="v">${c.soon}</div></div>
+    <div class="stat soon"><div class="k">${esc(t('sum.soon'))}</div><div class="v">${expList.length}</div></div>
     <div class="stat exp"><div class="k">${esc(t('sum.expired'))}</div><div class="v">${c.expired}</div></div>
     <div class="stat susp"><div class="k">${esc(t('sum.suspended'))}</div><div class="v">${c.suspended}</div></div>
     ${c.problems ? `<div class="stat"><div class="k">${esc(t('sum.problems'))}</div><div class="v" style="color:var(--warn)">${c.problems}</div></div>` : ''}
@@ -4848,7 +5126,7 @@ function renderAdd() {
 
       <div class="grid2" style="margin-top:14px">
         <label class="field"><span>${esc(t('add.until'))}</span>
-          <input type="date" id="nu-until" value="${until}">
+          <input type="date" id="nu-until" value="${until}" min="${todayStr()}">
           <div class="quick">
             <button class="btn sm ghost" type="button" data-quick="1">${esc(t('date.p1'))}</button>
             <button class="btn sm ghost" type="button" data-quick="3">${esc(t('date.p3'))}</button>
@@ -4873,9 +5151,60 @@ function renderAdd() {
   </div>`;
 }
 
+const LOG_PER_PAGE = 50;
+
+function logLabel(e) {
+  const k = 'la.' + e.action;
+  const s = t(k);
+  return s === k ? String(e.action || '') : s;
+}
+function logActionsList() {
+  const set = new Set();
+  (state.log || []).forEach((e) => { if (e.action) set.add(e.action); });
+  return Array.from(set).sort();
+}
+function logPeopleList() {
+  const set = new Set();
+  (state.log || []).forEach((e) => { if (e.by) set.add(e.by); });
+  return Array.from(set).sort();
+}
+/* the log the filters leave: what is searched is what is exported and paged */
+function filteredLog() {
+  const q = String(state.logQ || '').trim().toLowerCase();
+  const kind = state.logKind || 'all';
+  const who = state.logBy || 'all';
+  const from = String(state.logFrom || '');
+  const to = String(state.logTo || '');
+  return (state.log || []).filter((e) => {
+    if (kind !== 'all' && e.action !== kind) return false;
+    if (who !== 'all' && (e.by || '') !== who) return false;
+    const day = String(e.ts || '').slice(0, 10);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    if (q) {
+      const hay = [logLabel(e), e.action || '', e.target || '', e.detail || '', e.by || '', fmtTime(e.ts)]
+        .join(' ').toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  });
+}
+function logHasFilter() {
+  return !!(String(state.logQ || '').trim() || (state.logKind && state.logKind !== 'all') ||
+    (state.logBy && state.logBy !== 'all') || state.logFrom || state.logTo);
+}
+function renderLogOnly() {
+  const c = document.querySelector('.content');
+  if (c && state.tab === 'log') c.innerHTML = renderLog();
+}
+
 function renderLog() {
-  const items = state.log.slice(0, 300).map((e) => {
-    const label = t('la.' + e.action) || e.action;
+  const all = filteredLog();
+  const pages = Math.max(1, Math.ceil(all.length / LOG_PER_PAGE));
+  const page = Math.min(Math.max(1, Number(state.logPage) || 1), pages);
+  const from = (page - 1) * LOG_PER_PAGE;
+  const items = all.slice(from, from + LOG_PER_PAGE).map((e) => {
+    const label = logLabel(e);
     const res = e.result === 'fail' ? `<span class="badge bad">${esc(t('log.fail'))}</span>`
       : e.result === 'dry' ? `<span class="badge warn">${esc(t('log.dry'))}</span>` : '';
     return `<div class="logitem">
@@ -4887,12 +5216,35 @@ function renderLog() {
       </div>
     </div>`;
   }).join('');
+
+  const kinds = logActionsList().map((k) => {
+    const label = t('la.' + k);
+    return `<option value="${esc(k)}" ${(state.logKind || 'all') === k ? 'selected' : ''}>${esc(label === 'la.' + k ? k : label)}</option>`;
+  }).join('');
+  const people = logPeopleList().map((p) =>
+    `<option value="${esc(p)}" ${(state.logBy || 'all') === p ? 'selected' : ''}>${esc(p)}</option>`).join('');
+
   return `
-  <div class="toolbar">
+  <div class="toolbar" style="flex-wrap:wrap;gap:8px">
+    <div class="search" style="min-width:220px;flex:1 1 220px">${ICON.search}<input type="search" id="log-q" placeholder="${esc(t('log.search'))}" value="${esc(state.logQ || '')}"></div>
+    <label class="field" style="min-width:150px"><span>${esc(t('log.kind'))}</span>
+      <select id="log-kind"><option value="all">${esc(t('log.all'))}</option>${kinds}</select></label>
+    <label class="field" style="min-width:170px"><span>${esc(t('log.who'))}</span>
+      <select id="log-by"><option value="all">${esc(t('log.all'))}</option>${people}</select></label>
+    <label class="field"><span>${esc(t('log.from'))}</span><input type="date" id="log-from" value="${esc(state.logFrom || '')}"></label>
+    <label class="field"><span>${esc(t('log.to'))}</span><input type="date" id="log-to" value="${esc(state.logTo || '')}"></label>
+    ${logHasFilter() ? `<button class="btn sm ghost" data-act="logClear">${esc(t('f.clear'))}</button>` : ''}
     <button class="btn sm ghost" data-act="exportlog">${ICON.down}<span>${esc(t('log.export'))}</span></button>
-    <span class="hint">${esc(t('log.remote'))}</span>
   </div>
-  <div class="panel"><div class="loglist">${items || `<div class="empty">${esc(t('log.empty'))}</div>`}</div></div>`;
+  <div class="toolbar">
+    <span class="hint">${esc(t('log.count', { a: all.length, b: (state.log || []).length }))}</span>
+    <span class="hint">${esc(t('log.remote'))}</span>
+    ${pages > 1 ? `<span class="spacer"></span>
+      <button class="btn sm ghost" data-act="logpage" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>${esc(t('log.prev'))}</button>
+      <span class="hint">${esc(t('log.pageOf', { a: page, b: pages }))}</span>
+      <button class="btn sm ghost" data-act="logpage" data-page="${page + 1}" ${page >= pages ? 'disabled' : ''}>${esc(t('log.next'))}</button>` : ''}
+  </div>
+  <div class="panel"><div class="loglist">${items || `<div class="empty">${esc(logHasFilter() ? t('log.none') : t('log.empty'))}</div>`}</div></div>`;
 }
 
 function renderSettings() {
@@ -5104,7 +5456,8 @@ function dlgDate(row) {
     b.onclick = () => {
       const n = Number(b.dataset.d);
       if (n === 0) { inp.value = ''; return; }
-      const from = inp.value || todayStr();
+      const dl = daysLeft(inp.value);
+      const from = (dl != null && dl >= 0) ? inp.value : todayStr();
       inp.value = addMonths(from, n);
     };
   });
@@ -7046,6 +7399,145 @@ function filteredStudents() {
   });
 }
 
+
+/* ============================================================
+   «المنتهي» — every account whose date has passed.
+   One rule in the whole app: منتهي = `until` exists and daysLeft < 0.
+   A manually suspended account is a different state and is not counted
+   here, so the badge, the two tabs and the lists always carry one number.
+   ============================================================ */
+function expiredStudents() {
+  return (state.rows || []).filter((r) => r.doc && r.active !== false
+    && daysLeft(r.until) != null && daysLeft(r.until) < 0);
+}
+function expiredStaff() {
+  return (state.staff || []).filter((s) => s.active !== false
+    && daysLeft(s.until) != null && daysLeft(s.until) < 0);
+}
+function expiredCount() { return expiredStudents().length + expiredStaff().length; }
+
+/* «منتهي من ١٢ يوم» / «خلص النهاردة» — the number is the days past the end */
+function expiredAgo(until) {
+  const d = daysLeft(until);
+  if (d == null) return '—';
+  if (d === 0) return esc(t('exp.agoToday'));
+  return esc(t('exp.ago', { n: String(-d) }));
+}
+
+function renderExpired() {
+  const st = expiredStudents();
+  const sf = expiredStaff();
+  const part = state.expTab === 'staff' ? 'staff' : 'students';
+  const rows = part === 'staff' ? sf : st;
+  const tabs = [['students', t('exp.tab.students'), st.length], ['staff', t('exp.tab.staff'), sf.length]]
+    .map(([k, label, n]) => `<button class="btn sm ${part === k ? 'primary' : 'ghost'}" data-act="exptab" data-part="${k}">${esc(label)} <span class="mono">${n}</span></button>`).join(' ');
+
+  const body = part === 'staff'
+    ? rows.map((s) => `<tr>
+        <td class="strong">${esc(s.name || '—')}</td>
+        <td><span class="mono" dir="ltr">${esc(s.username || '—')}</span></td>
+        <td>${s.allPackages ? `<span class="badge ok">${esc(t('staff.pkgsAll'))}</span>`
+          : (s.packages && s.packages.length ? `<span class="mono" dir="ltr">${esc(s.packages.join(', '))}</span>` : `<span class="hint">${esc(t('staff.pkgsNone'))}</span>`)}</td>
+        <td class="small">${esc(fmtDayNice(s.until))}</td>
+        <td class="small">${expiredAgo(s.until)}</td>
+        <td class="acts"><button class="btn sm primary" data-act="exprenewstaff" data-uid="${esc(s.uid)}">${esc(t('exp.renew'))}</button></td>
+      </tr>`).join('')
+    : rows.map((r) => `<tr>
+        <td class="strong">${esc(r.name || '—')}</td>
+        <td class="mono small" dir="ltr">${esc(String(r.email || '').split('@')[0])}</td>
+        <td>${r.packages && r.packages.length ? `<span class="mono" dir="ltr">${esc(r.packages.join(', '))}</span>` : '<span class="hint">—</span>'}</td>
+        <td class="small">${esc(fmtDayNice(r.until))}</td>
+        <td class="small">${expiredAgo(r.until)}</td>
+        <td class="acts"><button class="btn sm primary" data-act="exprenew" data-email="${esc(r.email)}">${esc(t('exp.renew'))}</button></td>
+      </tr>`).join('');
+
+  return `
+  <div class="banner info">${esc(t('exp.intro'))}</div>
+  <div class="toolbar" style="gap:6px;flex-wrap:wrap">
+    ${tabs}
+    <span class="spacer"></span>
+    <span class="hint">${esc(t('exp.count', { n: String(rows.length) }))}</span>
+    <button class="btn sm ghost" data-act="expsync" title="${esc(t('exp.syncTip'))}">${esc(t('exp.sync'))}</button>
+  </div>
+  <div class="panel" style="padding:0;overflow:hidden">
+    <table>
+      <thead><tr>
+        <th>${esc(t('c.name'))}</th>
+        <th>${esc(t('exp.col.user'))}</th>
+        <th>${esc(t('c.packages'))}</th>
+        <th>${esc(t('c.until'))}</th>
+        <th>${esc(t('exp.col.ago'))}</th>
+        <th>${esc(t('exp.col.act'))}</th>
+      </tr></thead>
+      <tbody>${body || `<tr><td colspan="6" class="empty">${esc(t('exp.empty'))}</td></tr>`}</tbody>
+    </table>
+  </div>`;
+}
+
+/* The renewal dialog, shared by both tabs. The term is added to
+   max(today, current end): an account that lapsed three months ago starts
+   from today, one still running starts from the day it ends. */
+function dlgRenewTerm(opts) {
+  const cur = opts.current || '';
+  const dl = daysLeft(cur);
+  const base = (dl != null && dl >= 0) ? cur : todayStr();
+  let months = 12;
+  const presets = [[3, 'exp.renew.p3m'], [6, 'exp.renew.p6m'], [12, 'exp.renew.p1y'], [24, 'exp.renew.p2y'], [36, 'exp.renew.p3y']];
+  openModal(`
+    <div class="sheet" style="max-width:520px">
+      <div class="sheet-head"><h3>${esc(opts.title)}</h3></div>
+      <div class="sheet-body">
+        <p class="hint">${esc(t('exp.renew.current', { d: cur ? fmtDayNice(cur) : '—' }))}</p>
+        <p class="hint">${esc(t('exp.renew.from', { d: fmtDayNice(base) }))}</p>
+        <div class="quick">
+          ${presets.map(([m, k]) => `<button class="btn sm ghost" data-rm="${m}">${esc(t(k))}</button>`).join('')}
+        </div>
+        <div class="row" style="gap:8px;margin-top:12px;align-items:flex-end">
+          <label class="field" style="max-width:110px"><span>${esc(t('exp.renew.custom'))}</span>
+            <input type="number" id="r-n" min="1" step="1" value="1"></label>
+          <label class="field" style="max-width:120px"><span>&nbsp;</span>
+            <select id="r-u"><option value="y">${esc(t('exp.renew.years'))}</option><option value="m">${esc(t('exp.renew.months'))}</option></select></label>
+          <button class="btn sm ghost" data-rm="custom">${esc(t('exp.renew.useCustom'))}</button>
+        </div>
+        <div class="msg info" id="r-prev" style="margin-top:12px"></div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
+        <button class="btn primary" data-m="yes">${esc(t('exp.renew.save'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  const prev = m.querySelector('#r-prev');
+  const show = () => {
+    prev.textContent = t('exp.renew.preview', { d: fmtDayNice(addMonths(base, months)) });
+    m.querySelectorAll('[data-rm]').forEach((b) => b.classList.toggle('primary', b.dataset.rm === String(months)));
+  };
+  m.querySelectorAll('[data-rm]').forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.rm === 'custom') {
+        const n = Math.max(1, Math.floor(Number(m.querySelector('#r-n').value) || 1));
+        months = m.querySelector('#r-u').value === 'm' ? n : n * 12;
+      } else {
+        months = Number(b.dataset.rm);
+        m.querySelector('#r-u').value = months % 12 === 0 ? 'y' : 'm';
+        m.querySelector('#r-n').value = months % 12 === 0 ? String(months / 12) : String(months);
+      }
+      show();
+    };
+  });
+  show();
+  m.querySelector('[data-m=no]').onclick = closeModal;
+  m.querySelector('[data-m=yes]').onclick = async () => {
+    const next = addMonths(base, months);
+    closeModal();
+    await run(async () => {
+      await opts.onSave(next);
+      toast(t('exp.renew.done', { name: opts.name, d: fmtDayNice(next) }), 'ok');
+      await refreshAll();
+    });
+  };
+}
+
 function renderStudents() {
   const c = studentCounts();
   const rows = filteredStudents();
@@ -7569,7 +8061,7 @@ async function refreshAll() {
   }
 }
 function savePrefs() {
-  store.set(LS.prefs, { lang: state.lang, theme: state.theme, testMode: state.testMode });
+  store.set(LS.prefs, { lang: state.lang, theme: state.theme, testMode: state.testMode, expDays: Number(state.expDays) || 30 });
 }
 function msg(sel, text, kind) {
   const el = $(sel);
@@ -7579,6 +8071,7 @@ function msg(sel, text, kind) {
 async function enterMain() {
   state.screen = 'main';
   state.tab = 'subs';
+  logSignIn(state.session);
   render();
   setBusy(true);
   try {
@@ -7666,10 +8159,21 @@ function exportStudents() {
   ].map(csvCell).join(',')));
   download(`student-app-${todayStr()}.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
 }
+/* the report he can hand to someone: only what ends within the window */
+function exportExpiring() {
+  const n = Number(state.expDays) || 30;
+  const head = ['email', 'username', 'name', 'until', 'days_left', 'packages', 'active', 'status'];
+  const lines = [head.join(',')];
+  expiringRows(n).forEach((r) => lines.push([
+    r.email, r.username, r.name, r.until, daysLeft(r.until),
+    (r.packages || []).join(' '), r.doc ? (r.doc.active !== false) : '', statusOf(r),
+  ].map(csvCell).join(',')));
+  download(`expiring-${n}-days-${todayStr()}.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+}
 function exportLog() {
   const head = ['time', 'action', 'target', 'detail', 'result', 'by'];
   const lines = [head.join(',')];
-  state.log.forEach((e) => lines.push([e.ts, e.action, e.target, e.detail, e.result, e.by].map(csvCell).join(',')));
+  filteredLog().forEach((e) => lines.push([e.ts, e.action, e.target, e.detail, e.result, e.by].map(csvCell).join(',')));
   download(`admin-log-${todayStr()}.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
 }
 
@@ -7682,6 +8186,28 @@ document.addEventListener('click', async (ev) => {
   const act = el.dataset.act;
   const rowOf = () => state.rows.find((r) => r.email === el.dataset.email);
 
+  if (act === 'exptab') { state.expTab = el.dataset.part; render(); return; }
+  if (act === 'expsync') {
+    const go = await dlgConfirm(t('exp.sync'), esc(t('exp.syncBody')), t('exp.sync'), false);
+    if (!go) return;
+    await run(async () => {
+      const r = await actSyncUntilTs();
+      toast(t('exp.syncDone', { n: String((r && r.done) || 0) }), 'ok');
+      await refreshAll();
+    });
+    return;
+  }
+  if (act === 'exprenewstaff') {
+    const st = (state.staff || []).find((x) => x.uid === el.dataset.uid);
+    if (!st) return;
+    dlgRenewTerm({
+      title: t('exp.renew.title', { name: st.name || st.username }),
+      name: st.name || st.username,
+      current: st.until || '',
+      onSave: (d) => actStaffRenewTerm(st, d),
+    });
+    return;
+  }
   if (act === 'lang') { state.lang = state.lang === 'ar' ? 'en' : 'ar'; savePrefs(); render(); return; }
   if (act === 'backup' || act === 'backupSecrets') {
     const withSecrets = act === 'backupSecrets';
@@ -7737,6 +8263,10 @@ document.addEventListener('click', async (ev) => {
   if (act === 'hard') { hardRefresh(); return; }
   if (act === 'export') { exportSubs(); return; }
   if (act === 'exportlog') { exportLog(); return; }
+  if (act === 'expreport') { exportExpiring(); return; }
+  if (act === 'expshow') { state.filter = 'expiring'; state.tab = 'subs'; render(); return; }
+  if (act === 'logpage') { state.logPage = Number(el.dataset.page) || 1; renderLogOnly(); return; }
+  if (act === 'logClear') { state.logQ = ''; state.logKind = 'all'; state.logBy = 'all'; state.logFrom = ''; state.logTo = ''; state.logPage = 1; render(); return; }
   if (act === 'row') { state.drawer = el.dataset.email; render(); return; }
   if (act === 'sel') {
     const e = el.dataset.email;
@@ -7964,6 +8494,15 @@ document.addEventListener('click', async (ev) => {
   const row = rowOf();
   if (!row) return;
   if (act === 'renew' || act === 'shorten') { dlgDate(row); return; }
+  if (act === 'exprenew') {
+    dlgRenewTerm({
+      title: t('exp.renew.title', { name: row.name || row.username }),
+      name: row.name || row.username,
+      current: row.until || '',
+      onSave: (d) => actRenewTerm(row, d),
+    });
+    return;
+  }
   if (act === 'packages') { dlgPackages(row); return; }
   if (act === 'devices') { dlgDevices(row); return; }
   if (act === 'maxdev') { dlgMaxDevices(row); return; }
@@ -8117,6 +8656,7 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.id === 'sort') { state.sort = el.value; render(); }
+  if (el.id === 'exp-days') { state.expDays = Number(el.value) || 30; savePrefs(); render(); }
   if (el.id === 'testmode') { state.testMode = el.checked; savePrefs(); render(); }
   if (el.id === 'cpkg') { state.courseFilter = el.value; render(); }
   if (el.id === 'kfiles') {
@@ -8142,6 +8682,15 @@ document.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el && el.id === 'stu-q') { state.stuQ = el.value; render(); }
   if (el && el.id === 'bin-q') { state.binQ = el.value; render(); }
+  if (el && el.id === 'log-q') {
+    state.logQ = el.value; state.logPage = 1; renderLogOnly();
+    const q = $('#log-q');
+    if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { } }
+  }
+  if (el && el.id === 'log-from') { state.logFrom = el.value; state.logPage = 1; renderLogOnly(); }
+  if (el && el.id === 'log-to') { state.logTo = el.value; state.logPage = 1; renderLogOnly(); }
+  if (el && el.id === 'log-kind') { state.logKind = el.value; state.logPage = 1; renderLogOnly(); }
+  if (el && el.id === 'log-by') { state.logBy = el.value; state.logPage = 1; renderLogOnly(); }
   if (el && el.id === 'bin-from') { state.binFrom = el.value; render(); }
   if (el && el.id === 'bin-to') { state.binTo = el.value; render(); }
 });
@@ -8163,6 +8712,7 @@ function boot() {
   state.key = store.get(LS.key, null);
   state.session = store.get(LS.session, null);
   state.log = store.get(LS.log, []) || [];
+  state.expDays = Number(prefs.expDays) || 30;
   const cache = store.get(LS.cache, null);
   if (cache && cache.rows) {
     state.rows = cache.rows.map((r) => Object.assign({ doc: null, auth: null }, r));
