@@ -75,6 +75,51 @@ class Subscriber {
       packages: packages,
     );
   }
+
+  /// The moment the term runs out, or null when there is nothing to compare:
+  /// no date at all, or one this app cannot read.
+  ///
+  /// A plain date ("2026-12-31") is the last day he has, so the term runs out
+  /// when the next day starts - not at midnight of the date he was given. A
+  /// value that carries a time is the exact moment it runs out.
+  DateTime? get expiry {
+    final raw = until?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    final m = _isoDate.firstMatch(raw);
+    // Anything that is not an ISO date or date-time is not a date this app can
+    // read. A term is never ended by a value it could not understand.
+    if (m == null) return null;
+    final y = int.parse(m[1]!), mo = int.parse(m[2]!), d = int.parse(m[3]!);
+    // Dart's own parser rolls impossible parts over - the 13th month becomes
+    // January of the next year, the 45th day the middle of the next month -
+    // so a typo could quietly close an account. The date has to come back the
+    // way it went in.
+    final probe = DateTime.utc(y, mo, d);
+    if (probe.year != y || probe.month != mo || probe.day != d) return null;
+    final at = DateTime.tryParse(raw);
+    if (at == null) return null;
+    if (m[4] != null) return at;
+    return DateTime(at.year, at.month, at.day).add(const Duration(days: 1));
+  }
+
+  static final RegExp _isoDate = RegExp(
+    r'^(\d{4})-(\d{2})-(\d{2})'
+    r'(?:[T ](\d{2}):\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$',
+  );
+
+  /// Whether the term has run out at [now].
+  bool expiredAt(DateTime now) {
+    final e = expiry;
+    return e != null && !now.isBefore(e);
+  }
+
+  /// Whether a course may open at [now]: the account is on, and the term has
+  /// not run out. The date is read on every check, so the block does not wait
+  /// for anybody to remember to flip `active`.
+  bool openAt(DateTime now) => active && !expiredAt(now);
+
+  /// The same answer, for the clock on this device.
+  bool get open => openAt(DateTime.now());
 }
 
 /// A package: what a student actually subscribes to. Plumbing, fire, HVAC,
@@ -492,7 +537,15 @@ class Subscriptions extends ChangeNotifier {
       idToken: idToken,
       packages: open,
     );
-    if (!active) {
+    // A date the app cannot read is not a reason to close an account: it is a
+    // reason to say so in the log, and to let the flag decide as before.
+    if (until.isNotEmpty && me?.expiry == null) {
+      debugPrint('[subscriptions] until="$until" is not a date this app can '
+          'read; the account stays open on its flag');
+    }
+    // The date counts as much as the flag: an account whose last day has
+    // passed is closed even while `active` still says true.
+    if (!(me?.open ?? false)) {
       errorAr = 'الحساب ده مش مشترك، كلّم خدمة العملاء';
       errorEn = 'This account is not an active subscription';
       courses = const <Course>[];
@@ -528,7 +581,7 @@ class Subscriptions extends ChangeNotifier {
       }
     }
     notifyListeners();
-    return active;
+    return me?.open ?? false;
   }
 
   /// Reads /courses. A subscriber sees every course document, sorted by the
@@ -678,9 +731,10 @@ class Subscriptions extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether the account is live right now. The player and the section both
-  /// read this; the watcher below is what keeps it current.
-  bool get active => me?.active ?? false;
+  /// Whether the account is live right now: the flag is on and the term has
+  /// not run out. The player and the section both read this; the watcher below
+  /// is what keeps it current, and the date is re-read on every call.
+  bool get active => me?.open ?? false;
 
   Timer? _watch;
 
@@ -788,7 +842,7 @@ class Subscriptions extends ChangeNotifier {
   /// password.
   Future<PackageMaterial> packageMaterial(String packageId) async {
     final current = me;
-    if (current == null || !current.active) {
+    if (current == null || !current.open) {
       throw const PackageForbidden(
         'الحساب ده مش مشترك، كلّم خدمة العملاء',
         'This account is not an active subscription',
@@ -851,7 +905,7 @@ class Subscriptions extends ChangeNotifier {
   /// that carries them.
   Future<Map<String, Uint8List>?> _fullKeys() async {
     final current = me;
-    if (current == null || !current.active) return null;
+    if (current == null || !current.open) return null;
     try {
       final (status, doc) = await _getWithStatus('$_kDocs/packageKeys/full', current.idToken);
       if (status != 200 || doc == null) return null;
@@ -1844,7 +1898,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     FocusScope.of(context).unfocus();
     await _subs.signIn(_user.text, _pass.text);
     if (!mounted) return;
-    if (_subs.me?.active == true) _pass.clear();
+    if (_subs.me?.open == true) _pass.clear();
   }
 
   @override
@@ -2205,7 +2259,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
 
   Widget _inside(AppColors c, S s) {
     final me = _subs.me!;
-    if (!me.active) {
+    if (!me.open) {
       return _card(c, [
         Icon(Icons.lock_outline_rounded, size: 40, color: c.secondary),
         const SizedBox(height: 10),
