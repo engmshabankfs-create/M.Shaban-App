@@ -19,6 +19,7 @@ import 'converter_page.dart';
 import 'home_page.dart';
 import 'hover.dart';
 import 'lock_screen.dart';
+import 'lesson_sweep.dart';
 import 'lock_service.dart';
 import 'notices.dart';
 import 'notify.dart';
@@ -59,6 +60,9 @@ Future<void> _start() async {
   };
   WidgetsFlutterBinding.ensureInitialized();
   DartLog.line('dart: binding initialised');
+  // A lesson that an older build decrypted into %TEMP% is a lesson on a disk.
+  // Every start sweeps those folders, whatever left them there.
+  unawaited(sweepLeftoverLessons());
   final state = AppState();
   DartLog.line('dart: app state created');
   // The first frame does not wait for storage. It used to: the account, the

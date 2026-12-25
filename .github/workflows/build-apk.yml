@@ -708,10 +708,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Publish the APK
-        # Off: this build carries the Windows window fix, which he has to try on
-        # his own PC first, so nothing here reaches his phone. Switch it on for
-        # the release he approves, and off again for the next unapproved build.
-        if: true
+        # Off for 1.3.19: this run exists to prove the lesson player compiles
+        # and passes its checks. Switch it on, and the push below with it, for
+        # the release he approves.
+        if: false
         # The in-app updater reads this release by tag and by the version line
         # in the notes, and picks its file by the asset names below, so those
         # names stay exactly as they are. Only the APKs are published from
@@ -741,7 +741,7 @@ jobs:
         #
         # The switch above is shared: this step goes off with it, or a build
         # that publishes nothing would announce a version nobody can download.
-        if: true
+        if: false
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           PUSH_TITLE: 'تحديث مطلوب من M.Shaban'
