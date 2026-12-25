@@ -178,13 +178,20 @@ jobs:
           sed -i 's/android:label="[^"]*"/android:label="M.Shaban"/' "$m"
           # A launcher that asks for a round icon - the recents card on some
           # phones asks for exactly that - gets his mark instead of falling back
-          # to the system's own default. The activity carries the pair too: the
-          # task icon is read from the activity, and nothing is left to
-          # inheritance.
+          # to the system's own default. It goes on the application, and the
+          # activity inherits it.
+          #
+          # The activity used to carry its own copy of both, on the belief that
+          # the recents card reads the activity's icon. With both declared, the
+          # recents card on his phone showed the system's default robot while
+          # the launcher showed his mark; the staff app, which declares neither
+          # on its activity, showed the mark in the same place. One override,
+          # two surfaces, two results: the activity inherits now.
           sed -i 's|android:icon="@mipmap/ic_launcher"|android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"|' "$m"
-          sed -i 's|^\([[:space:]]*\)android:name="\.MainActivity"$|\1android:name=".MainActivity"\n\1android:icon="@mipmap/ic_launcher"\n\1android:roundIcon="@mipmap/ic_launcher_round"|' "$m"
-          grep -c 'android:roundIcon' "$m" | grep -qx 2 \
-            || { echo "::error::the round icon is not declared on both the application and the activity"; exit 1; }
+          grep -c 'android:roundIcon' "$m" | grep -qx 1 \
+            || { echo "::error::the round icon must be declared once, on the application only"; exit 1; }
+          grep -c 'android:icon=' "$m" | grep -qx 1 \
+            || { echo "::error::only the application may declare an icon; the activity inherits it"; exit 1; }
           # The app installs the APK it downloads itself, which Android only
           # allows with this permission. The FileProvider comes from the
           # open_filex plugin's own manifest, so nothing else is needed here.
@@ -637,9 +644,16 @@ jobs:
             || { echo "::error::RECEIVE_BOOT_COMPLETED is missing - the background check would not survive a restart"; exit 1; }
           grep -q 'android.permission.WAKE_LOCK' "$f" \
             || { echo "::error::WAKE_LOCK is missing - the background check could not wake the phone"; exit 1; }
-          # The launcher icon and the round one, on the application and on the
-          # activity: the recents card reads the activity's, and a phone that
-          # asks for a round icon must find it.
+          # The icon belongs to the application alone. Declared on the
+          # activity as well, the recents card on his phone drew the system's
+          # default robot; the application's own icon is what the launcher and
+          # the card both use, so exactly one declaration is the correct number.
+          n=$(grep -c 'android:icon=' "$f" || true)
+          echo "android:icon declarations in the merged manifest: $n"
+          [ "$n" = "1" ] \
+            || { echo "::error::expected exactly one android:icon (on the application), found $n"; exit 1; }
+          # The launcher icon and the round one, on the application: a phone
+          # that asks for a round icon must find it.
           grep -q 'android:roundIcon="@mipmap/ic_launcher_round"' "$f" \
             || { echo "::error::the merged manifest has no round icon"; exit 1; }
           echo "round icon references: $(grep -o 'android:roundIcon' "$f" | wc -l)"

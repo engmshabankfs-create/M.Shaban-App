@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
@@ -66,81 +68,102 @@ class _PlayProtectGuideState extends State<_PlayProtectGuide> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final c = AppColors(dark);
     final last = _at == _images.length - 1;
+    // The picture takes the room the phone has, the words and the button keep
+    // their own height, and the card is exactly as tall as what is in it - so
+    // there is no empty band between the picture and the button on any size.
+    // This is the staff app's own layout: the same screen there has never had
+    // the gap, and the student app had it because the picture sat at the top of
+    // a box that grew to fill the dialog.
+    final screen = MediaQuery.of(context).size;
+    final innerWidth = screen.width - 32 - 28;
+    const double chromeHeight = 150; // title, caption, dots, button, paddings
+    final available = math.max(120.0, screen.height * 0.88 - chromeHeight);
+    final imageHeight = math.min(available, innerWidth / (1080 / 1472));
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 26),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
       backgroundColor: c.card,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: Text(
               _title,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: c.text,
-                fontSize: 16,
+                fontSize: 15.5,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          Flexible(
+          SizedBox(
+            height: imageHeight,
             child: PageView.builder(
               controller: _pages,
               itemCount: _images.length,
               onPageChanged: (i) => setState(() => _at = i),
-              itemBuilder: (context, i) => SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+              itemBuilder: (context, i) => Padding(
+                padding: const EdgeInsets.fromLTRB(14, 2, 14, 0),
                 child: Column(
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Image.asset(
-                        _images[i],
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.medium,
+                    // The picture fills the box it is given and is never
+                    // stretched or cropped.
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: SizedBox.expand(
+                          child: Image.asset(
+                            _images[i],
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.medium,
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 6),
                     Text(
                       _captions[i],
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: c.text,
-                        fontSize: 14,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 6),
                   ],
                 ),
               ),
             ),
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List<Widget>.generate(_images.length, (i) {
-              final on = i == _at;
-              return Container(
-                width: on ? 18 : 7,
-                height: 7,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  color: on ? kBlue : c.separator,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              );
-            }),
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List<Widget>.generate(_images.length, (i) {
+                final on = i == _at;
+                return Container(
+                  width: on ? 18 : 7,
+                  height: 7,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    color: on ? kBlue : c.separator,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                );
+              }),
+            ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             child: SizedBox(
               width: double.infinity,
               child: FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: kBlue,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
