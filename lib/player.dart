@@ -59,8 +59,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   InAppWebViewController? _web;
 
   /// Windows only: WebView2 is missing or unusable, so the lesson cannot play
-  /// here at all. The screen says so and hands him the download.
+  /// here at all. The screen says so, and offers the download only when the
+  /// runtime is really absent - a folder it cannot write to is not a download.
   bool _needsWebView2 = false;
+  bool _webView2Missing = false;
 
   /// True once the video element has data: the spinner is only dismissed then,
   /// never just because a webview object exists.
@@ -162,6 +164,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Future<void> _begin() async {
     // A retry starts clean: the missing-component note belongs to one attempt.
     _needsWebView2 = false;
+    _webView2Missing = false;
     // Windows: the window is excluded from screen capture before a byte is
     // served. The runner answers with what Windows actually holds, and that
     // answer is in the startup log; nothing here waits on it.
@@ -189,7 +192,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           // in this window or it does not play, because a copy outside it is a
           // lesson that can be taken. The screen says what to install.
           await source.close();
-          _needsWebView2 = true;
+          // Only a missing runtime gets the download: a folder it cannot
+          // write to is a permissions problem, and its own line says so.
+          _needsWebView2 = _webView2Missing;
           _fail(_detail);
           return;
         }
@@ -245,6 +250,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       debugPrint('[player] getAvailableVersion failed: $e');
     }
     if (version == null || version.isEmpty) {
+      _webView2Missing = true;
       _detail = 'مشغّل الويب WebView2 مش متاح على الجهاز — نزّله مرة واحدة من '
           'go.microsoft.com/fwlink/p/?LinkId=2124703 وبعدها الدرس يفتح جوه التطبيق';
       debugPrint('[player] $_detail');
