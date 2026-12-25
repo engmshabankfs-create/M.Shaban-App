@@ -1,0 +1,58 @@
+name: push send
+
+# One push, to every device that registered a token.
+#
+# Two ways in: a release being published (the message is the release itself,
+# and a tap opens the update), and a manual run for a message he writes by
+# hand. FCM is free; nothing here asks for a billing account.
+#
+# The credential is a repository secret named FIREBASE_SERVICE_ACCOUNT, holding
+# the project's service account JSON. It is never in the repo, never in a page,
+# and never in the app.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      title:
+        description: 'عنوان الرسالة'
+        required: true
+        type: string
+      body:
+        description: 'نص الرسالة'
+        required: true
+        type: string
+      route:
+        description: 'update | tools | course:<id>'
+        required: false
+        default: 'tools'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Send the push
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PUSH_TITLE: ${{ github.event_name == 'release' && github.event.release.name || inputs.title }}
+          PUSH_BODY: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.body }}
+          PUSH_ROUTE: ${{ github.event_name == 'release' && 'update' || inputs.route }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT// /}" ]; then
+            echo "::error::the secret FIREBASE_SERVICE_ACCOUNT is not set. Add the service account JSON as a repository secret with exactly that name."
+            exit 1
+          fi
+          pip install --quiet google-auth
+          python3 tool/send_push.py

@@ -129,6 +129,48 @@ jobs:
           grep -q 'desugar_jdk_libs:2.1.5' "$f" || { echo "::error::the desugar library was not added"; exit 1; }
           sed -n '1,45p' "$f"
 
+      - name: Firebase wiring for push
+        # google-services.json is the project's own client config (it ships in
+        # every APK by design); the plugin reads it and writes the project id
+        # into the build. Without the plugin, Firebase.initializeApp has
+        # nothing to read and no device token is ever issued.
+        run: |
+          set -euo pipefail
+          test -s ci/google-services.json || { echo "::error::ci/google-services.json is missing"; exit 1; }
+          cp ci/google-services.json android/app/google-services.json
+          python3 - <<'PYEOF'
+          import pathlib
+          st = pathlib.Path('android/settings.gradle.kts')
+          s = st.read_text()
+          if 'com.google.gms.google-services' not in s:
+              s = s.replace(
+                  'id("dev.flutter.flutter-plugin-loader") version "1.0.0"',
+                  'id("dev.flutter.flutter-plugin-loader") version "1.0.0"\n'
+                  '    id("com.google.gms.google-services") version "4.4.3" apply false',
+                  1)
+              st.write_text(s)
+          app = pathlib.Path('android/app/build.gradle.kts')
+          a = app.read_text()
+          if 'com.google.gms.google-services' not in a:
+              a = a.replace(
+                  'id("dev.flutter.flutter-gradle-plugin")',
+                  'id("dev.flutter.flutter-gradle-plugin")\n'
+                  '    id("com.google.gms.google-services")',
+                  1)
+          # Firebase Messaging needs API 23; the generated project asks for
+          # whatever Flutter's default is, which can be lower.
+          a = a.replace('minSdk = flutter.minSdkVersion',
+                        'minSdk = maxOf(flutter.minSdkVersion, 23)')
+          app.write_text(a)
+          PYEOF
+          grep -q 'google-services' android/settings.gradle.kts \
+            || { echo "::error::the google-services plugin is not declared in settings.gradle.kts"; exit 1; }
+          grep -q 'google-services' android/app/build.gradle.kts \
+            || { echo "::error::the google-services plugin is not applied to the app"; exit 1; }
+          grep -q 'maxOf(flutter.minSdkVersion, 23)' android/app/build.gradle.kts \
+            || { echo "::error::minSdk was not raised to 23 for Firebase Messaging"; exit 1; }
+          python3 -c "import json;d=json.load(open('android/app/google-services.json'));print('firebase project:',d['project_info']['project_id'],'package:',d['client'][0]['client_info']['android_client_info']['package_name'])"
+
       - name: App name, install permission and template cleanup
         run: |
           set -euo pipefail

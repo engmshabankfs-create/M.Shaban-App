@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "324900274889",
+    "project_id": "mshaban-app",
+    "storage_bucket": "mshaban-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:324900274889:android:55c8dd3846365eafb50318",
+        "android_client_info": {
+          "package_name": "com.mshaban.m_shaban_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDoVIrhlZRJx9zZau6E-w2q4tt9Q538f1A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

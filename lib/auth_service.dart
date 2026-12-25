@@ -341,6 +341,10 @@ class AuthService extends ChangeNotifier {
 
   /// A token good enough for an account change: the one in hand, or a fresh
   /// one from the stored refresh token.
+  /// A usable ID token for a write the app makes on the student's behalf,
+  /// refreshed when the one in hand has aged out.
+  Future<String?> token() => _freshToken();
+
   Future<String?> _freshToken() async {
     var token = _idToken;
     if (token != null && token.isNotEmpty) return token;

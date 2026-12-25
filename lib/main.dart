@@ -22,6 +22,7 @@ import 'lock_screen.dart';
 import 'lock_service.dart';
 import 'notices.dart';
 import 'notify.dart';
+import 'push.dart';
 import 'notifications_page.dart';
 import 'settings_page.dart';
 import 'subscriptions.dart';
@@ -377,6 +378,17 @@ class AppState extends ChangeNotifier {
     final uid = auth.user?.id ?? '';
     if (uid == _scopeUid) return;
     _scopeUid = uid;
+    // Push follows the account: the token is written against whoever is signed
+    // in, and a signed-out phone stops receiving that account's messages.
+    if (uid.isEmpty) {
+      unawaited(stopPush(idToken: auth.token));
+    } else {
+      unawaited(startPush(
+        uid: uid,
+        email: auth.user?.email,
+        idToken: auth.token,
+      ));
+    }
     await AccountScope.use(uid);
     favorites.clear();
     notices.clear();
