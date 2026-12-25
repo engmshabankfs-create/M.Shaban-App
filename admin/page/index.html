@@ -2137,18 +2137,8 @@ Object.assign(I18N.en, {
 
 /* ---------- the timestamp the courses gate reads (2.5.0) ---------- */
 Object.assign(I18N.ar, {
-  'exp.sync': 'تحديث تواريخ الحجب',
-  'exp.syncTip': 'يكتب ختم الوقت اللي قاعدة الكورسات بتقارنه، لكل مشترك عنده تاريخ انتهاء',
-  'exp.syncBody': 'هيتم كتابة ختم وقت (نهاية يوم الانتهاء) لكل مشترك عنده تاريخ ومش عنده الختم ده أو الختم عنده قديم. المشترك اللي من غير تاريخ مش هيتلمس. العملية دي بتقرا الاشتراكات وبتكتب الختم بس — مفيش أي تغيير في التواريخ نفسها.',
-  'exp.syncDone': 'اتحدث {n} مشترك',
-  'la.untilts': 'تحديث تواريخ الحجب',
 });
 Object.assign(I18N.en, {
-  'exp.sync': 'Fill the gate timestamps',
-  'exp.syncTip': 'Writes the timestamp the courses rule compares, for every subscriber that has an end date',
-  'exp.syncBody': 'Every subscriber with an end date gets a timestamp (the end of that day); a subscriber whose timestamp already agrees is skipped, and one with no date is not touched. Only the timestamp is written — no date changes.',
-  'exp.syncDone': '{n} subscribers updated',
-  'la.untilts': 'Filled the gate timestamps',
 });
 
 /* ---------- «إشعار للتطبيق» ---------- */
@@ -2317,7 +2307,7 @@ const CFG = {
   adminEmail: 'eng.m.shaban.kfs@gmail.com',
   domain: 'subscribers.mshaban.app',
   staffDomain: 'staff.mshaban.app',
-  version: '2.6.7',
+  version: '2.6.8',
   scopes: [
     'https://www.googleapis.com/auth/cloud-platform',
     'https://www.googleapis.com/auth/identitytoolkit',
@@ -3429,10 +3419,18 @@ async function actAdd(f) {
       undo.push({ name: 'auth', fn: () => undoAuthAccount(email, localId) });
       await saveSubSecretStrict(email, f.password);
       undo.push({ name: 'secret', fn: () => undoDocStep('subSecrets', email) });
-      const fields = { name: strV(f.name), active: boolV(true), packages: arrV(f.packages || []), maxDevices: intV(f.maxDevices || 1) };
+      /* the subscription names the login it belongs to, so the staff build can
+         reach the app's own copy for this subscriber, and the gate timestamp
+         lands in the same write as the date */
+      const fields = { name: strV(f.name), active: boolV(true), packages: arrV(f.packages || []), maxDevices: intV(f.maxDevices || 1), uid: strV(localId || '') };
       if (f.until) Object.assign(fields, untilFields(f.until));
       await fsCreate('subscriptions', email, fields);
       undo.push({ name: 'sub', fn: () => undoDocStep('subscriptions', email) });
+      /* and the app's own copy carries the email from the first moment, which is
+         what the staff rule reads. Best effort: the account and its subscription
+         are already made, and a copy that could not be written is not a reason to
+         undo them. */
+      if (localId) { try { await fsCreate('users', localId, { email: strV(email) }); } catch (e) { /* the app writes it on first sign-in */ } }
       await syncMemberStrict(email, { name: f.name, active: true, until: f.until || '', packages: f.packages || [], maxDevices: f.maxDevices || 1 });
       undo.push({ name: 'member', fn: () => undoMemberStep(email, f.packages || []) });
     } catch (e) {
@@ -3496,75 +3494,6 @@ async function actRenewTerm(row, newUntil) {
       await adminUpdateUser({ localId: row.auth.localId, disableUser: false });
     }
     return true;
-  });
-}
-
-/* The one-time fill: every subscriber that has a date but no matching
-   timestamp gets one, so the courses gate has something to compare. Nothing is
-   written for a document that already agrees, and nothing is written for a
-   subscription with no date at all (an open subscription has no term).
-   v29: the same press also gives the subscription the uid of the account the app
-   signed up with, and gives the app's own copy the email the rules read.
-   v30: both happen in one run - the uid is matched on the app copies as they are
-   after this run wrote their emails, so a single press is enough. */
-async function actSyncUntilTs() {
-  const todo = (state.rows || []).filter((r) => r.doc && r.until && String(r.untilTs || '').slice(0, 10) !== untilTsStr(r.until).slice(0, 10));
-  /* the rule that lets an employee keep the app's copy of the device cap in step
-     finds the subscription through users/{uid}.email, and the app itself never
-     writes that field. The admin fills it here from the Auth record it already
-     reads, so the rule has something real to read. */
-  const noMail = (state.students || []).filter((st) => st.uid && st.email && !(state.userDocs[st.uid] || {}).email);
-  /* the uid on the subscription: recomputed after the emails above, so a
-     subscriber that needed both gets both in this press */
-  const uidCandidates = () => {
-    const byEmail = {};
-    Object.keys(state.userDocs || {}).forEach((uid) => {
-      const d = state.userDocs[uid] || {};
-      const e = String(d.email || '').toLowerCase();
-      if (e) byEmail[e] = uid;
-    });
-    return (state.rows || []).filter((r) => r.doc && !r.uid && byEmail[String(r.email || '').toLowerCase()]);
-  };
-  const counts = { ts: 0, mail: 0, uid: 0 };
-  return write('untilts', () => counts.ts + ' subscribers, ' + counts.uid + ' uids, ' + counts.mail + ' emails', '', async () => {
-    const fails = [];
-    let done = 0;
-    for (const r of todo) {
-      try {
-        await fsPatch('subscriptions', r.email, { untilTs: untilTsV(r.until) });
-        r.untilTs = untilTsStr(r.until);
-        counts.ts++; done++;
-      } catch (e) {
-        fails.push(r.username + ': ' + (e.message || 'error'));
-      }
-    }
-    for (const st of noMail) {
-      try {
-        await fsPatch('users', st.uid, { email: strV(String(st.email)) });
-        state.userDocs[st.uid] = Object.assign({}, state.userDocs[st.uid] || {}, { email: String(st.email) });
-        counts.mail++; done++;
-      } catch (e) {
-        fails.push((st.email || st.uid) + ': ' + (e.message || 'error'));
-      }
-    }
-    const byEmail = {};
-    Object.keys(state.userDocs || {}).forEach((uid) => {
-      const d = state.userDocs[uid] || {};
-      const e = String(d.email || '').toLowerCase();
-      if (e) byEmail[e] = uid;
-    });
-    for (const r of uidCandidates()) {
-      try {
-        const uid = byEmail[String(r.email || '').toLowerCase()];
-        await fsPatch('subscriptions', r.email, { uid: strV(uid) });
-        r.uid = uid;
-        counts.uid++; done++;
-      } catch (e) {
-        fails.push(r.username + ': ' + (e.message || 'error'));
-      }
-    }
-    if (fails.length) throw new AppError('untilts', done + ' fixed, ' + fails.length + ' failed \u2014 ' + fails.slice(0, 4).join(' | '));
-    return { done };
   });
 }
 
@@ -3644,9 +3573,11 @@ async function actSetPassword(row, password) {
 
 async function actFixDoc(row, password, until) {
   return write('createdoc', row.username, until || '', async () => {
-    const fields = { name: strV(row.name || row.username), active: boolV(true), packages: arrV(['full']) };
+    const uid = (row.auth && row.auth.localId) || '';
+    const fields = { name: strV(row.name || row.username), active: boolV(true), packages: arrV(['full']), uid: strV(uid) };
     if (until) Object.assign(fields, untilFields(until));
     await fsCreate('subscriptions', row.email, fields);
+    if (uid) { try { await fsCreate('users', uid, { email: strV(row.email) }); } catch (e) { /* already there */ } }
     return true;
   });
 }
@@ -3655,6 +3586,12 @@ async function actFixAuth(row, password) {
   return write('createauth', row.username, '', async () => {
     const u = await adminCreateUser(row.email, password, row.name || row.username);
     await saveSubSecret(row.email, password);
+    /* the login now exists: the subscription names it and the app's copy gets
+       the email, so nothing waits for a later pass */
+    if (row.doc && u.localId) {
+      await fsPatch('subscriptions', row.email, { uid: strV(u.localId) }).catch(() => null);
+      try { await fsCreate('users', u.localId, { email: strV(row.email) }); } catch (e) { /* already there */ }
+    }
     return { localId: u.localId };
   });
 }
@@ -3824,9 +3761,10 @@ async function actImport(rows) {
         if (row.until && daysLeft(row.until) != null && daysLeft(row.until) < 0) {
           throw new AppError('pastdate', t('add.pastDate'));
         }
-        const fields = { name: strV(row.name), active: boolV(true), packages: arrV(row.packages || []) };
+        const fields = { name: strV(row.name), active: boolV(true), packages: arrV(row.packages || []), uid: strV(localId || '') };
         if (row.until) Object.assign(fields, untilFields(row.until));
         await fsCreate('subscriptions', email, fields);
+        if (localId) { try { await fsCreate('users', localId, { email: strV(email) }); } catch (e) { /* written on first sign-in */ } }
         ok.push(row);
       } catch (e) {
         if (localId) { try { await adminDeleteUser(localId); } catch (e2) { } }
@@ -4763,7 +4701,7 @@ async function seatFor(uid) {
 
 /* one atomic write: the subscription, its place in every package, the employee's
    counter and the bin row all land together, or none of them does */
-async function restoreSubscriberCommit(entry, sn, seat, override) {
+async function restoreSubscriberCommit(entry, sn, seat, override, loginUid) {
   const email = String(sn.email || entry.email || '').toLowerCase();
   const now = new Date().toISOString();
   const subFields = {
@@ -4771,6 +4709,10 @@ async function restoreSubscriberCommit(entry, sn, seat, override) {
     packages: arrV(sn.packages || []), maxDevices: intV(sn.maxDevices || 1),
     addedBy: strV(sn.addedBy || ''),
   };
+  /* the login this row now belongs to: without it the staff build cannot reach
+     the app's own copy for this subscriber */
+  const uid = String(loginUid || sn.uid || '');
+  if (uid) subFields.uid = strV(uid);
   // the restored row carries the gate timestamp with its date, never without
   const restoredTs = untilTsV(sn.until || '');
   if (restoredTs) subFields.untilTs = restoredTs;
@@ -4852,13 +4794,16 @@ async function actBinRestore(entry, opts) {
       const acc = await recreateLogin(email, pass, sn.name || '');
       out.email = email; out.password = pass; out.created = acc.created;
       out.freshPassword = !kept;
+      /* the app's own copy gets the email the staff rule reads, so the device cap
+         reaches it without a later pass */
+      if (acc.uid) { try { await fsCreate('users', acc.uid, { email: strV(email) }); } catch (e) { /* there already */ } }
       // the stored copy follows the password that was actually set, even when
       // the login already existed and only its password changed
       await saveSubSecretStrict(email, pass);
       let moved = null;
       for (let attempt = 0; attempt < 3 && !moved; attempt++) {
         try {
-          moved = await restoreSubscriberCommit(entry, sn, seat, opts && opts.override);
+          moved = await restoreSubscriberCommit(entry, sn, seat, opts && opts.override, acc.uid);
         } catch (e) {
           // the counter moved under us: read it again and try once more
           seat = sn.addedBy ? await seatFor(sn.addedBy) : null;
@@ -8161,7 +8106,6 @@ function renderExpired() {
     ${tabs}
     <span class="spacer"></span>
     <span class="hint">${esc(t('exp.count', { n: String(rows.length) }))}</span>
-    <button class="btn sm ghost" data-act="expsync" title="${esc(t('exp.syncTip'))}">${esc(t('exp.sync'))}</button>
   </div>
   <div class="panel" style="padding:0;overflow:hidden">
     <table>
@@ -9035,16 +8979,6 @@ document.addEventListener('click', async (ev) => {
   const rowOf = () => state.rows.find((r) => r.email === el.dataset.email);
 
   if (act === 'exptab') { state.expTab = el.dataset.part; render(); return; }
-  if (act === 'expsync') {
-    const go = await dlgConfirm(t('exp.sync'), esc(t('exp.syncBody')), t('exp.sync'), false);
-    if (!go) return;
-    await run(async () => {
-      const r = await actSyncUntilTs();
-      toast(t('exp.syncDone', { n: String((r && r.done) || 0) }), 'ok');
-      await refreshAll();
-    });
-    return;
-  }
   if (act === 'exprenewstaff') {
     const st = (state.staff || []).find((x) => x.uid === el.dataset.uid);
     if (!st) return;
