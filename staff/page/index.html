@@ -525,6 +525,9 @@ const I18N = {
     'upd.none': 'تطبيقك محدّث — أنت على آخر إصدار',
     'upd.err': 'مش قادر أتأكد من التحديث — اتأكد من النت وحاول تاني',
     'upd.retry': 'حاول تاني',
+    'upd.installing': 'التطبيق هيقفل دلوقتي، والتحديث بيتثبت لوحده، وبعدها هيفتح تاني على النسخة الجديدة.',
+    'upd.closeManual': 'اقفل النافذة من فوق. التحديث بيكمّل لوحده ويفتح تاني.',
+    'upd.downloading': 'بيحمّل التحديث ويثبّته. التطبيق هيفتح تاني لوحده على النسخة الجديدة.',
     'nav.subs': 'المشتركين',
     'nav.add': 'إضافة مشترك',
     'nav.log': 'السجل',
@@ -763,6 +766,9 @@ const I18N = {
     'upd.none': 'Your app is up to date',
     'upd.err': 'Could not check for an update — check your connection and try again',
     'upd.retry': 'Try again',
+    'upd.installing': 'The app is closing now, the update installs itself, and it opens again on the new version.',
+    'upd.closeManual': 'Close this window — the update finishes on its own and opens again.',
+    'upd.downloading': 'Downloading and installing the update. The app opens again by itself on the new version.',
     'nav.subs': 'Subscribers',
     'nav.add': 'Add subscriber',
     'nav.log': 'Activity',
@@ -1027,9 +1033,11 @@ Object.assign(I18N.en, {
 /* ---------- a new subscriber cannot be born expired (1.4.0) ---------- */
 Object.assign(I18N.ar, {
   'add.pastDate': 'التاريخ اللي كتبته عدّى. اختار تاريخ النهاردة أو بعده — الاشتراك بيتعمل بتاريخ انتهاء لسه جاي.',
+  'add.needDate': 'حط تاريخ انتهاء صالح — الاشتراك بيتعمل بتاريخ لسه جاي.',
 });
 Object.assign(I18N.en, {
   'add.pastDate': 'That end date has already passed. Pick today or later — a new subscription is created with a date still to come.',
+  'add.needDate': 'Set a valid end date — a new subscription is created with a date still to come.',
 });
 
 /* ---------- the gate timestamp (1.4.0) ---------- */
@@ -1053,7 +1061,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.4.1',
+  version: '1.4.2',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -1706,10 +1714,52 @@ function hardRefresh() {
   setTimeout(() => { try { location.reload(); } catch (e) { } }, 250);
 }
 
+// the installed Windows build is this page inside the launcher's own window:
+// there the update is not a download in a browser, it is that window closing and
+// the launcher installing the new build and opening it again. Anywhere else - the
+// portable folder, a page opened in a browser - the release is opened as before.
+// 1 = the button closes the window and the launcher's helper updates on close,
+// 2 = the button opens the mshaban-staff: protocol and the updater runs at once
+function windowsLauncherMode() {
+  try {
+    const m = /[?&]l=([12])(&|$)/.exec(String(location.search || ''));
+    if (!m) return 0;
+    return /windows/i.test(String(navigator.userAgent || '')) ? Number(m[1]) : 0;
+  } catch (e) { return 0; }
+}
+
+// a link click keeps the press a user gesture, which the browser requires
+// before it will hand a custom protocol to the program that owns it
+function openUpdateProtocol() {
+  try {
+    const a = document.createElement('a');
+    a.href = 'mshaban-staff:update';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { try { a.remove(); } catch (e) { } }, 2000);
+    return true;
+  } catch (e) { return false; }
+}
+
 function startUpdate() {
   const u = state.update;
   if (!u || !u.url) return;
   state.updateSeen = true;
+  const mode = windowsLauncherMode();
+  if (mode === 2) {
+    toast(t('upd.downloading'));
+    render();
+    setTimeout(openUpdateProtocol, 350);
+    return;
+  }
+  if (mode === 1) {
+    toast(t('upd.installing'));
+    render();
+    setTimeout(() => { try { window.close(); } catch (e) { } }, 900);
+    setTimeout(() => { if (!document.hidden) { toast(t('upd.closeManual')); render(); } }, 3500);
+    return;
+  }
   try { window.open(u.url, '_blank', 'noopener'); } catch (e) { }
   render();
 }
@@ -2489,6 +2539,8 @@ async function actAdd(form) {
   if (!name) { toast(t('add.badname'), 'err'); return; }
   /* the same rule as the admin: no subscriber is born expired */
   if (until && daysLeft(until) != null && daysLeft(until) < 0) { toast(t('add.pastDate'), 'err'); return; }
+  /* and no subscriber is born without a date the rules can read */
+  if (!untilTsStr(until)) { toast(t('add.needDate'), 'err'); return; }
   if (!/^[a-z0-9._-]{3,}$/.test(user)) { toast(t('add.baduser'), 'err'); return; }
   if (pass.length < 6) { toast(t('add.badpass'), 'err'); return; }
   if (!pkgs.length) { toast(t('add.nopkg'), 'err'); return; }
@@ -2523,10 +2575,13 @@ async function actAdd(form) {
     });
     undo.push({ name: 'auth', fn: () => undoAuth(email, acc.idToken) });
     // 2) the subscription document and the counter, in one commit
+    /* the date the rules read: untilTs is the first moment of the day after the
+       term ends, in the employee's own timezone, and it is required on create */
     const fields = {
       name: strV(name),
       active: boolV(true),
       until: strV(until),
+      untilTs: { timestampValue: untilTsStr(until) },
       packages: arrV(pkgs),
       maxDevices: intV(form.maxDevices || 1),
       addedBy: strV(uid),
