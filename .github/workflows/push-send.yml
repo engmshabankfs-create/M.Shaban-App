@@ -58,4 +58,9 @@ jobs:
           # imports requests: installing google-auth alone left the send
           # failing on a missing module before it ever reached Firestore.
           pip install --quiet 'google-auth[requests]'
+          # The import the sender makes, checked here so a missing dependency
+          # reads as "dependency missing" instead of a traceback from inside
+          # the script.
+          python3 -c "import google.auth.transport.requests" \
+            || { echo "::error::google-auth's requests transport is missing: pip install 'google-auth[requests]'"; exit 1; }
           python3 tool/send_push.py

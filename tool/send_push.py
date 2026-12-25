@@ -120,9 +120,13 @@ def main():
             print('sent  %s… (%s)' % (d['token'][:12], d['appVersion'] or '?'))
             continue
         # UNREGISTERED / NOT_FOUND: the app was uninstalled or the token was
-        # rotated away. The document goes, so the next send is not slowed by a
-        # device that will never answer.
-        if status == 404 or 'UNREGISTERED' in text or 'NOT_FOUND' in text:
+        # rotated away. INVALID_ARGUMENT: the stored string is not a token FCM
+        # will ever accept - a leftover from a test, or a value that was
+        # truncated somewhere. All three are dead in the same way, so all three
+        # are pruned; otherwise one bad document fails every single send, and a
+        # release publish fails with it.
+        if (status == 404 or 'UNREGISTERED' in text or 'NOT_FOUND' in text
+                or 'INVALID_ARGUMENT' in text):
             pruned += 1
             _call('https://firestore.googleapis.com/v1/' + d['name'], token, 'DELETE')
             print('pruned %s…' % d['token'][:12])
