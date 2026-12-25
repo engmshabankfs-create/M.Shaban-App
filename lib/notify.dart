@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -12,12 +13,72 @@ import 'dart_log.dart';
 
 /// The universal APK, the file the download page serves under a fixed name.
 const String kApkDownloadUrl =
-    'https://github.com/engmshabankfs-create/M.Shaban-App/releases/download/'
+    'https://github.com/engmshabankfs-create/M.Shaban-app/releases/download/'
     'apk-latest/M.Shaban.apk';
 
-const String kNewsChannelId = 'ms_news';
+const String kNewsChannelId = 'ms_news_v2';
 const String kNewsChannelName = 'أخبار M.Shaban';
 const String kNewsChannelDesc = 'نسخة جديدة من التطبيق أو أداة جديدة';
+
+/// The id the news used to be posted on. Kept only so it can be deleted.
+const String _oldChannelId = 'ms_news';
+
+/// The status-bar icon: one white silhouette on a clear background, which is
+/// the only shape Android 8 and later draws. The launcher icon is a colour
+/// bitmap, and a colour bitmap in the status bar comes out as a grey blob.
+const String kNotificationIcon = 'ic_notification';
+
+/// The channel, with its sound and its importance spelled out.
+///
+/// Android freezes a channel the moment it is created: importance, sound and
+/// vibration can never be changed afterwards. The old channel was made without
+/// them, so a phone that has it can never be given a sound - the only way is a
+/// new id. The old one is deleted on the way, so the phone's own settings list
+/// does not end up showing two of the same thing.
+const AndroidNotificationChannel kNewsChannel = AndroidNotificationChannel(
+  kNewsChannelId,
+  kNewsChannelName,
+  description: kNewsChannelDesc,
+  importance: Importance.high,
+  playSound: true,
+  enableVibration: true,
+  showBadge: true,
+);
+
+/// Android screens the app has to open itself. There is no API to turn the
+/// notification permission back on from inside the app, and a phone that keeps
+/// killing the background check only stops when the app is exempt from battery
+/// optimisation - both live in the system settings, behind this channel.
+const MethodChannel _settingsChannel = MethodChannel('m.shaban/abi');
+
+/// What a notification payload points at. The payload is written by the app
+/// that raises the notification and read back by the tap, so it is a plain
+/// string with one meaning per shape.
+enum NotificationTarget { update, tools, tool, unknown }
+
+class NotificationRoute {
+  const NotificationRoute(this.target, [this.toolId]);
+
+  final NotificationTarget target;
+  final String? toolId;
+}
+
+/// `update` is the update card, `tools` is the tools tab, and `tool:<id>` is
+/// one tool. Anything else is nothing the app knows, and a tap on it must not
+/// throw or navigate somewhere random.
+NotificationRoute routePayload(String payload) {
+  if (payload == 'update') return const NotificationRoute(NotificationTarget.update);
+  if (payload == 'tools') return const NotificationRoute(NotificationTarget.tools);
+  if (payload.startsWith('tool:') && payload.length > 5) {
+    return NotificationRoute(NotificationTarget.tool, payload.substring(5));
+  }
+  return const NotificationRoute(NotificationTarget.unknown);
+}
+
+/// Set by the app once it is built. A tap on a notification while the app is
+/// open, and one that starts it, both land in the same place: the payload goes
+/// here, and the app decides what it points at.
+void Function(String payload)? onNotificationTap;
 
 final FlutterLocalNotificationsPlugin _plugin =
     FlutterLocalNotificationsPlugin();
@@ -28,15 +89,21 @@ bool _ready = false;
 /// background isolate the periodic check runs in.
 Future<void> initNotifications() async {
   if (!Platform.isAndroid || _ready) return;
-  const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+  const android = AndroidInitializationSettings(kNotificationIcon);
   try {
     await _plugin.initialize(
       settings: const InitializationSettings(android: android),
-      // A tap on the update notice goes straight to the file. That way a new
-      // version can be installed from the phone's notification shade even if
-      // the app itself never opens.
+      // A tap is routed by payload. A new version can be installed from the
+      // phone's notification shade even if the app itself never opens.
       onDidReceiveNotificationResponse: (response) {
-        if (response.payload == 'update') {
+        final payload = response.payload;
+        if (payload == null || payload.isEmpty) return;
+        final handler = onNotificationTap;
+        if (handler != null) {
+          handler(payload);
+          return;
+        }
+        if (payload == 'update') {
           launchUrl(
             Uri.parse(kApkDownloadUrl),
             mode: LaunchMode.externalApplication,
@@ -44,6 +111,14 @@ Future<void> initNotifications() async {
         }
       },
     );
+    final impl = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    await impl?.createNotificationChannel(kNewsChannel);
+    // The channel that could never carry a sound. Removing it also removes the
+    // dead row from the phone's notification settings.
+    try {
+      await impl?.deleteNotificationChannel(channelId: _oldChannelId);
+    } catch (_) {}
     _ready = true;
   } catch (e) {
     // A phone that refuses the setup simply gets no notifications, and the
@@ -81,6 +156,52 @@ Future<bool> askNotifications() async {
   }
 }
 
+/// The payload of the notification that started this launch.
+///
+/// When the app is closed, a tap does not arrive as a callback: Android starts
+/// the app and the plugin holds the payload until somebody asks for it. Nobody
+/// asked, so a tap on an update notice while the app was closed opened the app
+/// and nothing else. This is the asking.
+Future<String?> takeLaunchPayload() async {
+  if (!Platform.isAndroid) return null;
+  await initNotifications();
+  try {
+    final details = await _plugin.getNotificationAppLaunchDetails();
+    if (details == null || !details.didNotificationLaunchApp) return null;
+    final payload = details.notificationResponse?.payload;
+    return (payload == null || payload.isEmpty) ? null : payload;
+  } catch (e) {
+    DartLog.line('dart: launch notification details failed: $e');
+    return null;
+  }
+}
+
+/// The app's own notification settings, where a refused permission can be
+/// turned back on. Returns false when the phone will not open it.
+Future<bool> openNotificationSettings() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _settingsChannel.invokeMethod<bool>('notificationSettings');
+    return ok ?? false;
+  } catch (e) {
+    DartLog.line('dart: notification settings failed: $e');
+    return false;
+  }
+}
+
+/// The screen where this app can be exempted from battery optimisation, which
+/// is what a background check needs to run at all on phones that manage it.
+Future<bool> openBatterySettings() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _settingsChannel.invokeMethod<bool>('batterySettings');
+    return ok ?? false;
+  } catch (e) {
+    DartLog.line('dart: battery settings failed: $e');
+    return false;
+  }
+}
+
 /// One notification, on the app's own channel. Silently does nothing when the
 /// permission is off - the in-app notice still carries the same news.
 Future<void> showNews({
@@ -96,9 +217,12 @@ Future<void> showNews({
       kNewsChannelId,
       kNewsChannelName,
       channelDescription: kNewsChannelDesc,
+      icon: kNotificationIcon,
       importance: Importance.high,
       priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
+      playSound: true,
+      enableVibration: true,
+      category: AndroidNotificationCategory.recommendation,
     ),
   );
   try {

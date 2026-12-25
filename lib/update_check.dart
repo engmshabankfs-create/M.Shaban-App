@@ -361,11 +361,12 @@ Future<bool> _hasConnection() async {
 List<Timer> startUpdateChecks(
   BuildContext? Function() context, {
   required bool Function(BuildContext) arOf,
+  void Function(AppUpdate update)? onFound,
 }) {
   void check() {
     final c = context();
     if (c == null || !c.mounted) return;
-    unawaited(maybeShowAppUpdate(c, ar: arOf(c)));
+    unawaited(maybeShowAppUpdate(c, ar: arOf(c), onFound: onFound));
   }
 
   return [
@@ -382,12 +383,15 @@ List<Timer> startUpdateChecks(
 bool _promptOpen = false;
 
 Future<void> maybeShowAppUpdate(BuildContext context,
-    {required bool ar}) async {
+    {required bool ar, void Function(AppUpdate update)? onFound}) async {
   if (!_onAndroid && !_onWindows) return;
   if (_promptOpen) return;
   if (!await _hasConnection()) return;
   final update = await findAppUpdate();
   if (update == null || !context.mounted) return;
+  // The bell keeps it too, so an update he closed the card on is still waiting
+  // for him where every other piece of news waits.
+  onFound?.call(update);
   _promptOpen = true;
   try {
     final w = _Words(ar, _onWindows);

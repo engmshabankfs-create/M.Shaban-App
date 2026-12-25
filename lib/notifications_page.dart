@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import 'main.dart' show AppScope, AppState;
 import 'notices.dart';
+import 'notify.dart';
 import 'tool_actions.dart';
 import 'tools_data.dart';
 import 'strings.dart';
@@ -38,15 +41,17 @@ class NotificationsPage extends StatelessWidget {
           ? _empty(context, s, c)
           : ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              itemCount: state.notices.length,
+              itemCount: state.notices.length + 1,
               separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, i) => _tile(
-                context,
-                state,
-                state.notices[i],
-                s,
-                c,
-              ),
+              itemBuilder: (context, i) => i == state.notices.length
+                  ? _phoneRows(context, s, c)
+                  : _tile(
+                      context,
+                      state,
+                      state.notices[i],
+                      s,
+                      c,
+                    ),
             ),
     );
   }
@@ -87,8 +92,100 @@ class NotificationsPage extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, height: 1.7, color: c.secondary),
             ),
+            const SizedBox(height: 22),
+            _phoneRows(context, s, c),
           ],
         ),
+      ),
+    );
+  }
+
+  /// The two things only the phone can decide, at the bottom of the list.
+  ///
+  /// The app cannot turn its own permission back on: once it was refused, the
+  /// switch lives in the system settings, and until now there was nothing in
+  /// the app that said so. The background check is the same kind of switch:
+  /// a phone that manages battery aggressively stops it, and the screen where
+  /// that is undone is one tap from here.
+  Widget _phoneRows(BuildContext context, S s, AppColors c) {
+    if (!Platform.isAndroid) return const SizedBox.shrink();
+    return FutureBuilder<bool>(
+      future: notificationsAllowed(),
+      builder: (context, snap) {
+        final allowed = snap.data;
+        return Column(
+          children: [
+            if (allowed == false)
+              _settingsRow(
+                c,
+                icon: Icons.notifications_off_outlined,
+                title: s.ar ? 'النوتيفيكيشن مقفولة' : 'Notifications are off',
+                body: s.ar
+                    ? 'التليفون رافض نوتيفيكيشن التطبيق. افتح الإعدادات وسامح بيها.'
+                    : 'The phone is refusing this app\'s notifications. Open the settings and allow them.',
+                action: s.ar ? 'الإعدادات' : 'Settings',
+                onTap: openNotificationSettings,
+              ),
+            _settingsRow(
+              c,
+              icon: Icons.battery_saver_outlined,
+              title: s.ar ? 'خلي الفحص يشتغل في الخلفية' : 'Keep the check running',
+              body: s.ar
+                  ? 'لو الموبايل بيقفل تطبيقات الخلفية، استثني التطبيق من تحسين البطارية.'
+                  : 'If the phone stops background apps, exempt this one from battery optimisation.',
+              action: s.ar ? 'افتح' : 'Open',
+              onTap: openBatterySettings,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _settingsRow(
+    AppColors c, {
+    required IconData icon,
+    required String title,
+    required String body,
+    required String action,
+    required Future<bool> Function() onTap,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.separator),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: c.secondary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: c.text)),
+                const SizedBox(height: 4),
+                Text(body,
+                    style: TextStyle(
+                        fontSize: 11.5, height: 1.6, color: c.secondary)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: () async {
+              await onTap();
+            },
+            child: Text(action, style: const TextStyle(fontSize: 12)),
+          ),
+        ],
       ),
     );
   }

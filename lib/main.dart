@@ -21,6 +21,7 @@ import 'hover.dart';
 import 'lock_screen.dart';
 import 'lock_service.dart';
 import 'notices.dart';
+import 'notify.dart';
 import 'notifications_page.dart';
 import 'settings_page.dart';
 import 'subscriptions.dart';
@@ -764,8 +765,14 @@ class _RootShellState extends State<RootShell> {
   @override
   void initState() {
     super.initState();
+    // A tap on a notification is routed here whether the app was open or was
+    // started by the tap: one place decides what a payload points at.
+    onNotificationTap = _onNotificationPayload;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      final launched = await takeLaunchPayload();
+      if (!mounted) return;
+      if (launched != null) await _onNotificationPayload(launched);
       // On the first launch after the welcome screen, one short line asks for
       // the notification permission. Nothing else is ever requested.
       await maybeAskForNotifications(context);
@@ -792,6 +799,22 @@ class _RootShellState extends State<RootShell> {
     final timers = startUpdateChecks(
       () => kAppNavigatorKey.currentContext,
       arOf: (root) => AppScope.of(root).ar,
+      onFound: (update) {
+        final root = kAppNavigatorKey.currentContext;
+        if (root == null) return;
+        final state = AppScope.of(root);
+        state.addNotice(AppNotice(
+          id: 'update-${update.version}',
+          kind: NoticeKind.update,
+          title: state.ar
+              ? 'نسخة جديدة من M.Shaban'
+              : 'A new version of M.Shaban',
+          body: state.ar
+              ? 'الإصدار ${update.version} نزل. دوس لتحديث التطبيق.'
+              : 'Version ${update.version} is out. Tap to update.',
+          updateAvailable: true,
+        ));
+      },
     );
     _updateFirst = timers[0];
     _updateEvery = timers[1];
@@ -827,6 +850,29 @@ class _RootShellState extends State<RootShell> {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const ConverterPage()),
     );
+  }
+
+  /// What a tapped notification points at. `update` is the update card the
+  /// bell already knows, `tools` is the tools tab, and anything else is a tool
+  /// id written as `tool:<id>`.
+  Future<void> _onNotificationPayload(String payload) async {
+    if (!mounted) return;
+    final route = routePayload(payload);
+    switch (route.target) {
+      case NotificationTarget.update:
+        await maybeShowAppUpdate(context, ar: AppScope.of(context).ar);
+      case NotificationTarget.tools:
+        _go(1);
+      case NotificationTarget.tool:
+        for (final card in kCards) {
+          if (card.id != route.toolId) continue;
+          if (!mounted) return;
+          await openTool(context, card);
+          return;
+        }
+      case NotificationTarget.unknown:
+        break;
+    }
   }
 
   void _openNotifications(BuildContext context) {
