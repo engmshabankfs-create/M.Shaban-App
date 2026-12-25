@@ -608,6 +608,13 @@ tr.v1{display:none}
   .v1-acts .btn.danger-text{color:#d0342c}
 }
 
+/* 1.6.9: on every width that wears the card rows, the cards take the screen:
+   only a thin edge margin is left instead of the desktop column's side padding */
+@media (max-width:1205px){
+  .top,.content{max-width:none;margin-inline:0;padding-inline:8px}
+  .content{padding-bottom:18px}
+}
+
 </style>
 </head>
 <body class="notranslate">
@@ -1209,7 +1216,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.6.8',
+  version: '1.6.9',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -3816,7 +3823,6 @@ function modalView() {
           <input type="number" id="rn-n" min="1" step="1" value="1"></label>
         <label class="field" style="max-width:120px"><span>&nbsp;</span>
           <select id="rn-u"><option value="y">${esc(t('exp.renew.years'))}</option><option value="m">${esc(t('exp.renew.months'))}</option></select></label>
-        <button class="btn sm ghost" data-rm="custom">${esc(t('exp.renew.useCustom'))}</button>
       </div>
       <div class="msg info" id="rn-prev" style="margin-top:12px">${esc(t('exp.renew.preview', { d: fmtDayNice(addMonths(base, 12)) }))}</div>
       <div class="row end"><button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
@@ -3971,6 +3977,24 @@ function wire() {
     });
   }
 
+  /* the custom duration reads live: type a number or change the unit and the
+     «هينتهي في» line follows, so «تجديد» writes exactly what the line says */
+  const rnn = document.getElementById('rn-n');
+  const rnu = document.getElementById('rn-u');
+  if (rnn && rnu) {
+    const syncRenew = () => {
+      const n = Math.max(1, Math.floor(Number(rnn.value) || 1));
+      renewMonths = rnu.value === 'm' ? n : n * 12;
+      const md = state.modal || {};
+      const dl = daysLeft(md.until);
+      const base = (dl != null && dl >= 0) ? md.until : todayStr();
+      const pv = document.getElementById('rn-prev');
+      if (pv) pv.textContent = t('exp.renew.preview', { d: fmtDayNice(addMonths(base, renewMonths)) });
+    };
+    rnn.addEventListener('input', syncRenew);
+    rnu.addEventListener('change', syncRenew);
+  }
+
   const fpkg = document.getElementById('fpkg');
   if (fpkg) {
     fpkg.addEventListener('change', () => { state.fPkg = fpkg.value; render(); });
@@ -3989,20 +4013,15 @@ function wire() {
     const b = e.target.closest('[data-act],[data-m],[data-rm],[data-fst]');
     if (!b) return;
     if (b.dataset.rm) {
+      /* the presets only fill the two fields: what those fields say is the date
+         the modal shows and the date «تجديد» writes */
+      renewMonths = Number(b.dataset.rm);
+      const ni = document.getElementById('rn-n'); const su = document.getElementById('rn-u');
+      if (su) su.value = renewMonths % 12 === 0 ? 'y' : 'm';
+      if (ni) ni.value = renewMonths % 12 === 0 ? String(renewMonths / 12) : String(renewMonths);
       const md = state.modal || {};
       const dl = daysLeft(md.until);
       const base = (dl != null && dl >= 0) ? md.until : todayStr();
-      if (b.dataset.rm === 'custom') {
-        const n = Math.max(1, Math.floor(Number((document.getElementById('rn-n') || {}).value) || 1));
-        const unit = (document.getElementById('rn-u') || {}).value || 'y';
-        renewMonths = unit === 'm' ? n : n * 12;
-        const ni = document.getElementById('rn-n'); if (ni) ni.value = String(n);
-      } else {
-        renewMonths = Number(b.dataset.rm);
-        const ni = document.getElementById('rn-n'); const su = document.getElementById('rn-u');
-        if (su) su.value = renewMonths % 12 === 0 ? 'y' : 'm';
-        if (ni) ni.value = renewMonths % 12 === 0 ? String(renewMonths / 12) : String(renewMonths);
-      }
       const pv = document.getElementById('rn-prev');
       if (pv) pv.textContent = t('exp.renew.preview', { d: fmtDayNice(addMonths(base, renewMonths)) });
       return;
