@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'account_scope.dart';
 import 'dart_log.dart';
 import 'notify.dart';
 import 'update_check.dart' show kAppVersion;
@@ -45,6 +46,105 @@ const AndroidNotificationDetails kPushDetails = AndroidNotificationDetails(
   playSound: true,
   enableVibration: true,
 );
+
+/// How this device's token stands, as the app can actually see it.
+///
+/// A student whose token was never stored gets no push at all, and nothing in
+/// the app used to say so: the write's result went to a Windows-only log line
+/// and stopped there. The result is kept now, on the device, and shown.
+///
+/// `noaccount` is not a failure - it is a device with no session, which is the
+/// normal state before sign-in and after sign-out, and it reads differently on
+/// screen so a student who signed out does not think push is broken.
+enum PushWrite { ok, denied, noaccount, error }
+
+/// The one place a write's result becomes a state, kept pure so the outcomes
+/// can be tested without a phone.
+PushWrite pushOutcome(int? status, {required bool hadAccount}) {
+  if (!hadAccount) return PushWrite.noaccount;
+  if (status == null) return PushWrite.error;
+  if (status >= 200 && status < 300) return PushWrite.ok;
+  if (status == 401 || status == 403) return PushWrite.denied;
+  return PushWrite.error;
+}
+
+String pushWriteWord(PushWrite w) {
+  switch (w) {
+    case PushWrite.ok:
+      return 'ok';
+    case PushWrite.denied:
+      return 'denied';
+    case PushWrite.noaccount:
+      return 'noaccount';
+    case PushWrite.error:
+      return 'error';
+  }
+}
+
+PushWrite pushWriteFromWord(String w) {
+  switch (w) {
+    case 'ok':
+      return PushWrite.ok;
+    case 'denied':
+      return PushWrite.denied;
+    case 'noaccount':
+      return PushWrite.noaccount;
+    default:
+      return PushWrite.error;
+  }
+}
+
+/// Both keys are facts about the device, not the account: the state has to
+/// outlive the account it describes, and the sign-out marker has to be
+/// readable after the account is gone.
+const String kPushStateKey = 'ms_push_state';
+const String kPushSignOutKey = 'ms_push_signout';
+
+class PushRecord {
+  const PushRecord(this.state, this.at, [this.detail = '']);
+  final PushWrite state;
+  final DateTime at;
+
+  /// Why, in the app's own words, when there is a why. Never a secret: it is
+  /// an exception's message about the push setup, and it is what turns the row
+  /// from "not registered" into "not registered because of this".
+  final String detail;
+}
+
+Future<void> recordPushState(PushWrite w, {String? detail}) async {
+  try {
+    // The reason is the exception's own words, and nothing else: newlines and
+    // the storage separator are flattened, anything shaped like an email
+    // address or a Google API key is replaced, and the whole thing is capped.
+    final why = (detail ?? '')
+        .replaceAll(RegExp(r'[\r\n|]+'), ' ')
+        .replaceAll(RegExp(r'[\w.+-]+@[\w-]+\.[\w.-]+'), '(email)')
+        .replaceAll(RegExp(r'AIza[0-9A-Za-z_\-]{35}'), '(key)')
+        .trim();
+    final cut = why.length > 140 ? why.substring(0, 140) : why;
+    await AccountScope.setDeviceString(kPushStateKey,
+        '${pushWriteWord(w)}|${DateTime.now().millisecondsSinceEpoch}|$cut');
+  } catch (_) {
+    // A state that cannot be stored is not worth failing the app over.
+  }
+}
+
+Future<PushRecord?> readPushState() async {
+  try {
+    final raw = await AccountScope.getDeviceString(kPushStateKey);
+    if (raw == null || raw.isEmpty) return null;
+    final parts = raw.split('|');
+    final millis = int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0;
+    final detail = parts.length > 2 ? parts.sublist(2).join('|') : '';
+    return PushRecord(
+      pushWriteFromWord(parts.first),
+      DateTime.fromMillisecondsSinceEpoch(millis),
+      detail,
+    );
+  } catch (_) {
+    return null;
+  }
+}
 
 final FlutterLocalNotificationsPlugin _local =
     FlutterLocalNotificationsPlugin();
@@ -117,18 +217,24 @@ Future<int?> writeToken({
   }
 }
 
-/// Takes the token back when the student signs out: a phone that is no longer
-/// signed in must stop receiving that account's messages.
-Future<void> deleteToken(String token, String? idToken) async {
-  if (idToken == null || idToken.isEmpty) return;
+/// Takes the token document back when the student signs out: a phone that is
+/// no longer signed in must stop receiving that account's messages.
+///
+/// The status comes back because the caller has to know whether the document
+/// is really gone: a delete that silently did nothing leaves a token behind
+/// that the sender keeps writing to.
+Future<int?> deleteTokenDoc(String token, String? idToken) async {
+  if (idToken == null || idToken.isEmpty) return null;
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   try {
     final request = await client.deleteUrl(Uri.parse(tokenDocUrl(token)));
     request.headers.set('Authorization', 'Bearer $idToken');
     final response = await request.close();
     await response.drain<void>();
+    return response.statusCode;
   } catch (e) {
     DartLog.line('dart: push token delete failed: $e');
+    return null;
   } finally {
     client.close(force: true);
   }
@@ -192,7 +298,11 @@ Future<void> startPush({
   try {
     await Firebase.initializeApp();
   } catch (e) {
+    // This used to be a line in a Windows-only log and nothing else: on the
+    // phone it looked exactly like a token that was never written, with no way
+    // to tell the two apart. It is a state now, with the reason on it.
     DartLog.line('dart: push init failed: $e');
+    await recordPushState(PushWrite.error, detail: 'init: $e');
     return;
   }
   try {
@@ -214,39 +324,115 @@ Future<void> startPush({
 
     final token = await messaging.getToken();
     if (token != null && token.isNotEmpty) {
-      final status = await writeToken(
-        token: token,
-        idToken: await idToken(),
-        uid: uid,
-        email: email,
-      );
-      DartLog.line('dart: push token written ($status)');
+      await _writeAndRecord(token: token, uid: uid, email: email, idToken: idToken);
+    } else {
+      // No token from FCM means nothing was written and nothing will arrive.
+      // That used to leave no trace at all.
+      await recordPushState(PushWrite.error);
+      DartLog.line('dart: push token: FCM returned none');
     }
     // FCM rotates a token on reinstall, restore, or on its own. The document
-    // follows, so a device never goes silent without saying so.
+    // follows, and so does the state, so a device never goes silent without
+    // saying so.
     messaging.onTokenRefresh.listen((fresh) async {
-      await writeToken(
-        token: fresh,
-        idToken: await idToken(),
-        uid: uid,
-        email: email,
-      );
+      await _writeAndRecord(token: fresh, uid: uid, email: email, idToken: idToken);
     });
   } catch (e) {
     DartLog.line('dart: push setup failed: $e');
+    await recordPushState(PushWrite.error, detail: 'setup: $e');
   }
 }
 
+/// Writes one token document and records what really happened to it.
+Future<void> _writeAndRecord({
+  required String token,
+  required String? uid,
+  required String? email,
+  required Future<String?> Function() idToken,
+}) async {
+  String? session;
+  try {
+    session = await idToken();
+  } catch (e) {
+    session = null;
+    DartLog.line('dart: push token: no session: $e');
+  }
+  final had = session != null && session.isNotEmpty;
+  final status = await writeToken(
+    token: token,
+    idToken: session,
+    uid: uid,
+    email: email,
+  );
+  await recordPushState(pushOutcome(status, hadAccount: had));
+  DartLog.line('dart: push token written ($status)');
+}
+
 /// Signs this device out of push.
+///
+/// Two things have to happen and either can fail on its own: the token
+/// document goes, and the token itself is invalidated. The invalidation is the
+/// one that matters - a token that is still valid keeps receiving that
+/// account's messages with no session on the phone - and it is the only one
+/// that can be retried after the account is gone. So the marker goes down
+/// first, and it is cleared only when the token is really dead.
 Future<void> stopPush({required Future<String?> Function() idToken}) async {
   if (!Platform.isAndroid) return;
+  String? token;
   try {
-    final token = await FirebaseMessaging.instance.getToken();
-    if (token != null && token.isNotEmpty) {
-      await deleteToken(token, await idToken());
-    }
-    await FirebaseMessaging.instance.deleteToken();
+    token = await FirebaseMessaging.instance.getToken();
   } catch (e) {
-    DartLog.line('dart: push sign-out failed: $e');
+    DartLog.line('dart: push sign-out: no token to read: $e');
+  }
+  final held = token;
+  if (held != null && held.isNotEmpty) {
+    try {
+      await AccountScope.setDeviceString(kPushSignOutKey, held);
+    } catch (_) {}
+    // The document goes first, while a session still exists to delete it with.
+    try {
+      final status = await deleteTokenDoc(held, await idToken());
+      DartLog.line('dart: push token deleted ($status)');
+    } catch (e) {
+      DartLog.line('dart: push token delete failed: $e');
+    }
+  }
+  await recordPushState(PushWrite.noaccount);
+  await flushPushSignOut();
+}
+
+/// Finishes a sign-out that did not finish: kills the token this device is
+/// still holding, and clears the marker once it is really gone.
+///
+/// Called on sign-out, and again on every launch and every resume while the
+/// marker is there. The app has no connectivity listener, so a device that was
+/// offline at sign-out is retried at the next resume or launch.
+Future<void> flushPushSignOut() async {
+  if (!Platform.isAndroid) return;
+  String? marker;
+  try {
+    marker = await AccountScope.getDeviceString(kPushSignOutKey);
+  } catch (_) {
+    return;
+  }
+  if (marker == null || marker.isEmpty) return;
+  String? current;
+  try {
+    current = await FirebaseMessaging.instance.getToken();
+  } catch (_) {}
+  // A different token means FCM already replaced this one, and a replaced
+  // token is dead: there is nothing left to invalidate.
+  if (current != null && current.isNotEmpty && current != marker) {
+    try {
+      await AccountScope.removeDevice(kPushSignOutKey);
+    } catch (_) {}
+    return;
+  }
+  try {
+    await FirebaseMessaging.instance.deleteToken();
+    await AccountScope.removeDevice(kPushSignOutKey);
+    DartLog.line('dart: push sign-out finished');
+  } catch (e) {
+    DartLog.line('dart: push sign-out still pending: $e');
   }
 }

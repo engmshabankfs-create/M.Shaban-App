@@ -425,6 +425,17 @@ jobs:
       - name: Check the bundled tools
         run: flutter test test/tool_assets_test.dart
 
+      - name: Run the tests that pin push and the account
+        # These hold the promises the app makes about a device's token - what a
+        # refused write and a missing session each look like - and the rules a
+        # subscription and a profile write follow. They run in the build so a
+        # change that breaks one cannot reach a release.
+        run: |
+          flutter test test/push_token_test.dart
+          flutter test test/subscription_expiry_test.dart
+          flutter test test/profile_write_test.dart
+          flutter test test/notifications_local_test.dart
+
       - name: Prepare the launcher icon
         # Android takes the light artwork he asked for: assets/logo.png, the mark
         # on white, with the white knocked out for the adaptive foreground and a

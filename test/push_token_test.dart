@@ -45,4 +45,47 @@ void main() {
     expect(kPushDetails.icon, 'ic_notification');
     expect(kPushChannelId, isNot('ms_news_v2'));
   });
+
+  // The write's result used to go nowhere a phone could read. These pin the
+  // three states apart, because a 403 and a missing session are not the same
+  // thing and must not both end up as silence.
+  group('the write result is a state', () {
+    test('a refused write is denied, not an error', () {
+      expect(pushOutcome(403, hadAccount: true), PushWrite.denied);
+      expect(pushOutcome(401, hadAccount: true), PushWrite.denied);
+    });
+
+    test('no session is its own state', () {
+      expect(pushOutcome(null, hadAccount: false), PushWrite.noaccount);
+    });
+
+    test('a request that never landed is an error', () {
+      expect(pushOutcome(null, hadAccount: true), PushWrite.error);
+      expect(pushOutcome(500, hadAccount: true), PushWrite.error);
+    });
+
+    test('a 2xx is ok', () {
+      expect(pushOutcome(200, hadAccount: true), PushWrite.ok);
+      expect(pushOutcome(204, hadAccount: true), PushWrite.ok);
+    });
+
+    test('the four words survive a round trip, and stay distinct', () {
+      final words = <String>{};
+      for (final w in PushWrite.values) {
+        final word = pushWriteWord(w);
+        words.add(word);
+        expect(pushWriteFromWord(word), w);
+      }
+      expect(words.length, PushWrite.values.length);
+    });
+
+    test('a reason survives storage, separators and all', () {
+      const why = 'init: [core/not-initialized] Firebase has not been created';
+      final parts = ('error|1700000000000|$why').split('|');
+      final detail = parts.length > 2 ? parts.sublist(2).join('|') : '';
+      expect(detail, why);
+      expect(parts.first, 'error');
+      expect(int.tryParse(parts[1]), 1700000000000);
+    });
+  });
 }

@@ -631,6 +631,10 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // A sign-out that could not kill the device's push token (no network, most
+    // likely) is finished here: the token stays alive until it is, and a token
+    // that is alive keeps receiving the account that left.
+    unawaited(flushPushSignOut());
     // The opening ends when its own animation ends, not on a stopwatch: on a
     // cold start the pictures take a moment to decode, and a fixed cut landed
     // before the name and the badge had appeared, so the opening looked like
@@ -653,8 +657,9 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
       app.lockNow();
       // Locked again: the next return may offer the fingerprint once more.
       _biometricOffered = false;
-    } else if (state == AppLifecycleState.resumed && app.locked) {
-      _promptBiometric();
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(flushPushSignOut());
+      if (app.locked) _promptBiometric();
     }
   }
 

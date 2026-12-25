@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'main.dart' show AppScope, AppState;
 import 'notices.dart';
 import 'notify.dart';
+import 'push.dart';
 import 'tool_actions.dart';
 import 'tools_data.dart';
 import 'strings.dart';
@@ -115,6 +116,7 @@ class NotificationsPage extends StatelessWidget {
         final allowed = snap.data;
         return Column(
           children: [
+            _PushRow(s: s, c: c, row: _settingsRow),
             if (allowed == false)
               _settingsRow(
                 c,
@@ -147,8 +149,8 @@ class NotificationsPage extends StatelessWidget {
     required IconData icon,
     required String title,
     required String body,
-    required String action,
-    required Future<bool> Function() onTap,
+    String? action,
+    Future<bool> Function()? onTap,
   }) {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
@@ -178,13 +180,15 @@ class NotificationsPage extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          TextButton(
-            onPressed: () async {
-              await onTap();
-            },
-            child: Text(action, style: const TextStyle(fontSize: 12)),
-          ),
+          if (action != null && onTap != null) ...[
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () async {
+                await onTap();
+              },
+              child: Text(action, style: const TextStyle(fontSize: 12)),
+            ),
+          ],
         ],
       ),
     );
@@ -300,5 +304,97 @@ class NotificationsPage extends StatelessWidget {
       case NoticeKind.general:
         break;
     }
+  }
+}
+
+/// The state of this device's own push token, in one line.
+///
+/// A student whose token was never stored gets nothing, ever, and used to have
+/// no way of knowing: the write's result was logged on Windows and the phone
+/// showed nothing. Signed out and not registered are two different rows,
+/// because a student who simply signed out must not read it as broken push.
+class _PushRow extends StatefulWidget {
+  const _PushRow({required this.s, required this.c, required this.row});
+
+  final S s;
+  final AppColors c;
+  final Widget Function(
+    AppColors c, {
+    required IconData icon,
+    required String title,
+    required String body,
+    String? action,
+    Future<bool> Function()? onTap,
+  }) row;
+
+  @override
+  State<_PushRow> createState() => _PushRowState();
+}
+
+class _PushRowState extends State<_PushRow> {
+  PushRecord? _rec;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final rec = await readPushState();
+    if (mounted) setState(() => _rec = rec);
+  }
+
+  Future<bool> _retry() async {
+    if (_busy) return false;
+    final app = AppScope.of(context);
+    setState(() => _busy = true);
+    try {
+      await startPush(
+        uid: app.auth.user?.id,
+        email: app.auth.user?.email,
+        idToken: app.auth.token,
+      );
+    } finally {
+      if (mounted) {
+        await _load();
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final c = widget.c;
+    final signedOut = (AppScope.of(context).auth.user?.id ?? '').isEmpty;
+    if (signedOut) {
+      return widget.row(c,
+          icon: Icons.person_off_outlined,
+          title: s.pushSignedOut,
+          body: s.pushSignedOutBody);
+    }
+    final rec = _rec;
+    if (rec == null) return const SizedBox.shrink();
+    if (rec.state == PushWrite.ok) {
+      return widget.row(c,
+          icon: Icons.notifications_active_outlined,
+          title: s.pushOk,
+          body: s.pushOkBody);
+    }
+    // The reason, when the app has one, under the plain sentence: without it
+    // the row says only that nothing works, which is the symptom the student
+    // already knows.
+    final body = rec.detail.isEmpty ? s.pushOffBody : '${s.pushOffBody}\n${rec.detail}';
+    return widget.row(
+      c,
+      icon: Icons.notifications_off_outlined,
+      title: s.pushOff,
+      body: body,
+      action: _busy ? s.pushBusy : s.pushRetry,
+      onTap: _retry,
+    );
   }
 }

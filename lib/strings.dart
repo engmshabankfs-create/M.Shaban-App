@@ -24,6 +24,27 @@ class S {
       ? 'أي جديد يوصل من الأدوات هيظهر هنا.'
       : 'Anything new from your tools shows up here.';
 
+  // Push: the state of this device's own token, shown so a student who never
+  // gets a message can see why without asking.
+  String get pushOk => ar
+      ? 'الإشعارات مسجّلة على الجهاز ده'
+      : 'Notifications are registered on this device';
+  String get pushOkBody => ar
+      ? 'هتوصلك رسائل الأدوات على التليفون ده.'
+      : 'Tool messages reach this phone.';
+  String get pushOff => ar
+      ? 'الإشعارات مش مسجّلة على الجهاز ده'
+      : 'Notifications are not registered on this device';
+  String get pushOffBody => ar
+      ? 'مش هتوصلك رسائل لحد ما تتسجل. جرّب تاني.'
+      : 'No message reaches this phone until it is registered. Try again.';
+  String get pushSignedOut => ar ? 'مش مسجّل دخول' : 'Signed out';
+  String get pushSignedOutBody => ar
+      ? 'الإشعارات بتبدأ بعد ما تسجّل دخول.'
+      : 'Notifications start after you sign in.';
+  String get pushRetry => ar ? 'إعادة المحاولة' : 'Try again';
+  String get pushBusy => ar ? 'بيتسجل…' : 'Registering…';
+
   // Sections
   String get engineeringTools => ar ? 'الأدوات الهندسية' : 'Engineering Tools';
   String get viewAll => ar ? 'عرض الكل' : 'View All';

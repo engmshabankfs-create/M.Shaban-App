@@ -134,7 +134,10 @@ def main():
         failed += 1
         print('FAILED %s… -> %s %s' % (d['token'][:12], status, text[:400]))
 
-    print('sent=%d pruned=%d failed=%d' % (sent, pruned, failed))
+    # The count that was read, next to what happened to it: a partial
+    # failure has to be visible here, not only a total one.
+    print('registered=%d sent=%d pruned=%d failed=%d'
+          % (len(devices), sent, pruned, failed))
     if failed:
         return 1
     return 0

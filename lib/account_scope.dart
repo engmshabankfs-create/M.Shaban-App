@@ -88,6 +88,19 @@ class AccountScope {
   static Future<void> setStringList(String base, List<String> value) async =>
       (await _prefs).setStringList(scoped(base), value);
 
+  /// A value about the device itself, not about an account. It survives
+  /// sign-out, which is what a push token has to do: the marker that says this
+  /// phone still holds a token of its own must outlive the session it belonged
+  /// to, or the retry has nothing to read.
+  static Future<String?> getDeviceString(String key) async =>
+      (await _prefs).getString(key);
+
+  static Future<void> setDeviceString(String key, String value) async =>
+      (await _prefs).setString(key, value);
+
+  static Future<void> removeDevice(String key) async =>
+      (await _prefs).remove(key);
+
   static Future<String?> readSecret(String base) async {
     try {
       return await secrets.read(scoped(base));
