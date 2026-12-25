@@ -11,7 +11,8 @@ class AppNotice {
     required this.body,
     this.toolId,
     this.updateAvailable = false,
-  });
+    int? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now().millisecondsSinceEpoch;
 
   final String id;
   final NoticeKind kind;
@@ -24,6 +25,10 @@ class AppNotice {
   /// For an update notice: whether the update is still waiting to be installed.
   bool updateAvailable;
 
+  /// When it arrived, so the list can say how fresh it is. A notice written by
+  /// an older build has no time and shows none.
+  final int createdAt;
+
   bool read = false;
 
   /// Written to the account's own store, so the bell survives a close.
@@ -35,6 +40,7 @@ class AppNotice {
         if (toolId != null) 'toolId': toolId,
         'updateAvailable': updateAvailable,
         'read': read,
+        'createdAt': createdAt,
       };
 
   static AppNotice? fromJson(Map<String, dynamic> m) {
@@ -51,6 +57,7 @@ class AppNotice {
       body: (m['body'] as String?) ?? '',
       toolId: m['toolId'] as String?,
       updateAvailable: m['updateAvailable'] == true,
+      createdAt: (m['createdAt'] as num?)?.toInt() ?? 0,
     )..read = m['read'] == true;
   }
 }

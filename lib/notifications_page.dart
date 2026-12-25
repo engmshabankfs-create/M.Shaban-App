@@ -219,6 +219,29 @@ class NotificationsPage extends StatelessWidget {
     );
   }
 
+  /// How old a notice is, in the words a person uses: now, minutes, the time
+  /// today or yesterday, then the date.
+  static String _stamp(int ms, bool ar) {
+    final at = DateTime.fromMillisecondsSinceEpoch(ms);
+    final now = DateTime.now();
+    final gap = now.difference(at);
+    String two(int n) => n.toString().padLeft(2, '0');
+    final hm = '${two(at.hour)}:${two(at.minute)}';
+    if (gap.inMinutes < 1) return ar ? 'دلوقتي' : 'now';
+    if (gap.inMinutes < 60) {
+      return ar ? 'من ${gap.inMinutes} دقيقة' : '${gap.inMinutes} min ago';
+    }
+    final sameDay =
+        at.year == now.year && at.month == now.month && at.day == now.day;
+    if (sameDay) return ar ? 'النهاردة $hm' : 'today $hm';
+    final y = now.subtract(const Duration(days: 1));
+    if (at.year == y.year && at.month == y.month && at.day == y.day) {
+      return ar ? 'امبارح $hm' : 'yesterday $hm';
+    }
+    final date = '${at.day}/${at.month}/${at.year}';
+    return ar ? '$date $hm' : '$date $hm';
+  }
+
   Widget _tile(
     BuildContext context,
     AppState state,
@@ -291,6 +314,17 @@ class NotificationsPage extends StatelessWidget {
                         color: c.secondary,
                       ),
                     ),
+                    if (notice.createdAt > 0) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        _stamp(notice.createdAt, s.ar),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: c.secondary.withValues(alpha: 0.75),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
