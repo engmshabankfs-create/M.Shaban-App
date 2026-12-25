@@ -25,4 +25,32 @@ class AppNotice {
   bool updateAvailable;
 
   bool read = false;
+
+  /// Written to the account's own store, so the bell survives a close.
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'kind': kind.name,
+        'title': title,
+        'body': body,
+        if (toolId != null) 'toolId': toolId,
+        'updateAvailable': updateAvailable,
+        'read': read,
+      };
+
+  static AppNotice? fromJson(Map<String, dynamic> m) {
+    final id = m['id'];
+    if (id is! String || id.isEmpty) return null;
+    final kind = NoticeKind.values.firstWhere(
+      (k) => k.name == m['kind'],
+      orElse: () => NoticeKind.general,
+    );
+    return AppNotice(
+      id: id,
+      kind: kind,
+      title: (m['title'] as String?) ?? '',
+      body: (m['body'] as String?) ?? '',
+      toolId: m['toolId'] as String?,
+      updateAvailable: m['updateAvailable'] == true,
+    )..read = m['read'] == true;
+  }
 }

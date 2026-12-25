@@ -24,9 +24,9 @@ on:
         required: true
         type: string
       route:
-        description: 'update | tools | course:<id>'
+        description: 'notices | update | tools | tool:<id>'
         required: false
-        default: 'tools'
+        default: 'notices'
         type: string
 
 permissions:

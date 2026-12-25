@@ -33,6 +33,7 @@ import 'theme.dart';
 import 'theme_bridge.dart';
 import 'tool_actions.dart';
 import 'tool_webview.dart';
+import 'first_run_permissions.dart';
 import 'welcome_page.dart';
 import 'tools_data.dart';
 import 'tools_page.dart';
@@ -123,6 +124,10 @@ class AppState extends ChangeNotifier {
   /// False only on a fresh install: the welcome screen asks for the language
   /// and the look once, then never again.
   bool onboarded = false;
+
+  /// The first-run permission step has been shown and answered, once per
+  /// device. It never comes back on its own.
+  bool permsAsked = false;
 
   /// True once the user picks a theme by hand, so the phone's own setting
   /// stops overriding that choice.
@@ -300,6 +305,18 @@ class AppState extends ChangeNotifier {
       // A storage that is not ready only costs the scoping, never the start.
     }
     await _yieldToTheOpening();
+    await _loadNotices();
+    await _drainPushNotices();
+    // A push that arrives while the app is open draws its toast in push.dart
+    // and lands here for the bell.
+    onPushNotice = (title, body, route) {
+      addNotice(AppNotice(
+        id: 'push-${DateTime.now().millisecondsSinceEpoch}',
+        kind: NoticeKind.general,
+        title: title,
+        body: body,
+      ));
+    };
     auth.addListener(_onAccountChanged);
     auth.addListener(notifyListeners);
     // The push registration belongs to every start, not only to a change of
@@ -337,6 +354,7 @@ class AppState extends ChangeNotifier {
       // never comes back by itself. This build is the first to ask, so an
       // install that has never seen it gets it once.
       onboarded = prefs.getBool('ms_onboarded') ?? false;
+      permsAsked = prefs.getBool('ms_perms_asked') ?? false;
     } catch (_) {}
     ready = true;
     dark = themeMode == 'system'
@@ -405,6 +423,8 @@ class AppState extends ChangeNotifier {
     await AccountScope.use(uid);
     favorites.clear();
     notices.clear();
+    await _loadNotices();
+    await _drainPushNotices();
     await _loadFavorites();
     try {
       ar = await AccountScope.getBool('ms_lang_ar') ?? true;
@@ -474,6 +494,74 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// The bell survives a close: the list is written to the account's own
+  /// store, so a notice is still there the next time he opens the app.
+  static const String _noticesKey = 'ms_notices';
+
+  Future<void> _loadNotices() async {
+    try {
+      final raw = await AccountScope.getStringList(_noticesKey);
+      if (raw == null || raw.isEmpty) return;
+      final loaded = <AppNotice>[];
+      for (final line in raw) {
+        final m = jsonDecode(line);
+        if (m is Map<String, dynamic>) {
+          final n = AppNotice.fromJson(m);
+          if (n != null) loaded.add(n);
+        }
+      }
+      notices
+        ..clear()
+        ..addAll(loaded);
+      notifyListeners();
+    } catch (_) {
+      // A store that cannot be read leaves the bell empty, never broken.
+    }
+  }
+
+  Future<void> _saveNotices() async {
+    try {
+      final lines =
+          notices.take(50).map((n) => jsonEncode(n.toJson())).toList();
+      await AccountScope.setStringList(_noticesKey, lines);
+    } catch (_) {}
+  }
+
+  /// A push that arrived while the app was closed was left in a device-level
+  /// queue by the background isolate, which has no account to file it under.
+  /// The first start after it moves those lines into this account's bell.
+  Future<void> _drainPushNotices() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList(kPushPendingKey);
+      if (raw == null || raw.isEmpty) return;
+      for (final line in raw) {
+        final m = jsonDecode(line);
+        if (m is! Map<String, dynamic>) continue;
+        final title = (m['title'] as String?) ?? '';
+        final body = (m['body'] as String?) ?? '';
+        if (title.isEmpty && body.isEmpty) continue;
+        addNotice(AppNotice(
+          id: (m['id'] as String?) ?? 'push-${title.hashCode}-${body.hashCode}',
+          kind: NoticeKind.general,
+          title: title,
+          body: body,
+        ));
+      }
+      await prefs.remove(kPushPendingKey);
+    } catch (_) {}
+  }
+
+  /// The first-run permission step has been answered, whether granted or not.
+  Future<void> finishPermissions() async {
+    permsAsked = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('ms_perms_asked', true);
+    } catch (_) {}
+  }
+
   /// The welcome screen has been answered: it never comes back on its own.
   Future<void> finishOnboarding() async {
     onboarded = true;
@@ -507,12 +595,14 @@ class AppState extends ChangeNotifier {
   void addNotice(AppNotice notice) {
     if (notices.any((n) => n.id == notice.id)) return;
     notices.insert(0, notice);
+    unawaited(_saveNotices());
     notifyListeners();
   }
 
   void markNoticeRead(AppNotice notice) {
     if (notice.read) return;
     notice.read = true;
+    unawaited(_saveNotices());
     notifyListeners();
   }
 
@@ -521,6 +611,7 @@ class AppState extends ChangeNotifier {
     for (final n in notices) {
       n.read = true;
     }
+    unawaited(_saveNotices());
     notifyListeners();
   }
 }
@@ -757,6 +848,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
     // A fresh install answers two questions before it sees the app: the
     // language it speaks and the way it looks.
     if (!app.onboarded) return const WelcomePage();
+    if (!app.permsAsked) return const FirstRunPermissionsPage();
     // The account comes first: no signed-in account, no app. A stored account
     // opens it even with no connection, since the tools work offline.
     if (!app.auth.ready) return SplashScreen(onDone: _introFinished);
@@ -900,6 +992,8 @@ class _RootShellState extends State<RootShell> {
           await openTool(context, card);
           return;
         }
+      case NotificationTarget.notices:
+        _openNotifications(context);
       case NotificationTarget.unknown:
         break;
     }

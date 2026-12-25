@@ -101,7 +101,7 @@ def main():
         )
     title = os.environ.get('PUSH_TITLE', '').strip()
     body = os.environ.get('PUSH_BODY', '').strip()
-    route = os.environ.get('PUSH_ROUTE', 'tools').strip() or 'tools'
+    route = os.environ.get('PUSH_ROUTE', 'notices').strip() or 'notices'
     if not title or not body:
         raise SystemExit('a push needs a title and a body')
 

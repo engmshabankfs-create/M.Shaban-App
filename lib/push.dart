@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_scope.dart';
 import 'dart_log.dart';
@@ -21,6 +22,11 @@ import 'update_check.dart' show kAppVersion;
 /// a message that arrives while it is closed is drawn by Android and its tap
 /// starts the app with the payload. The tap always ends in routePayload, the
 /// same router the local notifications use.
+
+/// Called for a message that arrives while the app is open, so the bell can
+/// carry it too. The background isolate cannot reach the app's list, so it
+/// leaves the message in a device-level queue that the next start drains.
+void Function(String title, String body, String? route)? onPushNotice;
 
 const String kPushChannelId = 'ms_push';
 const String kPushChannelName = 'رسائل M.Shaban';
@@ -98,6 +104,7 @@ PushWrite pushWriteFromWord(String w) {
 /// outlive the account it describes, and the sign-out marker has to be
 /// readable after the account is gone.
 const String kPushStateKey = 'ms_push_state';
+const String kPushPendingKey = 'ms_push_pending';
 const String kPushSignOutKey = 'ms_push_signout';
 
 class PushRecord {
@@ -240,6 +247,29 @@ Future<int?> deleteTokenDoc(String token, String? idToken) async {
   }
 }
 
+/// Leaves one line for the bell, for the next start to collect.
+Future<void> _rememberPush(RemoteMessage m) async {
+  final title = m.notification?.title ?? (m.data['title'] as String? ?? '');
+  final body = m.notification?.body ?? (m.data['body'] as String? ?? '');
+  if (title.isEmpty && body.isEmpty) return;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(kPushPendingKey) ?? <String>[];
+    list.add(jsonEncode(<String, String?>{
+      'id': 'push-${m.messageId ?? DateTime.now().millisecondsSinceEpoch}',
+      'title': title,
+      'body': body,
+      'route': m.data['route'],
+    }));
+    while (list.length > 20) {
+      list.removeAt(0);
+    }
+    await prefs.setStringList(kPushPendingKey, list);
+  } catch (e) {
+    DartLog.line('dart: push notice not queued: $e');
+  }
+}
+
 /// What the app does with a message in any state.
 void _handle(RemoteMessage m, {required bool fromTap}) {
   final payload = m.data['route'];
@@ -255,6 +285,8 @@ void _handle(RemoteMessage m, {required bool fromTap}) {
   final title = m.notification?.title ?? (m.data['title'] as String? ?? '');
   final body = m.notification?.body ?? (m.data['body'] as String? ?? '');
   if (title.isEmpty && body.isEmpty) return;
+  final tell = onPushNotice;
+  if (tell != null) tell(title, body, payload is String ? payload : null);
   _local.show(
     id: (m.messageId ?? '').hashCode & 0x7fffffff,
     title: title,
@@ -268,6 +300,10 @@ void _handle(RemoteMessage m, {required bool fromTap}) {
 /// is closed comes here, and it has to set up its own plugins first.
 @pragma('vm:entry-point')
 Future<void> pushBackgroundHandler(RemoteMessage message) async {
+  // The bell has to know about this message even when Android draws it, and
+  // this isolate has no app to tell: the line waits in a device-level queue and
+  // the next start moves it into the account's own list.
+  await _rememberPush(message);
   // A message that carries a notification block is already drawn by Android
   // itself, and drawing it again here is the second copy that appeared under
   // the first in the shade. Only a data-only message needs this handler.

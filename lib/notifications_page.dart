@@ -128,15 +128,44 @@ class NotificationsPage extends StatelessWidget {
                 action: s.ar ? 'الإعدادات' : 'Settings',
                 onTap: openNotificationSettings,
               ),
-            _settingsRow(
-              c,
-              icon: Icons.battery_saver_outlined,
-              title: s.ar ? 'خلي الفحص يشتغل في الخلفية' : 'Keep the check running',
-              body: s.ar
-                  ? 'لو الموبايل بيقفل تطبيقات الخلفية، استثني التطبيق من تحسين البطارية.'
-                  : 'If the phone stops background apps, exempt this one from battery optimisation.',
-              action: s.ar ? 'افتح' : 'Open',
-              onTap: openBatterySettings,
+            // The row reads the exemption instead of assuming it is missing.
+            // It stays either way: the check answers Doze only, the phone's own
+            // task killer is invisible to it, and an update can take the
+            // exemption away again.
+            FutureBuilder<bool?>(
+              future: batteryExempt(),
+              builder: (context, snap) {
+                final exempt = snap.data == true;
+                return _settingsRow(
+                  c,
+                  icon: exempt
+                      ? Icons.check_circle_outline
+                      : Icons.battery_saver_outlined,
+                  title: exempt
+                      ? (s.ar
+                          ? 'الفحص في الخلفية مسموح'
+                          : 'The background check is allowed')
+                      : (s.ar
+                          ? 'خلي الفحص يشتغل في الخلفية'
+                          : 'Keep the check running'),
+                  body: exempt
+                      ? (s.ar
+                          ? 'التطبيق مستثنى من تحسين البطارية. لو الموبايل لسه بيقفله، افتح الإعدادات.'
+                          : 'This app is exempt from battery optimisation. If the phone still stops it, open the settings.')
+                      : (s.ar
+                          ? 'لو الموبايل بيقفل تطبيقات الخلفية، استثني التطبيق من تحسين البطارية.'
+                          : 'If the phone stops background apps, exempt this one from battery optimisation.'),
+                  action: exempt
+                      ? (s.ar ? 'الإعدادات' : 'Settings')
+                      : (s.ar ? 'افتح' : 'Open'),
+                  onTap: () async {
+                    if (exempt) return openBatterySettings();
+                    final ok = await requestBatteryExemption();
+                    if (!ok) await openBatterySettings();
+                    return true;
+                  },
+                );
+              },
             ),
           ],
         );

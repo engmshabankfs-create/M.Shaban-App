@@ -70,7 +70,7 @@ const MethodChannel _settingsChannel = MethodChannel('m.shaban/abi');
 /// What a notification payload points at. The payload is written by the app
 /// that raises the notification and read back by the tap, so it is a plain
 /// string with one meaning per shape.
-enum NotificationTarget { update, tools, tool, unknown }
+enum NotificationTarget { update, tools, tool, notices, unknown }
 
 class NotificationRoute {
   const NotificationRoute(this.target, [this.toolId]);
@@ -85,6 +85,7 @@ class NotificationRoute {
 NotificationRoute routePayload(String payload) {
   if (payload == 'update') return const NotificationRoute(NotificationTarget.update);
   if (payload == 'tools') return const NotificationRoute(NotificationTarget.tools);
+  if (payload == 'notices') return const NotificationRoute(NotificationTarget.notices);
   if (payload.startsWith('tool:') && payload.length > 5) {
     return NotificationRoute(NotificationTarget.tool, payload.substring(5));
   }
@@ -216,6 +217,54 @@ Future<bool> openNotificationSettings() async {
     return ok ?? false;
   } catch (e) {
     DartLog.line('dart: notification settings failed: $e');
+    return false;
+  }
+}
+
+/// Whether this app is exempt from Doze. Read only, no permission needed, and
+/// it answers exactly one question: the OEM task killers are not in it.
+Future<bool?> batteryExempt() async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _settingsChannel.invokeMethod<bool>('batteryExempt');
+  } catch (e) {
+    DartLog.line('dart: battery exempt read failed: $e');
+    return null;
+  }
+}
+
+/// The system's own one-tap exemption dialog for this app. False means the
+/// dialog could not be opened, and the caller falls back to the list.
+Future<bool> requestBatteryExemption() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _settingsChannel.invokeMethod<bool>('batteryRequest');
+    return ok ?? false;
+  } catch (e) {
+    DartLog.line('dart: battery request failed: $e');
+    return false;
+  }
+}
+
+/// Who made the phone. Only used to decide whether to mention the one setting
+/// Android gives no way to ask for.
+Future<String> deviceManufacturer() async {
+  if (!Platform.isAndroid) return '';
+  try {
+    return await _settingsChannel.invokeMethod<String>('manufacturer') ?? '';
+  } catch (_) {
+    return '';
+  }
+}
+
+/// The screen some phones keep their autostart switch on. There is no API for
+/// it and no dialog: this is the most any app can do.
+Future<bool> openAutostartSettings() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _settingsChannel.invokeMethod<bool>('autostartSettings');
+    return ok ?? false;
+  } catch (_) {
     return false;
   }
 }
