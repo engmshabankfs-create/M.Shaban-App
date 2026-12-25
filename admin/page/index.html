@@ -2154,6 +2154,8 @@ Object.assign(I18N.ar, {
   'ntf.bad': 'المهمة فشلت، والرسالة موصلتش.',
   'ntf.runLink': 'شوف المهمة',
   'ntf.failed': 'مش اتبعتت: {msg}',
+  'ntf.ghNet': 'مش قادر أوصل GitHub. اتأكد من النت وجرّب تاني.',
+  'ntf.gh401': 'GitHub رفض التوكن. اتأكد إنه لسه صالح ومسموح له يشغّل الإرسال.',
   'ntf.needTitle': 'اكتب العنوان الأول.',
   'ntf.needBody': 'اكتب الرسالة الأول.',
   'ntf.needToken': 'مفيش توكن محفوظ على الجهاز ده — الزقه فوق الأول.',
@@ -2193,6 +2195,8 @@ Object.assign(I18N.en, {
   'ntf.bad': 'The workflow failed and the message did not go out.',
   'ntf.runLink': 'open the run',
   'ntf.failed': 'Not sent: {msg}',
+  'ntf.ghNet': 'Could not reach GitHub. Check the connection and try again.',
+  'ntf.gh401': 'GitHub rejected the token. Check that it is still valid and allowed to run the send workflow.',
   'ntf.needTitle': 'Write the title first.',
   'ntf.needBody': 'Write the message first.',
   'ntf.needToken': 'No token is stored on this computer — paste it above first.',
@@ -4819,11 +4823,34 @@ async function ghLatestRun(tok) {
   return { id: run.id, status: run.status, conclusion: run.conclusion, url: run.html_url || '' };
 }
 
+/* GitHub's sentence, or the truth about the network — never a Firebase word on this screen */
+function ntfFriendly(err) {
+  const msg = (err && err.message) || String(err);
+  const code = (err && err.code) ? String(err.code) : '';
+  if (code.indexOf('gh') === 0) {
+    if (code === 'gh401') return t('ntf.gh401');
+    return msg;
+  }
+  if (code === 'net' || /Failed to fetch|NetworkError|ERR_|network|Load failed/i.test(msg)) return t('ntf.ghNet');
+  return friendly(err);
+}
+
+/* a read that failed on the network or on a rejected token stops the send before it starts */
+function ntfReadBlocks(err) {
+  const msg = (err && err.message) || String(err);
+  const code = (err && err.code) ? String(err.code) : '';
+  if (code === 'gh401') return true;
+  if (code === 'net' || /Failed to fetch|NetworkError|ERR_|network|Load failed/i.test(msg)) return true;
+  return false;
+}
+
 /* POST the dispatch. 204 = queued, and nothing more than queued. */
 async function dispatchPush(payload) {
   const tok = notifyToken();
   if (!tok) throw new AppError('ntf.notoken', t('ntf.needToken'));
-  const before = await ghLatestRun(tok).catch(() => null);
+  let before = null;
+  try { before = await ghLatestRun(tok); }
+  catch (e) { if (ntfReadBlocks(e)) throw e; }
   state.ntfBaseline = before ? before.id : null;
   const url = 'https://api.github.com/repos/' + GH.repo + '/actions/workflows/' + GH.workflow + '/dispatches';
   const r = await fetch(url, {
@@ -4890,7 +4917,7 @@ async function ntfSend() {
     render();
   } catch (e) {
     state.ntfBusy = false;
-    state.ntfRun = { phase: 'err', message: (e && e.code && String(e.code).indexOf('gh') === 0) ? e.message : friendly(e) };
+    state.ntfRun = { phase: 'err', message: ntfFriendly(e) };
     logEntry('notify', 'app', title.slice(0, 80), 'err');
     render();
   }
