@@ -5,8 +5,6 @@ ai/icons/maskable-192.png
 ai/icons/maskable-512.png
 ai/index.html
 ai/manifest.webmanifest
-cooling-loads/cooling-loads-mobile.html
-cooling-loads/cooling-loads.html
 cooling-loads/icons/apple-touch-icon.png
 cooling-loads/icons/icon-192.png
 cooling-loads/icons/icon-512.png

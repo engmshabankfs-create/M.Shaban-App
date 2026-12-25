@@ -76,11 +76,11 @@ void main() {
   });
 
   test('the pages behind the launchers are bundled too', () async {
-    // cooling-loads/index.html and esp-pwa/index.html are launchers that
-    // redirect a phone to the mobile page; those pages must ship as well.
+    // esp-pwa/index.html is a launcher that redirects a phone to the mobile
+    // page, so both of those pages must ship. cooling-loads has no such pair
+    // any more: its old copies are 790-byte redirects to ./index.html on the
+    // site, so the app carries the one page and nothing else.
     for (final f in [
-      'cooling-loads/cooling-loads-mobile.html',
-      'cooling-loads/cooling-loads.html',
       'esp-pwa/esp-mobile.html',
       'esp-pwa/esp.html',
     ]) {
