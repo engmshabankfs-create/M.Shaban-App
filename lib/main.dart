@@ -617,6 +617,17 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Empties the bell: every message goes, not just the unread flag. The store
+  /// is written empty rather than deleted, so the account cannot inherit an old
+  /// list on the next launch, and the badge goes with the list because it counts
+  /// what is unread in it.
+  void clearNotices() {
+    if (notices.isEmpty) return;
+    notices.clear();
+    unawaited(_saveNotices());
+    notifyListeners();
+  }
+
   void markNoticesRead() {
     if (notices.every((n) => n.read)) return;
     for (final n in notices) {

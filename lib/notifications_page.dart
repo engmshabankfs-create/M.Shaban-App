@@ -43,14 +43,93 @@ class NotificationsPage extends StatelessWidget {
       ),
       body: state.notices.isEmpty
           ? _empty(context, s, c)
-          : _NoticeList(
-              notices: state.notices,
-              focusId: focusId,
-              footer: _phoneRows(context, s, c),
-              tileOf: (context, notice, focused) =>
-                  _tile(context, state, notice, s, c, focused: focused),
+          : Column(
+              children: [
+                _clearAllRow(context, state, s, c),
+                Expanded(
+                  child: _NoticeList(
+                    notices: state.notices,
+                    focusId: focusId,
+                    footer: _phoneRows(context, s, c),
+                    tileOf: (context, notice, focused) =>
+                        _tile(context, state, notice, s, c, focused: focused),
+                  ),
+                ),
+              ],
             ),
     );
+  }
+
+  /// The one control here that takes something away: the whole bell, in one
+  /// tap. It sits on its own line above the list, in the app's own red, and
+  /// asks once - there is no undo behind it.
+  Widget _clearAllRow(
+      BuildContext context, AppState state, S s, AppColors c) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 2),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: () => _confirmClearAll(context, state, s, c),
+          icon: const Icon(Icons.delete_sweep_outlined, size: 18, color: kRed),
+          label: Text(
+            s.deleteAll,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: kRed,
+            ),
+          ),
+          style: TextButton.styleFrom(
+            backgroundColor: kRed.withValues(alpha: 0.08),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmClearAll(
+      BuildContext context, AppState state, S s, AppColors c) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          s.deleteAll,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          s.deleteAllBody,
+          style: TextStyle(fontSize: 12.5, height: 1.6, color: c.text),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              s.cancel,
+              style: TextStyle(fontSize: 12.5, color: c.secondary),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              s.deleteAll,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: kRed,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    state.clearNotices();
   }
 
   Widget _empty(BuildContext context, S s, AppColors c) {

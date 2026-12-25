@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:m_shaban_app/auth_service.dart';
 import 'package:m_shaban_app/main.dart' show AppScope, AppState, RootShell;
+import 'package:m_shaban_app/notices.dart';
+import 'package:m_shaban_app/notifications_page.dart';
 import 'package:m_shaban_app/settings_page.dart';
 import 'package:m_shaban_app/theme.dart';
 
@@ -156,6 +158,64 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await _save(tester, key, name);
   }
+
+  Future<void> noticesShot(
+    WidgetTester tester, {
+    required bool ar,
+    required String name,
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(_loadFonts);
+    final state = _state(ar: ar);
+    state.notices.addAll(<AppNotice>[
+      AppNotice(
+          id: 'n1',
+          kind: NoticeKind.general,
+          title: ar ? 'رسالة من خدمة العملاء' : 'A message from support',
+          body: ar ? 'تم تجديد اشتراكك شهر.' : 'Your subscription is renewed.'),
+      AppNotice(
+          id: 'n2',
+          kind: NoticeKind.tool,
+          title: ar ? 'أداة جديدة' : 'A new tool',
+          body: ar ? 'حاسبة الضغط الإستاتيكي اتضافت.' : 'ESP calculator is in.'),
+      AppNotice(
+          id: 'n3',
+          kind: NoticeKind.general,
+          title: ar ? 'رسالة قديمة' : 'An older message',
+          body: ar ? 'اتقريت خلاص.' : 'Already read.')
+        ..read = true,
+    ]);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: AppScope(
+          state: state,
+          child: MaterialApp(
+            theme: buildTheme(false),
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => Directionality(
+              textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+              child: child!,
+            ),
+            home: const NotificationsPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await _precache(tester, find.byType(NotificationsPage));
+    await tester.pump(const Duration(milliseconds: 400));
+    await _save(tester, key, name);
+  }
+
+  testWidgets('notices arabic', (tester) =>
+      noticesShot(tester, ar: true, name: 'notices_page_ar'));
+  testWidgets('notices english', (tester) =>
+      noticesShot(tester, ar: false, name: 'notices_page_en'));
 
   testWidgets('settings header arabic', (tester) =>
       settingsShot(tester, ar: true, name: 'settings_back_ar'));

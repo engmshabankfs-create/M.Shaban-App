@@ -731,6 +731,7 @@ class _Bell extends StatelessWidget {
                 ),
                 child: Text(
                   '$count',
+                  key: const ValueKey('bell-badge'),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 9.5,

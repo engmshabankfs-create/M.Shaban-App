@@ -24,6 +24,12 @@ class S {
       ? 'أي جديد يوصل من الأدوات هيظهر هنا.'
       : 'Anything new from your tools shows up here.';
 
+  /// The one control on the bell that takes something away.
+  String get deleteAll => ar ? 'حذف جميع الرسائل' : 'Delete all messages';
+  String get deleteAllBody => ar
+      ? 'هتتمسح كل الرسائل من الجرس، ومش هينفع ترجعها.'
+      : 'Every message in the bell is deleted, and it cannot be brought back.';
+
   // Push: the state of this device's own token, shown so a student who never
   // gets a message can see why without asking.
   String get pushOk => ar

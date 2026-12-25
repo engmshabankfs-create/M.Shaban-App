@@ -457,6 +457,7 @@ jobs:
           v=$(grep '^version:' pubspec.yaml | cut -d' ' -f2 | cut -d'+' -f1)
           flutter test test/update_install_test.dart --dart-define=APP_VERSION=$v
           flutter test test/subscription_offline_test.dart
+          flutter test test/notices_clear_test.dart
 
       - name: Prepare the launcher icon
         # Android takes the light artwork he asked for: assets/logo.png, the mark
