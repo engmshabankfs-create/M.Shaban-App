@@ -38,6 +38,7 @@ import 'first_run_permissions.dart';
 import 'welcome_page.dart';
 import 'tools_data.dart';
 import 'tools_page.dart';
+import 'tool_transfer.dart';
 import 'update_check.dart';
 import 'updates_watch.dart';
 import 'window_icon.dart';
@@ -66,6 +67,9 @@ Future<void> _start() async {
   // And an update download left behind by an install that finished: the
   // installer keeps its own copy, so nothing in that folder is needed twice.
   unawaited(sweepOldUpdates());
+  // Files a tool handed to the share sheet a while ago: nothing is using them
+  // any more, and they must not pile up in the temporary folder.
+  unawaited(ToolTransfer.sweepToolTemp());
   final state = AppState();
   DartLog.line('dart: app state created');
   // The first frame does not wait for storage. It used to: the account, the

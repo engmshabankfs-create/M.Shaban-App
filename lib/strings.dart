@@ -146,6 +146,34 @@ class S {
       ? 'الملف جاهز — اختر مكان الحفظ أو اطبع'
       : 'File ready — choose where to save or print it';
   String get fileFailed => ar ? 'تعذّر حفظ الملف' : 'Could not save the file';
+  /// The share sheet closed without saving: never a success.
+  String get fileNotSaved =>
+      ar ? 'مفيش حفظ — العملية اتلغت' : 'Nothing was saved - it was cancelled';
+  /// The file was written but nothing on the device can take it.
+  String get fileNoApp => ar
+      ? 'مفيش تطبيق على الجهاز بياخد الملف ده'
+      : 'No app on this device can take this file';
+  /// Windows: Downloads refused, the file went to the temporary folder instead.
+  String get fileNotInDownloads => ar
+      ? 'مقدرتش أحفظ في Downloads. الملف اتحفظ مؤقتًا هنا:'
+      : 'Could not save to Downloads. The file was kept here for now:';
+  /// The sheet opened and the platform cannot say what came of it: neither a
+  /// success nor a failure, and it must not read as either.
+  String get fileShareUnknown => ar
+      ? 'اتفتح تطبيق المشاركة، والجهاز مش بيقول الملف اتحفظ ولا لأ'
+      : 'The share sheet opened; this device cannot confirm the save';
+  String get fileDiskFailed => ar
+      ? 'مش قادر أكتب الملف على الجهاز — المساحة أو الصلاحيات'
+      : 'Could not write the file to this device - space or permissions';
+  String get fileNetworkFailed => ar
+      ? 'مش قادر أنزّل الملف — النت قطع'
+      : 'Could not download the file - the connection dropped';
+  String fileServerFailed(int status) => ar
+      ? 'السيرفر رفض التحميل (كود $status)'
+      : 'The server refused the download ($status)';
+  String get fileTooBig => ar
+      ? 'الملف أكبر من الحد المسموح، مش هينزل'
+      : 'The file is larger than this app will save';
   String get printFailed => ar ? 'تعذّر فتح الطباعة' : 'Could not open printing';
 
   // Lock

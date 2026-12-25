@@ -459,6 +459,7 @@ jobs:
           flutter test test/subscription_offline_test.dart
           flutter test test/notices_clear_test.dart
           flutter test test/player_expiry_test.dart
+          flutter test test/tool_transfer_test.dart
 
       - name: Prepare the launcher icon
         # Android takes the light artwork he asked for: assets/logo.png, the mark

@@ -24,6 +24,11 @@ import 'strings.dart';
 ///
 /// The tool pages are never modified, so every bundled tool - and any tool
 /// added later - behaves the same way.
+/// Thrown while streaming a download that grew past [ToolTransfer.maxDownloadBytes].
+class _TooBig implements Exception {
+  const _TooBig();
+}
+
 class ToolTransfer {
   ToolTransfer._();
 
@@ -261,9 +266,15 @@ class ToolTransfer {
         onMessage(s.fileSaving);
         try {
           final bytes = base64Decode(data);
-          await _share(name, mime, bytes, s: s, onMessage: onMessage);
-        } catch (_) {
+          if (bytes.length > maxDownloadBytes) {
+            onMessage(s.fileTooBig);
+            return null;
+          }
+          await _shareBytes(name, mime, bytes, s: s, onMessage: onMessage);
+        } on FormatException {
           onMessage(s.fileFailed);
+        } catch (_) {
+          onMessage(s.fileDiskFailed);
         }
         return null;
       },
@@ -283,8 +294,19 @@ class ToolTransfer {
     }
   }
 
+  /// The largest download this app will take. A tool file is a few megabytes;
+  /// anything past this is not one, and a phone should say so instead of
+  /// filling its memory and falling over.
+  static int maxDownloadBytes = 200 * 1024 * 1024;
+
   /// A download the page pointed at over the network, rather than a blob it
   /// built itself.
+  ///
+  /// The body goes to the disk as it arrives, in chunks: a 40 MB drawing is
+  /// never held in memory, and the cap stops a file that is not one of ours
+  /// before it can hurt. Every failure has its own sentence - a dropped
+  /// connection, a server that refused, a disk that could not take the file -
+  /// because "could not save" told him nothing he could act on.
   static Future<void> downloadUrl(
     String url, {
     String? suggested,
@@ -293,18 +315,49 @@ class ToolTransfer {
     required void Function(String message) onMessage,
   }) async {
     onMessage(s.fileSaving);
-    final client = HttpClient();
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    File? file;
     try {
       final request = await client.getUrl(Uri.parse(url));
       final response = await request.close();
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException('HTTP ${response.statusCode}', uri: Uri.parse(url));
+        onMessage(s.fileServerFailed(response.statusCode));
+        return;
       }
-      final bytes = await consolidateHttpClientResponseBytes(response);
+      if (response.contentLength > maxDownloadBytes) {
+        onMessage(s.fileTooBig);
+        return;
+      }
       final name = (suggested != null && suggested.trim().isNotEmpty)
           ? suggested.trim()
           : _nameFromUrl(url, mime);
-      await _share(name, mime ?? '', bytes, s: s, onMessage: onMessage);
+      file = await _newFile(name);
+      final sink = file.openWrite();
+      var written = 0;
+      try {
+        await for (final chunk in response) {
+          written += chunk.length;
+          if (written > maxDownloadBytes) throw const _TooBig();
+          sink.add(chunk);
+        }
+      } finally {
+        await sink.flush();
+        await sink.close();
+      }
+      await _shareFile(file, name, mime ?? '', s: s, onMessage: onMessage);
+    } on _TooBig {
+      if (file != null) {
+        try {
+          await file.delete();
+        } catch (_) {}
+      }
+      onMessage(s.fileTooBig);
+    } on SocketException {
+      onMessage(s.fileNetworkFailed);
+    } on HttpException {
+      onMessage(s.fileNetworkFailed);
+    } on FileSystemException {
+      onMessage(s.fileDiskFailed);
     } catch (_) {
       onMessage(s.fileFailed);
     } finally {
@@ -317,22 +370,79 @@ class ToolTransfer {
   ///
   /// Windows has no share sheet that saves a file, so there the file goes
   /// straight into his Downloads folder and the path is shown instead.
-  static Future<void> _share(
+  static Future<void> _shareBytes(
     String name,
     String mime,
     Uint8List bytes, {
     required S s,
     required void Function(String message) onMessage,
   }) async {
+    final File file;
+    try {
+      file = await _writeFile(name, bytes);
+    } catch (_) {
+      onMessage(s.fileDiskFailed);
+      return;
+    }
+    await _shareFile(file, name, mime, s: s, onMessage: onMessage);
+  }
+
+  /// The one place a written file is offered to the system, whether it arrived
+  /// from a blob or over the network.
+  ///
+  /// Windows has no share sheet that saves a file, so there it goes straight
+  /// into his Downloads folder and the path is shown. When Downloads refuses,
+  /// the file is kept in the temporary folder and the message says exactly
+  /// that - it never claims a folder the file is not in.
+  static Future<void> _shareFile(
+    File file,
+    String name,
+    String mime, {
+    required S s,
+    required void Function(String message) onMessage,
+  }) async {
     if (Platform.isWindows) {
-      final saved = await _saveToDownloads(name, bytes);
+      final saved = await _saveToDownloads(name, file);
       if (saved != null) {
         onMessage('${s.fileSaved}\n${saved.path}');
         return;
       }
+      onMessage('${s.fileNotInDownloads}\n${file.path}');
+      return;
     }
-    final file = await _writeFile(name, bytes);
-    await SharePlus.instance.share(
+    final ShareResult result;
+    try {
+      result = await _shareWithSystem(file, name, mime);
+    } catch (_) {
+      onMessage(s.fileNoApp);
+      return;
+    }
+    onMessage(shareMessage(result.status, s));
+  }
+
+  /// What the sheet reported, as the one sentence he reads. Only a share the
+  /// system calls a success may say the file was saved: a sheet that was
+  /// dismissed, or one no app could take, says so instead.
+  static String shareMessage(ShareResultStatus status, S s) => switch (status) {
+        ShareResultStatus.success => s.fileSaved,
+        ShareResultStatus.dismissed => s.fileNotSaved,
+        // "unavailable" is the platform saying it could not read the outcome,
+        // not that nothing could take the file: it gets its own sentence
+        // rather than a claim in either direction.
+        ShareResultStatus.unavailable => s.fileShareUnknown,
+      };
+
+  /// Stands in for the system sheet in a test.
+  @visibleForTesting
+  static Future<ShareResult> Function(File file, String name, String mime)?
+      shareOverride;
+
+  /// The call itself, kept apart so a test can stand in for the sheet.
+  static Future<ShareResult> _shareWithSystem(
+      File file, String name, String mime) {
+    final override = shareOverride;
+    if (override != null) return override(file, name, mime);
+    return SharePlus.instance.share(
       ShareParams(
         files: [
           XFile(
@@ -344,12 +454,11 @@ class ToolTransfer {
         subject: _safeName(name),
       ),
     );
-    onMessage(s.fileSaved);
   }
 
   /// Windows: put the file where he expects to find it, and never overwrite a
   /// file that is already there.
-  static Future<File?> _saveToDownloads(String name, Uint8List bytes) async {
+  static Future<File?> _saveToDownloads(String name, File source) async {
     try {
       final home =
           Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
@@ -366,7 +475,7 @@ class ToolTransfer {
         file = File('${dir.path}/$stem ($n)$ext');
         n++;
       }
-      await file.writeAsBytes(bytes, flush: true);
+      await source.copy(file.path);
       return file;
     } catch (_) {
       return null;
@@ -374,13 +483,51 @@ class ToolTransfer {
   }
 
   static Future<File> _writeFile(String name, Uint8List bytes) async {
+    final file = await _newFile(name);
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
+  /// A path in the temporary folder that nothing else is using: a second
+  /// download of the same name never overwrites a file an app may still be
+  /// reading from the first one.
+  static Future<File> _newFile(String name) async {
     final dir = Directory('${Directory.systemTemp.path}/mshaban-tools');
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
-    final file = File('${dir.path}/${_safeName(name)}');
-    await file.writeAsBytes(bytes, flush: true);
+    final clean = _safeName(name);
+    final dot = clean.lastIndexOf('.');
+    final stem = dot > 0 ? clean.substring(0, dot) : clean;
+    final ext = dot > 0 ? clean.substring(dot) : '';
+    var file = File('${dir.path}/$clean');
+    var n = 1;
+    while (await file.exists()) {
+      file = File('${dir.path}/$stem ($n)$ext');
+      n++;
+    }
     return file;
+  }
+
+  /// Deletes what earlier downloads left behind. Only files older than an hour
+  /// go: a file handed to another app a moment ago may still be open, and a
+  /// share sheet can sit on screen for a while.
+  static Future<void> sweepToolTemp({
+    Duration olderThan = const Duration(hours: 1),
+  }) async {
+    try {
+      final dir = Directory('${Directory.systemTemp.path}/mshaban-tools');
+      if (!await dir.exists()) return;
+      final now = DateTime.now();
+      await for (final entry in dir.list()) {
+        try {
+          final stat = await entry.stat();
+          if (now.difference(stat.modified) > olderThan) {
+            await entry.delete(recursive: true);
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
   }
 
   static String _safeName(String name) {

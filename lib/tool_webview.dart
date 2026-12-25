@@ -473,7 +473,7 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
 
   @override
   Widget build(BuildContext context) {
-    final s = const S(true);
+    final s = S(AppScope.of(context).ar);
     final dark = Theme.of(context).brightness == Brightness.dark;
     // No app bar: the tool page carries its own header, and two headers
     // stacked on top of each other was the thing he asked to stop. The strip
@@ -520,7 +520,7 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
               _controller = controller;
               ToolTransfer.attach(
                 controller,
-                s: const S(true),
+                s: s,
                 onMessage: _say,
               );
               controller.addJavaScriptHandler(
@@ -568,7 +568,7 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
                 url,
                 suggested: request.suggestedFilename,
                 mime: request.mimeType,
-                s: const S(true),
+                s: s,
                 onMessage: _say,
               );
             },
