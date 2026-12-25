@@ -7,7 +7,6 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'play_protect_guide.dart';
@@ -294,6 +293,81 @@ Future<File> downloadAppUpdate(
   }
 }
 
+/// The channel the generated MainActivity answers on: the abi questions and
+/// the update session both live there.
+const MethodChannel _native = MethodChannel('m.shaban/abi');
+
+/// True when the downloaded APK is the one the release published: same size,
+/// and the same sha256 when GitHub gives one. A download that was cut short
+/// fails here with a sentence instead of inside the installer.
+Future<bool> _apkMatchesRelease(File file, AppUpdate update) async {
+  try {
+    final length = await file.length();
+    if (update.size > 0 && length != update.size) return false;
+    final digest = update.digest;
+    if (digest != null && digest.startsWith('sha256:')) {
+      // Streamed, not held in memory: the APK is over sixty megabytes.
+      final actual = await sha256.bind(file.openRead()).first;
+      if (actual.toString().toLowerCase() !=
+          digest.substring(7).toLowerCase()) {
+        return false;
+      }
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Writes the APK into Android's own installer session and commits it. The
+/// system copies the bytes into its own staging area before any prompt
+/// appears, so a long PIN or fingerprint step cannot lose the file, and the
+/// download on the phone is free to go the moment this returns.
+///
+/// Null when the session was committed; the reason when it could not be.
+Future<String?> _commitToInstaller(File file) async {
+  try {
+    await _native.invokeMethod<bool>('installApk', {'path': file.path});
+    return null;
+  } on PlatformException catch (e) {
+    return e.message ?? e.code;
+  } catch (_) {
+    return 'INSTALL_FAILED: the installer session did not open';
+  }
+}
+
+/// Waits for the system's own answer on the install it is showing: the reason
+/// it refused, or null when it went through or said nothing we can read.
+Future<String?> _installOutcome() async {
+  try {
+    final outcome = await _native
+        .invokeMethod<String>('installOutcome')
+        .timeout(const Duration(minutes: 10));
+    if (outcome == null || outcome == 'ok') return null;
+    return outcome;
+  } catch (_) {
+    // The install screen stayed open, or the app was restarted while it ran:
+    // the version check on the next open is what speaks then.
+    return null;
+  }
+}
+
+/// Deletes downloads an earlier update left behind. The installer keeps its own
+/// copy the moment the session is committed, so nothing in that folder is
+/// needed twice. Android only: on Windows the folder is his Downloads.
+Future<void> sweepOldUpdates() async {
+  if (!_onAndroid) return;
+  try {
+    final dir = _targetDir();
+    if (!await dir.exists()) return;
+    await for (final entry in dir.list()) {
+      try {
+        await entry.delete(recursive: true);
+      } catch (_) {}
+    }
+  } catch (_) {}
+}
+
 class _Words {
   const _Words(this.ar, this.windows);
   final bool ar;
@@ -337,6 +411,9 @@ class _Words {
   String get badFile => ar
       ? 'ملف التحديث غير مطابق للمنشور، وقد حُذف ولن يُثبّت'
       : 'The downloaded file did not match the release; it was deleted';
+  String installFailedWith(String reason) => ar
+      ? 'التثبيت مرفوض من النظام: $reason'
+      : 'Android refused the install: $reason';
   String get opening => ar ? 'بيفتح المثبت…' : 'Opening the installer…';
 }
 
@@ -537,12 +614,25 @@ Future<String?> _attemptUpdate(
     // the taps he is about to make. Nothing opens until he taps OK.
     if (!await showPlayProtectGuide(context, ar: w.ar)) return null;
     if (!context.mounted) return null;
-    final result = await OpenFilex.open(
-      file.path,
-      type: 'application/vnd.android.package-archive',
-    );
-    if (result.type != ResultType.done) return w.installFailed;
-    return null;
+    // Checked against the release before the system is asked to install it:
+    // the same size and sha256 Windows already checks, so a download that was
+    // cut short never reaches the installer.
+    if (!await _apkMatchesRelease(file, update)) {
+      try {
+        await file.delete();
+      } catch (_) {}
+      return w.badFile;
+    }
+    final refused = await _commitToInstaller(file);
+    // The session owns its copy from the moment it is committed, so the
+    // download does not stay on the phone.
+    try {
+      await file.delete();
+    } catch (_) {}
+    if (refused != null) return w.installFailedWith(refused);
+    final reason = await _installOutcome();
+    if (reason == null) return null;
+    return w.installFailedWith(reason);
   } catch (_) {
     await closeProgress();
     return w.downloadFailed;

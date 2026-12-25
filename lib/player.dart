@@ -73,6 +73,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   /// behind "تفاصيل" so a stuck lesson is never a silent spinner again.
   String _stage = 'بدء';
   String _detail = '';
+
+  /// What the failure screen says above the details: the check's own sentence
+  /// when there is one, the plain one otherwise.
+  String _headline = '';
   bool _showDetail = false;
   Timer? _guard;
   Timer? _probe;
@@ -96,10 +100,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
-  void _fail(String why) {
+  void _fail(String why, {String? headline}) {
     _guard?.cancel();
     _probe?.cancel();
     _detail = why;
+    _headline = headline ?? (_ar ? 'مش قادر يفتح الدرس' : 'Could not open the lesson');
     debugPrint('[player] FAILED at "$_stage": $why '
         '(port=${_server?.port} requests=${_server?.requests} '
         'bytes=${_server?.bytesServed} video=$_videoState)');
@@ -251,6 +256,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       });
       _stageTo('تحميل صفحة المشغّل');
       _armGuard();
+    } on SubError catch (e) {
+      // The reason the check gave, in his own words: no connection for four
+      // days is a sentence about the connection, not a broken player.
+      _fail(e.ar, headline: e.ar);
     } on PackageForbidden {
       // The rules said no: that is a revoked subscription, and it looks
       // exactly like one.
@@ -535,7 +544,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             const Icon(Icons.error_outline, size: 34, color: Colors.white38),
             const SizedBox(height: 14),
             Text(
-              _ar ? 'مش قادر يفتح الدرس' : 'Could not open the lesson',
+              _headline.isEmpty
+                  ? (_ar ? 'مش قادر يفتح الدرس' : 'Could not open the lesson')
+                  : _headline,
               textAlign: TextAlign.center,
               style: const TextStyle(
                   fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),

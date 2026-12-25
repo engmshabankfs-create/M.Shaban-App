@@ -35,9 +35,40 @@ const String kSubscriberDomain = 'subscribers.mshaban.app';
 
 const String _kSignInUrl =
     'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword';
-const String _kRefreshUrl = 'https://securetoken.googleapis.com/v1/token';
-const String _kDocs =
+const String _kRefreshUrlDefault = 'https://securetoken.googleapis.com/v1/token';
+
+/// Where a stored session is exchanged for a fresh token. Only a test ever
+/// changes it.
+@visibleForTesting
+String secureTokenBase = _kRefreshUrlDefault;
+
+String get _kRefreshUrl => secureTokenBase;
+const String _kDocsDefault =
     'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents';
+
+/// Where the documents are read from. Only a test ever changes it; the app
+/// always asks the real project.
+@visibleForTesting
+String firestoreDocsBase = _kDocsDefault;
+
+String get _kDocs => firestoreDocsBase;
+
+/// How long a check that succeeded keeps the app working with no connection.
+///
+/// Four days, his number: long enough for a trip or a week of bad signal, short
+/// enough that a cancelled account stops working in days instead of never. The
+/// first successful check after it renews it and starts the count again.
+const Duration kOfflineGrace = Duration(days: 4);
+
+/// The clock the grace is measured on. Only a test ever changes it.
+@visibleForTesting
+DateTime Function() subscriptionClock = DateTime.now;
+
+/// What a student reads when the grace has run out and the video needs a check.
+const SubError kNeedsConnection = SubError(
+  'محتاج نت للتأكيد، وصّل النت وجرّب تاني',
+  'Needs a connection to confirm; connect and try again',
+);
 
 
 /// What the app knows about the signed-in subscriber.
@@ -443,9 +474,33 @@ class Subscriptions extends ChangeNotifier {
       if (!await _boundToAccount()) return;
       final refresh = await _store.read(key: kSubTokenKey);
       if (refresh == null || refresh.isEmpty) return;
-      final token = await _refreshToken(refresh);
       final email = await _store.read(key: kSubNameKey);
-      if (token == null || email == null) return;
+      (String, String?)? token;
+      try {
+        token = await _refreshToken(refresh);
+      } catch (_) {
+        token = null;
+      }
+      // No connection to mint a token is not "signed out": the last state the
+      // server gave is what the app runs on, inside the grace.
+      if (token == null || email == null) {
+        if (_refreshRejected) {
+          // The session itself is over. The stored state is not used, and the
+          // section says which of the two it is.
+          sessionExpired = true;
+          me = null;
+          courses = const <Course>[];
+          packages = const <Package>[];
+          coursesLoaded = true;
+          errorAr = 'انتهت صلاحية الجلسة، سجّل الدخول تاني';
+          errorEn = 'The session has expired, sign in again';
+          notifyListeners();
+          return;
+        }
+        await _restoreFromCache();
+        return;
+      }
+      sessionExpired = false;
       await _load(token.$1, email, token.$2);
     } catch (_) {
       // A stored session that cannot be restored is simply not signed in.
@@ -523,6 +578,9 @@ class Subscriptions extends ChangeNotifier {
   }
 
   Future<bool> _load(String idToken, String email, String? refresh) async {
+    // A session restored with no connection has no token to read with: nothing
+    // here can be verified, and nothing may be written as if it had been.
+    if (idToken.isEmpty) return me?.open ?? false;
     if (!await _boundToAccount()) return false;
     final username = email.split('@').first;
     final doc = await _get('$_kDocs/subscriptions/$email', idToken);
@@ -587,6 +645,11 @@ class Subscriptions extends ChangeNotifier {
         await _loadCourses(idToken);
       }
     }
+    // The answer that just came back is the one the days with no connection
+    // run on, and its time is what the grace is counted from.
+    fromCache = false;
+    sessionExpired = false;
+    await _remember();
     notifyListeners();
     return me?.open ?? false;
   }
@@ -748,6 +811,15 @@ class Subscriptions extends ChangeNotifier {
   /// Test only. Never set in the app.
   bool assumeOnlineForTest = false;
 
+  /// True when what the section is showing came from the last good check on
+  /// this device rather than from the server just now. One quiet line on the
+  /// card says so; nothing is hidden or locked because of it.
+  bool fromCache = false;
+
+  /// True when the session itself is over: the token endpoint answered and
+  /// refused. That is not a missing connection, and it must not read like one.
+  bool sessionExpired = false;
+
   /// Keeps the subscription document under watch while the app is open, so a
   /// revoked account closes in seconds instead of at the next sign-in.
   ///
@@ -876,10 +948,22 @@ class Subscriptions extends ChangeNotifier {
         'This account is not an active subscription',
       );
     }
-    final (status, doc) = await _getWithStatus(
-      '$_kDocs/packageKeys/$packageId',
-      current.idToken,
-    );
+    // A session restored with no connection has no token to ask with, and an
+    // empty one would only earn a 403 the rules never gave.
+    if (current.idToken.isEmpty) return _rememberedMaterial(packageId);
+    (int, Map<String, dynamic>?)? read;
+    try {
+      read = await _getWithStatus(
+        '$_kDocs/packageKeys/$packageId',
+        current.idToken,
+      );
+    } catch (_) {
+      // No connection: the key this account was already given stands, for as
+      // long as the last good check is inside the grace.
+      return _rememberedMaterial(packageId);
+    }
+    final status = read.$1;
+    final doc = read.$2;
     // The rules are the gate: a refusal is a revoked subscription, not an
     // error the student should try to fix by checking the connection.
     if (status == 403 || status == 404 || doc == null) {
@@ -889,7 +973,9 @@ class Subscriptions extends ChangeNotifier {
       );
     }
     if (status != 200) {
-      throw const SubError('مش قادر أتحقق من الباكدج', 'Could not check the package');
+      // Not a refusal, so not a revoked subscription either: a server that
+      // cannot answer leaves the remembered key in place.
+      return _rememberedMaterial(packageId);
     }
     final raw = _stringField(doc, 'key').replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
     Uint8List? key;
@@ -926,8 +1012,246 @@ class Subscriptions extends ChangeNotifier {
         'This package is not open on your account',
       );
     }
+    // Kept for the days with no connection: the key and the sealed envelope,
+    // in secure storage, written only after the rules allowed this account to
+    // have them.
+    await _rememberMaterial(packageId, key, envelope);
     return PackageMaterial(packageId: packageId, key: key, envelope: envelope);
   }
+
+  /// The state the server last gave, as one string in secure storage.
+  Future<Map<String, dynamic>?> _rememberedState() async {
+    try {
+      final raw = await _store.read(key: kSubStateKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      return decoded is Map ? decoded.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Writes what the server just said, so a start with no connection has
+  /// something true to stand on. Never throws: storage that refuses is not a
+  /// reason to break a screen that already has its answer.
+  Future<void> _remember() async {
+    final current = me;
+    if (current == null) return;
+    final state = <String, dynamic>{
+      'at': subscriptionClock().toUtc().toIso8601String(),
+      'username': current.username,
+      'email': current.email,
+      'name': current.name,
+      // A device the server refused is not an open account, whatever the flag
+      // says: what is stored is what the app may open on.
+      'active': current.active && !deviceBlocked,
+      'until': current.until,
+      'packages': current.packages,
+      'courses': <Map<String, dynamic>>[
+        for (final c in courses)
+          <String, dynamic>{
+            'id': c.id,
+            'title': c.title,
+            'description': c.description,
+            'cover': c.cover,
+            'lessons': c.lessons,
+            'order': c.order,
+            'package': c.package,
+          },
+      ],
+      'allPackages': <Map<String, dynamic>>[
+        for (final p in packages)
+          <String, dynamic>{
+            'id': p.id,
+            'title': p.title,
+            'description': p.description,
+            'cover': p.cover,
+            'order': p.order,
+          },
+      ],
+    };
+    try {
+      await _store.write(key: kSubStateKey, value: jsonEncode(state));
+    } catch (_) {}
+  }
+
+  /// Puts back the last state the server gave, for a start with no connection.
+  /// Only inside the grace, and only for an account that was open when it was
+  /// written: a closed or expired account never comes back this way.
+  Future<bool> _restoreFromCache() async {
+    final state = await _rememberedState();
+    if (state == null) return false;
+    final at = DateTime.tryParse(_flat(state, 'at'));
+    if (at == null) return false;
+    if (subscriptionClock().toUtc().difference(at) >= kOfflineGrace) return false;
+    if (state['active'] != true) return false;
+    final until = _flat(state, 'until');
+    final restored = Subscriber(
+      username: _flat(state, 'username'),
+      email: _flat(state, 'email'),
+      name: _flat(state, 'name'),
+      active: true,
+      until: until.isEmpty ? null : until,
+      idToken: '',
+      packages: _flatList(state, 'packages'),
+    );
+    if (restored.expiredAt(subscriptionClock())) return false;
+    me = restored;
+    courses = _coursesFromCache(state['courses']);
+    packages = _packagesFromCache(state['allPackages']);
+    coursesLoaded = true;
+    errorAr = null;
+    errorEn = null;
+    fromCache = true;
+    notifyListeners();
+    return true;
+  }
+
+  /// The key and envelope this account was already allowed to have, when the
+  /// rules cannot be asked. Every refusal here is a sentence on the screen:
+  /// a closed account, an ended term, a grace that ran out, or a package this
+  /// device never opened.
+  Future<PackageMaterial> _rememberedMaterial(String packageId) async {
+    final state = await _rememberedState();
+    if (state == null) throw kNeedsConnection;
+    final at = DateTime.tryParse(_flat(state, 'at'));
+    if (at == null) throw kNeedsConnection;
+    if (state['active'] != true) {
+      throw const PackageForbidden(
+        'الحساب ده مش مشترك، كلّم خدمة العملاء',
+        'This account is not an active subscription',
+      );
+    }
+    final until = _flat(state, 'until');
+    if (until.isNotEmpty) {
+      final known = Subscriber(
+        username: '',
+        email: '',
+        name: '',
+        active: true,
+        until: until,
+        idToken: '',
+      );
+      if (known.expiredAt(subscriptionClock())) {
+        throw const PackageForbidden(
+          'الاشتراك انتهى، كلّم خدمة العملاء',
+          'The subscription has ended',
+        );
+      }
+    }
+    if (subscriptionClock().toUtc().difference(at) >= kOfflineGrace) {
+      throw kNeedsConnection;
+    }
+    Map<String, dynamic>? entry;
+    try {
+      final raw = await _store.read(key: kPkgCacheKey);
+      if (raw != null && raw.isNotEmpty) {
+        final all = jsonDecode(raw);
+        if (all is Map && all[packageId] is Map) {
+          entry = (all[packageId] as Map).cast<String, dynamic>();
+        }
+      }
+    } catch (_) {}
+    if (entry == null) throw kNeedsConnection;
+    Uint8List? key;
+    try {
+      final decoded = base64Decode(_flat(entry, 'key'));
+      if (decoded.length == 32) key = Uint8List.fromList(decoded);
+    } catch (_) {}
+    if (key == null) throw kNeedsConnection;
+    Map<String, dynamic>? envelope;
+    final pkg = entry['pkg'];
+    if (pkg is Map) envelope = pkg.cast<String, dynamic>();
+    return PackageMaterial(packageId: packageId, key: key, envelope: envelope);
+  }
+
+  /// Keeps one package key and its sealed envelope, next to the ones already
+  /// there. Secure storage: the key is the lesson.
+  Future<void> _rememberMaterial(
+    String packageId,
+    Uint8List key,
+    Map<String, dynamic>? envelope,
+  ) async {
+    try {
+      final raw = await _store.read(key: kPkgCacheKey);
+      final all = <String, dynamic>{};
+      if (raw != null && raw.isNotEmpty) {
+        final old = jsonDecode(raw);
+        if (old is Map) all.addAll(old.cast<String, dynamic>());
+      }
+      all[packageId] = <String, dynamic>{
+        'key': base64Encode(key),
+        'pkg': envelope,
+        'at': subscriptionClock().toUtc().toIso8601String(),
+      };
+      await _store.write(key: kPkgCacheKey, value: jsonEncode(all));
+    } catch (_) {}
+  }
+
+  /// One value out of a stored map: these are the app's own flat maps, not a
+  /// Firestore document, so the typed readers above do not apply.
+  static String _flat(Map<String, dynamic>? map, String key) {
+    final value = map == null ? null : map[key];
+    return value is String ? value : '';
+  }
+
+  static List<String> _flatList(Map<String, dynamic>? map, String key) {
+    final value = map == null ? null : map[key];
+    if (value is! List) return const <String>[];
+    return [for (final e in value) if (e is String) e];
+  }
+
+  static List<Course> _coursesFromCache(Object? raw) {
+    final list = <Course>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is! Map) continue;
+        final map = item.cast<String, dynamic>();
+        list.add(Course(
+          id: _flat(map, 'id'),
+          title: _flat(map, 'title'),
+          description: _flat(map, 'description'),
+          cover: _flat(map, 'cover'),
+          lessons: map['lessons'] is num ? (map['lessons'] as num).toInt() : 0,
+          order: map['order'] is num ? (map['order'] as num).toInt() : 0,
+          package: _flat(map, 'package'),
+        ));
+      }
+    }
+    list.sort((a, b) {
+      if (a.order != b.order) return a.order.compareTo(b.order);
+      return a.title.compareTo(b.title);
+    });
+    return list;
+  }
+
+  static List<Package> _packagesFromCache(Object? raw) {
+    final list = <Package>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is! Map) continue;
+        final map = item.cast<String, dynamic>();
+        list.add(Package(
+          id: _flat(map, 'id'),
+          title: _flat(map, 'title'),
+          description: _flat(map, 'description'),
+          cover: _flat(map, 'cover'),
+          order: map['order'] is num ? (map['order'] as num).toInt() : 0,
+        ));
+      }
+    }
+    list.sort((a, b) {
+      if (a.order != b.order) return a.order.compareTo(b.order);
+      return a.title.compareTo(b.title);
+    });
+    return list;
+  }
+
+  /// Reads the subscription, the courses and the packages with a token the
+  /// test already has. Test only: the app signs in.
+  @visibleForTesting
+  Future<bool> loadForTest(String idToken, String email) =>
+      _load(idToken, email, null);
 
   /// The package keys inside full.mshpkg, when the full document is the one
   /// that carries them.
@@ -1105,6 +1429,7 @@ class Subscriptions extends ChangeNotifier {
   }
 
   Future<(String, String?)?> _refreshToken(String refresh) async {
+    _refreshRejected = false;
     try {
       final body = await _post('$_kRefreshUrl?key=$kFirebaseKey', {
         'grant_type': 'refresh_token',
@@ -1117,10 +1442,18 @@ class Subscriptions extends ChangeNotifier {
         await _store.write(key: kSubTokenKey, value: next);
       }
       return (token, next);
+    } on SubError {
+      // The token endpoint answered and refused: the session itself is over,
+      // which is a different thing from a phone with no signal.
+      _refreshRejected = true;
+      return null;
     } catch (_) {
       return null;
     }
   }
+
+  /// Set by the token exchange when the endpoint refused the stored token.
+  bool _refreshRejected = false;
 
   SubError _errorFor(Object? json) {
     var code = '';

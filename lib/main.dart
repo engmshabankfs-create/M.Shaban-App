@@ -63,6 +63,9 @@ Future<void> _start() async {
   // A lesson that an older build decrypted into %TEMP% is a lesson on a disk.
   // Every start sweeps those folders, whatever left them there.
   unawaited(sweepLeftoverLessons());
+  // And an update download left behind by an install that finished: the
+  // installer keeps its own copy, so nothing in that folder is needed twice.
+  unawaited(sweepOldUpdates());
   final state = AppState();
   DartLog.line('dart: app state created');
   // The first frame does not wait for storage. It used to: the account, the
