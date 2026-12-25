@@ -239,34 +239,37 @@ class _Header extends StatelessWidget {
             // middle of the bar and not in the middle of what is left.
             final side = showAccount ? plan.side : 44.0;
             final logoMax = box.maxWidth - 2 * side - _HeaderPlan.gap;
+            // The bell sits at the reading-end corner, the side away from the
+            // sidebar: the left in Arabic, the right in English. A row lays its
+            // children out in reading order, which put the bell on the sidebar
+            // side in Arabic; the two corners are placed here by direction
+            // instead, so the bar is the same drawing mirrored and the lockup
+            // stays centred on the bar itself.
             return SizedBox(
               height: 96,
-              child: Row(
+              child: Stack(
                 children: [
-                  SizedBox(
-                    width: side,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
+                  if (plan.showLockup && logoMax > 0)
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: logoMax,
+                          maxHeight: 96,
+                        ),
+                        child: lockup,
+                      ),
+                    ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: SizedBox(
+                      width: 44,
                       child: _Bell(count: unreadCount, onTap: onBell),
                     ),
                   ),
-                  Expanded(
-                    child: Center(
-                      child: plan.showLockup && logoMax > 0
-                          ? ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: logoMax,
-                                maxHeight: 96,
-                              ),
-                              child: lockup,
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ),
-                  SizedBox(
-                    width: side,
-                    child: Align(
-                      alignment: Alignment.centerRight,
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SizedBox(
+                      width: side,
                       child: !showAccount || user == null
                           ? const SizedBox.shrink()
                           : _AccountChip(
