@@ -2192,6 +2192,16 @@ Object.assign(I18N.ar, {
   'ntf.qSent': 'اتبعت من السيرفر.',
   'ntf.qFailed': 'فشل على السيرفر: {why}',
   'ntf.qWhy': 'المسار المباشر فشل: {why}',
+  'ntf.ghClean': 'نظف سجلات جيت هاب',
+  'ntf.ghNote': 'سجلات الـRuns فيها نص الرسالة، وجيت هاب بيمسحها لوحده بعد 90 يوم.',
+  'ntf.ghCounting': 'بعدّ الـRuns…',
+  'ntf.ghTitle': 'تنظيف سجلات جيت هاب',
+  'ntf.ghBody': 'هيتشال {n} Run خلص من push-send وpush-queue، وسجلاتهم معاهم. الـRuns اللي بتعمل أو تنشر الإصدارات مش بتتلمس، وأي Run لسه شغال مش هيتلمس.',
+  'ntf.ghGo': 'امسح السجلات',
+  'ntf.ghDone': 'اتمسح {n} Run بسجلاتهم.',
+  'ntf.ghDoneBad': 'اتمسح {n}، وفشل {b}. السبب: {why}',
+  'ntf.ghNone': 'مفيش Runs قديمة تتمسح.',
+  'ntf.ghNeedToken': 'محتاج التوكن الأول عشان الصفحة تكلم جيت هاب. التوكن اختياري للإرسال، لكنه مطلوب لتنظيف السجلات.',
   'ntf.clean': 'نظّف الرسائل القديمة',
   'ntf.cleanTitle': 'تنظيف الطابور',
   'ntf.cleanBody': 'هيتشال {n} طلب خلص (اتبعت أو فشل)، وهيفضل {keep} طلب لسه ما اتبعتش. مش هينمسح أي طلب مستني أو بيتبعت دلوقتي.',
@@ -2259,6 +2269,16 @@ Object.assign(I18N.en, {
   'ntf.qSent': 'Sent from the server.',
   'ntf.qFailed': 'Failed on the server: {why}',
   'ntf.qWhy': 'The direct attempt failed: {why}',
+  'ntf.ghClean': 'Clean GitHub logs',
+  'ntf.ghNote': 'Run logs hold the message text, and GitHub deletes them on its own after 90 days.',
+  'ntf.ghCounting': 'Counting the runs…',
+  'ntf.ghTitle': 'Clean the GitHub logs',
+  'ntf.ghBody': '{n} finished runs of push-send and push-queue will be deleted, and their logs with them. Runs that build or publish a release are never touched, and a run that is still going is never touched.',
+  'ntf.ghGo': 'Delete the logs',
+  'ntf.ghDone': 'Deleted {n} runs with their logs.',
+  'ntf.ghDoneBad': '{n} deleted, {b} failed. Reason: {why}',
+  'ntf.ghNone': 'No old runs to delete.',
+  'ntf.ghNeedToken': 'The token is needed first, so the page can talk to GitHub. It is optional for sending, but the log clean needs it.',
   'ntf.clean': 'Clean old messages',
   'ntf.cleanTitle': 'Clean the queue',
   'ntf.cleanBody': '{n} finished requests (sent or failed) will be deleted; {keep} that were never sent stay. No pending or in-flight request is touched.',
@@ -2299,7 +2319,7 @@ const CFG = {
   adminEmail: 'eng.m.shaban.kfs@gmail.com',
   domain: 'subscribers.mshaban.app',
   staffDomain: 'staff.mshaban.app',
-  version: '2.6.0',
+  version: '2.6.4',
   scopes: [
     'https://www.googleapis.com/auth/cloud-platform',
     'https://www.googleapis.com/auth/identitytoolkit',
@@ -4551,6 +4571,9 @@ function staffSnapshot(s) {
     allPackages: !!s.allPackages,
     packages: s.packages || [],
     devices: s.devices || [],
+    /* these three travel in the snapshot so a restore puts the employee back
+       with his lock and his master gate working. The row itself is admin-only:
+       visibleTo is empty for a staff row, so no colleague can read them. */
     appLockPin: s.appLockPin || '',
     masterSalt: s.masterSalt || '',
     masterCheck: s.masterCheck || '',
@@ -4583,11 +4606,31 @@ function studentSnapshot(st) {
   };
 }
 
-/* one row in the bin; the snapshot travels as JSON so the rules stay simple */
+/* who may see a bin row about these packages: every employee whose own
+   packages cover all of them, plus every employee who holds all packages. The
+   list is written on the row itself, because a rule cannot walk a subset for a
+   query: the screen asks for its own uid inside this list, and the rule checks
+   the same thing. A row with no packages belongs to nobody. */
+function binVisibleTo(pkgs) {
+  const want = (pkgs || []).map(String).filter(Boolean);
+  if (!want.length) return [];
+  return (state.staff || []).filter((s) => {
+    if (!s.uid) return false;
+    if (s.allPackages === true) return true;
+    const have = (s.packages || []).map(String);
+    return want.every((p) => have.indexOf(p) >= 0);
+  }).map((s) => String(s.uid));
+}
+
+/* one row in the bin; the snapshot travels as JSON so the rules stay simple.
+   The three fields the staff read rule needs sit on the row, not inside the
+   JSON: the packages the subscriber was on, who may see it, and a real
+   timestamp for when it was removed. */
 async function archiveAccount(snap) {
   const id = binId();
   const by = (state.session && state.session.email) || CFG.adminEmail;
-  await fsCreate('deleted', id, {
+  const pkgs = Array.isArray(snap.packages) ? snap.packages.map(String) : [];
+  const fields = {
     kind: strV(snap.kind || ''),
     uid: strV(snap.uid || ''),
     email: strV(snap.email || ''),
@@ -4597,10 +4640,17 @@ async function archiveAccount(snap) {
     deletedBy: strV(CFG.adminEmail),
     deletedByName: strV(by),
     deletedByRole: strV('admin'),
-    deletedAt: strV(new Date().toISOString()),
+    deletedAt: { timestampValue: new Date().toISOString() },
     source: strV('admin'),
     deleteOk: boolV(true),
-  });
+  };
+  if (pkgs.length) fields.packages = arrV(pkgs);
+  /* only a subscriber row is shared with the employees whose packages cover it.
+     An archived staff row holds that employee's own secrets (lock PIN, master
+     verifier, login password), so it is never handed to a colleague: the list
+     is empty and only the admin, with the service account, can read it. */
+  fields.visibleTo = arrV(snap.kind === 'subscriber' ? binVisibleTo(pkgs) : []);
+  await fsCreate('deleted', id, fields);
   return id;
 }
 
@@ -5010,6 +5060,77 @@ async function cleanQueue() {
   logEntry('ntfclean', '', String(gone), bad ? 'fail' : 'ok');
   render();
   toast(t('ntf.cleanDone', { n: gone, left: left }), bad ? 'err' : 'ok');
+}
+
+/* ---------- تنظيف سجلات جيت هاب ----------
+   The notice text also sits in the logs of the runs that sent it, and GitHub
+   keeps those for 90 days. Deleting a run deletes its logs. Only the two
+   workflows that carry a notice are touched, and only runs that have already
+   finished: a run that is still going, and anything that builds or publishes a
+   release, is never in this list. */
+const GH_CLEAN = ['push-send.yml', 'push-queue.yml'];
+
+async function ghRunList(workflow, tok) {
+  const out = [];
+  for (let page = 1; page <= 5; page++) {
+    const url = 'https://api.github.com/repos/' + GH.repo + '/actions/workflows/' + workflow
+      + '/runs?status=completed&per_page=100&page=' + page;
+    let r;
+    try {
+      r = await fetch(url, { headers: ghHeaders(tok), cache: 'no-store' });
+    } catch (e) {
+      throw new AppError('ntf.postnet', String((e && e.message) || e));
+    }
+    if (r.status === 401) throw new AppError('gh401', t('ntf.e401'));
+    if (r.status === 403) throw new AppError('gh403', t('ntf.e403'));
+    if (!r.ok) throw new AppError('ghhttp', t('ntf.ehttp', { s: r.status }));
+    const b = await r.json();
+    const runs = (b && b.workflow_runs) || [];
+    runs.forEach((x) => out.push({ id: x.id, workflow: workflow, status: x.status, created: x.created_at || '' }));
+    if (runs.length < 100) break;
+  }
+  return out;
+}
+
+async function cleanGhLogs() {
+  const tok = notifyToken();
+  if (!tok) { state.ntfGh = { phase: 'err', message: t('ntf.ghNeedToken') }; render(); return; }
+  state.ntfGh = { phase: 'busy', message: t('ntf.ghCounting') };
+  render();
+  let runs = [];
+  try {
+    for (const w of GH_CLEAN) runs = runs.concat(await ghRunList(w, tok));
+  } catch (e) {
+    state.ntfGh = { phase: 'err', message: ntfFriendly(e) };
+    render();
+    return;
+  }
+  const done = runs.filter((r) => r.status === 'completed');
+  if (!done.length) {
+    state.ntfGh = { phase: 'ok', message: t('ntf.ghNone') };
+    render();
+    return;
+  }
+  const go = await dlgConfirm(t('ntf.ghTitle'), esc(t('ntf.ghBody', { n: done.length })), t('ntf.ghGo'), true);
+  if (!go) { state.ntfGh = { phase: 'idle', message: '' }; render(); return; }
+  let gone = 0, bad = 0, why = '';
+  for (const r of done) {
+    try {
+      const res = await fetch('https://api.github.com/repos/' + GH.repo + '/actions/runs/' + r.id,
+        { method: 'DELETE', headers: ghHeaders(tok) });
+      if (res.status === 204 || res.status === 404) { gone++; continue; }
+      if (res.status === 403) { bad++; why = t('ntf.e403'); break; }
+      if (res.status === 401) { bad++; why = t('ntf.e401'); break; }
+      bad++;
+      why = t('ntf.ehttp', { s: res.status });
+    } catch (e) { bad++; why = String((e && e.message) || e); }
+  }
+  state.ntfGh = {
+    phase: bad ? 'warn' : 'ok',
+    message: bad ? t('ntf.ghDoneBad', { n: gone, b: bad, why: why }) : t('ntf.ghDone', { n: gone }),
+  };
+  logEntry('ghclean', '', String(gone), bad ? 'fail' : 'ok');
+  render();
 }
 
 /* ---------- «تشخيص»: three calls, each reported on its own ---------- */
@@ -8728,6 +8849,10 @@ function renderNotify() {
           <span class="hint" style="margin:0">${esc(state.ntfClean ? t('ntf.cleanLast', { n: state.ntfClean.gone, left: state.ntfClean.left }) : t('ntf.cleanNote'))}</span>
           <button class="btn sm ghost danger-text" type="button" data-act="cleanQueue">${esc(t('ntf.clean'))}</button>
         </div>
+        <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+          <span class="hint" style="margin:0">${esc((state.ntfGh && state.ntfGh.message) ? state.ntfGh.message : t('ntf.ghNote'))}</span>
+          <button class="btn sm ghost danger-text" type="button" data-act="cleanGh" ${state.ntfGh && state.ntfGh.phase === 'busy' ? 'disabled' : ''}>${esc(t('ntf.ghClean'))}</button>
+        </div>
       </form>
       <div id="ntf-msg">${notifyResultHtml()}</div>
     </div>
@@ -8963,6 +9088,7 @@ document.addEventListener('click', async (ev) => {
   if (act === 'exportlog') { exportLog(); return; }
   if (act === 'cleanLog') { await cleanLog(); return; }
   if (act === 'cleanQueue') { await cleanQueue(); return; }
+  if (act === 'cleanGh') { await cleanGhLogs(); return; }
   if (act === 'expreport') { exportExpiring(); return; }
   if (act === 'expshow') { state.filter = 'expiring'; state.tab = 'subs'; render(); return; }
   if (act === 'logpage') { state.logPage = Number(el.dataset.page) || 1; renderLogOnly(); return; }
