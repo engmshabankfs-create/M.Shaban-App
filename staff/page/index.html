@@ -660,6 +660,17 @@ const I18N = {
     'subs.unit': 'مشترك',
     'th.dev': 'الأجهزة',
     'act.dev': 'الأجهزة',
+    'act.pass': 'كلمة السر',
+    'pass.title': 'كلمة سر {name}',
+    'pass.old': 'كلمة السر الحالية',
+    'pass.new': 'كلمة السر الجديدة',
+    'pass.none': 'مفيش كلمة سر متخزنة للمشترك ده',
+    'pass.loading': 'بنجيب كلمة السر الحالية…',
+    'pass.hint': 'الكلمة الجديدة بتتسجل في السجل مع القديمة، والأدمن هو اللي بيشوف السجل.',
+    'pass.keep': 'القديمة والجديدة بتتسجل في سجل التغييرات ومحدش غير الأدمن بيقراها.',
+    'pass.changed': 'كلمة السر اتغيرت',
+    'pass.short': 'كلمة السر لازم ٦ حروف على الأقل',
+    'pass.long': 'كلمة السر طويلة أوي (الحد ١٢٨)',
     'act.dev.title': 'عدد أجهزة {name}',
     'act.dev.hint': 'من 1 لـ 5. ده عدد الأجهزة اللي المشترك يقدر يفتح منها في نفس الوقت.',
     'act.dev.bad': 'اكتب رقم من 1 لـ 5.',
@@ -901,6 +912,17 @@ const I18N = {
     'subs.unit': 'subscribers',
     'th.dev': 'Devices',
     'act.dev': 'Devices',
+    'act.pass': 'Password',
+    'pass.title': "{name}'s password",
+    'pass.old': 'Current password',
+    'pass.new': 'New password',
+    'pass.none': 'No password is stored for this subscriber',
+    'pass.loading': 'Reading the current password…',
+    'pass.hint': 'The new password is logged with the old one, and the admin is the one who sees the log.',
+    'pass.keep': 'Both values go to the change log, which only the admin reads.',
+    'pass.changed': 'password changed',
+    'pass.short': 'The password needs at least 6 characters',
+    'pass.long': 'The password is too long (limit 128)',
     'act.dev.title': 'Devices for {name}',
     'act.dev.hint': '1 to 5. How many devices the subscriber may use at the same time.',
     'act.dev.bad': 'Type a number from 1 to 5.',
@@ -1061,7 +1083,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.4.2',
+  version: '1.5.0',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -1425,16 +1447,46 @@ function byLine() {
   const s = state.staff || {};
   return String(s.name || '') + ' (' + String(s.username || '') + ')';
 }
-async function logAction(action, target, detail, result) {
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+/* Every change carries the old value and the new one, not only what happened.
+   The two values of a password never sit in a row the employee can read back:
+   they go to changeLogSecrets, which only the admin reads (with the service
+   account). The row itself keeps field / subName / oldValue / newValue. */
+async function logAction(action, target, detail, result, chg) {
+  const ts = new Date().toISOString();
   const fields = {
-    ts: strV(new Date().toISOString()),
+    ts: strV(ts),
     action: strV(action),
     target: strV(target || ''),
     detail: strV(detail || ''),
     result: strV(result || 'ok'),
     by: strV(byLine()),
   };
-  if (state.prefs.testMode) { state.dry.push({ action, target, detail }); return { dry: true }; }
+  if (chg && chg.field) {
+    fields.field = strV(String(chg.field));
+    fields.subName = strV(String(chg.subName || ''));
+    if (chg.secret) {
+      const sid = uid();
+      fields.secretId = strV(sid);
+      fields.oldValue = strV('\u2022\u2022\u2022');
+      fields.newValue = strV('\u2022\u2022\u2022');
+      if (!state.prefs.testMode) {
+        await fsCreate('changeLogSecrets', sid, {
+          by: strV(byLine()), target: strV(target || ''), field: strV(String(chg.field)),
+          oldValue: strV(String(chg.old == null ? '' : chg.old)),
+          newValue: strV(String(chg.new == null ? '' : chg.new)),
+          ts: strV(ts),
+        });
+      }
+    } else {
+      fields.oldValue = strV(String(chg.old == null ? '' : chg.old));
+      fields.newValue = strV(String(chg.new == null ? '' : chg.new));
+    }
+  }
+  if (state.prefs.testMode) { state.dry.push({ action, target, detail, chg: chg || null }); return { dry: true }; }
   const b = await fsFetch('/adminLog', { method: 'POST', body: JSON.stringify({ fields }) });
   return fsDoc(b);
 }
@@ -1974,7 +2026,9 @@ function renderKeepPlace() {
    the add behaves exactly as it did before. */
 async function loadBin() {
   try {
-    state.bin = await fsQuery('deleted', 'source', 'staff', 200);
+    /* the rows this employee wrote, by uid. The read rule uses the same field,
+       so the query and the rule agree on one test. */
+    state.bin = await fsQuery('deleted', 'deletedBy', myUid(), 200);
   } catch (e) {
     state.bin = [];
     state.binAt = new Date().toISOString();    // no retry on every attempt
@@ -2059,6 +2113,7 @@ function subById(id) {
 async function actSuspend(id) {
   const s = subById(id);
   if (!s) return;
+  const was = s.active === true;
   state.busy = true;
   try {
     if (!state.prefs.testMode) {
@@ -2066,7 +2121,8 @@ async function actSuspend(id) {
       s.active = false;
       await syncMember(s._id, s);
     }
-    await logAction('susp', s._id, s.name || '', 'ok');
+    await logAction('susp', s._id, s.name || '', 'ok',
+      { field: 'active', old: String(was), new: 'false', subName: s.name || '' });
     toast(t('ok.done'));
   } catch (e) { toast(friendly(e), 'err'); }
   finally { state.busy = false; state.modal = null; render(); }
@@ -2075,6 +2131,7 @@ async function actSuspend(id) {
 async function actReactivate(id) {
   const s = subById(id);
   if (!s) return;
+  const was = s.active === true;
   state.busy = true;
   try {
     if (!state.prefs.testMode) {
@@ -2082,7 +2139,8 @@ async function actReactivate(id) {
       s.active = true;
       await syncMember(s._id, s);
     }
-    await logAction('react', s._id, s.name || '', 'ok');
+    await logAction('react', s._id, s.name || '', 'ok',
+      { field: 'active', old: String(was), new: 'true', subName: s.name || '' });
     toast(t('ok.done'));
   } catch (e) { toast(friendly(e), 'err'); }
   finally { state.busy = false; state.modal = null; render(); }
@@ -2091,6 +2149,7 @@ async function actReactivate(id) {
 async function actUntil(id, next) {
   const s = subById(id);
   if (!s) return;
+  const oldUntil = String(s.until || '');
   state.busy = true;
   try {
     if (!state.prefs.testMode) {
@@ -2112,7 +2171,8 @@ async function actUntil(id, next) {
       s.until = next;
       await syncMember(s._id, s);
     }
-    await logAction('until', s._id, (s.name || '') + ' · ' + next, 'ok');
+    await logAction('until', s._id, (s.name || '') + ' · ' + next, 'ok',
+      { field: 'until', old: oldUntil, new: next, subName: s.name || '' });
     toast(t('act.until.done', { d: fmtDayNice(next) }) + (state.gatePending ? ' · ' + t('exp.gatePending') : ''), state.gatePending ? 'err' : 'ok');
     state.gatePending = false;
   } catch (e) { toast(friendly(e), 'err'); }
@@ -2122,6 +2182,7 @@ async function actUntil(id, next) {
 async function actPackages(id, pkgs) {
   const s = subById(id);
   if (!s) return;
+  const oldPkgs = (s.packages || []).join(', ');
   const bad = pkgs.filter((p) => !mayPackage(p));
   if (bad.length) { toast(t('refused.pkg'), 'err'); return; }
   state.busy = true;
@@ -2131,7 +2192,8 @@ async function actPackages(id, pkgs) {
       s.packages = pkgs.slice();
       await syncMember(s._id, s);
     }
-    await logAction('pkgs', s._id, (s.name || '') + ' · ' + (pkgs.join(', ') || '—'), 'ok');
+    await logAction('pkgs', s._id, (s.name || '') + ' · ' + (pkgs.join(', ') || '—'), 'ok',
+      { field: 'packages', old: oldPkgs, new: (pkgs.join(', ') || '—'), subName: s.name || '' });
     toast(t('ok.done'));
   } catch (e) { toast(friendly(e), 'err'); }
   finally { state.busy = false; state.modal = null; render(); }
@@ -2140,6 +2202,7 @@ async function actPackages(id, pkgs) {
 async function actSubDevices(id, n) {
   const s = subById(id);
   if (!s) return;
+  const oldMax = String(Math.max(1, Math.floor(Number(s.maxDevices) || 1)));
   const max = Math.max(1, Math.min(5, Math.floor(Number(n) || 1)));
   state.busy = true;
   try {
@@ -2148,7 +2211,8 @@ async function actSubDevices(id, n) {
       s.maxDevices = max;
       await syncMember(s._id, s);
     }
-    await logAction('dev', s._id, (s.name || '') + ' · ' + String(max), 'ok');
+    await logAction('dev', s._id, (s.name || '') + ' · ' + String(max), 'ok',
+      { field: 'maxDevices', old: oldMax, new: String(max), subName: s.name || '' });
     toast(t('ok.done'));
   } catch (e) { toast(friendly(e), 'err'); }
   finally { state.busy = false; state.modal = null; render(); }
@@ -2161,6 +2225,7 @@ async function actRename(id, value) {
   if (!name) { toast(t('name.empty'), 'err'); return; }
   if (name.length > 60) { toast(t('name.long'), 'err'); return; }
   if (name === String(s.name || '')) { state.modal = null; render(); return; }
+  const oldName = String(s.name || '');   // read before the write: the log keeps what it was
   state.busy = true;
   try {
     if (!state.prefs.testMode) {
@@ -2168,7 +2233,8 @@ async function actRename(id, value) {
     }
     s.name = name;
     await syncMember(s._id, s);
-    await logAction('name', s._id, (s.name || '') + ' · ' + name, 'ok');
+    await logAction('name', s._id, oldName + ' · ' + name, 'ok',
+      { field: 'name', old: oldName, new: name, subName: name });
     toast(t('ok.done'));
   } catch (e) { toast(friendly(e), 'err'); }
   finally { state.busy = false; state.modal = null; render(); }
@@ -2188,10 +2254,55 @@ async function actSubDelDevice(id, devId) {
     }
     s.devices = next;
     await syncMember(s._id, s);
-    await logAction('devdel', s._id, (s.name || '') + ' · ' + String(devId).slice(0, 8), 'ok');
+    await logAction('devdel', s._id, (s.name || '') + ' · ' + String(devId).slice(0, 8), 'ok',
+      { field: 'devices', old: String(devId), new: '', subName: s.name || '' });
     toast(t('act.dev.delDone'));
   } catch (e) { toast(friendly(e), 'err'); }
   finally { state.busy = false; render(); }
+}
+
+/* كلمة السر: the employee may change it, and the log keeps what it was and what
+   it became. The old value is read first, from the document only the admin used
+   to read; the two values go to changeLogSecrets, never into the log row. */
+async function loadOldPassword(id) {
+  try {
+    const cur = await fsGetDoc('subSecrets', id);
+    if (state.modal && state.modal.kind === 'pass' && state.modal.id === id) {
+      state.modal.old = cur ? String(cur.password || '') : '';
+      state.modal.loaded = true;
+      render();
+    }
+  } catch (e) {
+    if (state.modal && state.modal.kind === 'pass' && state.modal.id === id) {
+      state.modal.old = '';
+      state.modal.loaded = true;
+      state.modal.err = friendly(e);
+      render();
+    }
+  }
+}
+
+async function actPassword(id, next) {
+  const s = subById(id);
+  if (!s) return;
+  const pass = String(next || '');
+  if (pass.length < 6) { toast(t('pass.short'), 'err'); return; }
+  if (pass.length > 128) { toast(t('pass.long'), 'err'); return; }
+  state.busy = true;
+  try {
+    let old = '';
+    try {
+      const cur = await fsGetDoc('subSecrets', s._id);
+      old = cur ? String(cur.password || '') : '';
+    } catch (e) { old = ''; }
+    if (!state.prefs.testMode) {
+      await fsPatch('subSecrets', s._id, { password: strV(pass), by: strV(myUid()) }, ['password', 'by']);
+    }
+    await logAction('pass', s._id, (s.name || s._id) + ' · ' + t('pass.changed'), 'ok',
+      { field: 'password', old: old, new: pass, secret: true, subName: s.name || '' });
+    toast(t('ok.done'));
+  } catch (e) { toast(friendly(e), 'err'); }
+  finally { state.busy = false; state.modal = null; render(); }
 }
 
 /* المحذوفون — the recycle bin
@@ -2368,7 +2479,8 @@ async function actDeleteSub(id) {
       await syncMember(id, { packages: [] });
     }
     state.subs = state.subs.filter((x) => x._id !== id);
-    await logAction('del', id, (s.name || ''), 'ok');
+    await logAction('del', id, (s.name || ''), 'ok',
+      { field: 'deleted', old: [s.name || '', (s.packages || []).join(', '), s.until || ''].join(' · '), new: '', subName: s.name || '' });
     toast(hadDoc ? t('del.done') : t('del.nodoc'), 'ok');
     if (!binOk) toast(t('del.binFailed'), 'err');
   } catch (e) {
@@ -2604,7 +2716,8 @@ async function actAdd(form) {
     });
     undo.push({ name: 'secret', fn: () => undoSubSecret(email) });
     // 5) the line in the activity log, last: nothing can remove it afterwards
-    await logAction('add', email, name + ' · ' + (pkgs.join(', ') || '—'), 'ok');
+    await logAction('add', email, name + ' · ' + (pkgs.join(', ') || '—'), 'ok',
+      { field: 'created', old: '', new: name + ' · ' + (pkgs.join(', ') || '—') + ' · ' + until, subName: name });
   } catch (e) {
     why = (e && e.limit) ? t('add.limit', { max: e.limit }) : friendly(e);
     const bad = await runUndo(undo);
@@ -3184,6 +3297,7 @@ function rowView(s) {
       <button class="btn sm ghost" data-act="until" data-id="${esc(s._id)}">${esc(t('act.until'))}</button>
       <button class="btn sm ghost" data-act="pkgs" data-id="${esc(s._id)}">${esc(t('act.pkgs'))}</button>
       <button class="btn sm ghost" data-act="subdev" data-id="${esc(s._id)}">${esc(t('act.dev'))}</button>
+      <button class="btn sm ghost" data-act="pass" data-id="${esc(s._id)}">${esc(t('act.pass'))}</button>
       ${s.active === true
         ? `<button class="btn sm danger" data-act="susp" data-id="${esc(s._id)}">${esc(t('act.suspend'))}</button>`
         : `<button class="btn sm primary" data-act="react" data-id="${esc(s._id)}">${esc(t('act.reactivate'))}</button>`}
@@ -3489,6 +3603,20 @@ function modalView() {
       <button class="btn primary" data-m="savename">${esc(t('c.save'))}</button></div>
     </div></div>`;
   }
+  if (m.kind === 'pass') {
+    const oldVal = m.loaded
+      ? `<div class="mono" dir="ltr" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg2)">${esc(m.old || t('pass.none'))}</div>`
+      : `<div class="hint">${esc(t('pass.loading'))}</div>`;
+    return `<div class="modal"><div class="sheet">
+      <h2>${esc(t('pass.title', { name: m.name }))}</h2>
+      <p class="hint">${esc(t('pass.hint'))}</p>
+      <label class="field"><span>${esc(t('pass.old'))}</span>${oldVal}</label>
+      <label class="field"><span>${esc(t('pass.new'))}</span><input id="pw-new" type="text" dir="ltr" maxlength="128" autocomplete="off" spellcheck="false"></label>
+      <p class="hint">${esc(t('pass.keep'))}</p>
+      <div class="row end"><button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
+      <button class="btn primary" data-m="savepass">${esc(t('c.save'))}</button></div>
+    </div></div>`;
+  }
   if (m.kind === 'subdev') {
     const s = subById(m.id) || {};
     const devs = Array.isArray(s.devices) ? s.devices : [];
@@ -3654,6 +3782,7 @@ function wire() {
         return;
       }
       if (m === 'savename') { actRename(modal.id, document.getElementById('rn-name').value); return; }
+      if (m === 'savepass') { actPassword(modal.id, document.getElementById('pw-new').value); return; }
       if (m === 'clear') { closeModal(); clearLockPin(); return; }
       if (m === 'ok' && (modal.kind === 'pin1' || modal.kind === 'pin2')) {
         const v = String(document.getElementById('pk-in').value || '').trim();
@@ -3710,6 +3839,13 @@ function wire() {
     if (act === 'updcheck') { checkUpdate(true); return; }
     if (act === 'updgo') { startUpdate(); return; }
     if (act === 'name') { state.modal = { kind: 'name', id }; render(); return; }
+    if (act === 'pass') {
+      const s = subById(id);
+      state.modal = { kind: 'pass', id, name: s ? (s.name || s._id) : id, old: '', loaded: false };
+      render();
+      loadOldPassword(id);
+      return;
+    }
     if (act === 'del') { actDeleteSub(id); return; }
     if (act === 'susp') { const s = subById(id); state.modal = { kind: 'susp', id, name: s ? (s.name || s._id) : id }; render(); return; }
     if (act === 'react') { const s = subById(id); state.modal = { kind: 'react', id, name: s ? (s.name || s._id) : id }; render(); return; }
