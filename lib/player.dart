@@ -51,7 +51,7 @@ class PlayerPage extends StatefulWidget {
 
 enum _Phase { checking, playing, locked, failed }
 
-class _PlayerPageState extends State<PlayerPage> {
+class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   _Phase _phase = _Phase.checking;
   VideoServer? _server;
   WebViewEnvironment? _environment;
@@ -106,11 +106,26 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     widget.subs.addListener(_onSubs);
+    // A lesson can be twenty minutes long. While this page is open the
+    // subscription is re-read every five minutes, so an account suspended
+    // halfway through stops within minutes, not at the end of the lesson.
+    widget.subs.startWatch();
+    WidgetsBinding.instance.addObserver(this);
     _begin();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Back in front of him: ask now, once, without waiting for the timer.
+      widget.subs.checkIfDue();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.subs.stopWatch();
     widget.subs.removeListener(_onSubs);
     _guard?.cancel();
     _probe?.cancel();

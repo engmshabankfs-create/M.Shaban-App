@@ -509,6 +509,13 @@ class Subscriptions extends ChangeNotifier {
     _start();
     try {
       return await _load(current.idToken, current.email, null);
+    } on SubError {
+      // The server did not answer. A dropped connection is not a suspended
+      // account: the last good state stands, and a student mid-lesson keeps
+      // the lesson.
+      return active;
+    } catch (_) {
+      return active;
     } finally {
       busy = false;
       notifyListeners();
@@ -748,14 +755,35 @@ class Subscriptions extends ChangeNotifier {
   /// one small read, it survives sleep and network changes without a socket to
   /// rebuild, and the worst case is five seconds of stale access, not an open
   /// connection that quietly died hours ago.
+  /// How often the subscription is re-read while the app is in front of him.
+  ///
+  /// One document read, every five minutes, only while the app is on screen:
+  /// a suspended account stops working in minutes instead of the next time
+  /// something happens to ask. A failed check changes nothing - only a
+  /// positive answer from the server closes an account.
+  static const Duration watchInterval = Duration(minutes: 5);
+
+  DateTime? _lastCheck;
+
+  /// The check itself, at most once per [watchInterval], and never while the
+  /// app is in the background: a phone in a pocket does not need to read
+  /// Firestore every five minutes, and the answer would be stale anyway.
+  Future<void> checkIfDue({bool force = false}) async {
+    if (me == null) return;
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (!force && life != null && life != AppLifecycleState.resumed) return;
+    final now = DateTime.now();
+    if (!force && _lastCheck != null &&
+        now.difference(_lastCheck!) < watchInterval) {
+      return;
+    }
+    _lastCheck = now;
+    await refresh();
+  }
+
   void startWatch() {
     if (_watch != null) return;
-    _watch = Timer.periodic(const Duration(seconds: 5), (_) async {
-      if (me == null) return;
-      try {
-        await refresh();
-      } catch (_) {}
-    });
+    _watch = Timer.periodic(watchInterval, (_) => checkIfDue());
   }
 
   void stopWatch() {
