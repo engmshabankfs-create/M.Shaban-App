@@ -184,7 +184,13 @@ jobs:
           # background. Android 8 and later draws only that shape, so the colour
           # launcher icon came out as a grey blob in the shade.
           cp assets/ic_notification.png android/app/src/main/res/drawable/ic_notification.png
-          identify -format 'notification icon %wx%h %[channels]\n' android/app/src/main/res/drawable/ic_notification.png
+          # ImageMagick is not on the Linux runner (the Windows job has it), so
+          # the check is the file's own signature: a copy that is not a PNG is a
+          # notification with no icon.
+          head -c 8 android/app/src/main/res/drawable/ic_notification.png \
+            | od -An -tx1 | tr -d ' \n' | grep -qi '^89504e470d0a1a0a$' \
+            || { echo "::error::ic_notification.png is not a PNG"; exit 1; }
+          echo "notification icon: $(wc -c < android/app/src/main/res/drawable/ic_notification.png) bytes"
           # A literal colour in android:drawable is rejected from v21 on, so the
           # window background is a plain rectangle shape filled with the colour.
           for d in drawable drawable-v21; do

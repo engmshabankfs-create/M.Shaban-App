@@ -1,0 +1,4 @@
+# The carried pages are delivered files: they are committed and packaged byte
+# for byte, so git must not rewrite their line endings on the Windows runner.
+staff/page/index.html -text
+admin/page/index.html -text
