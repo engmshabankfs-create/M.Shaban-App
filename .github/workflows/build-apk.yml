@@ -732,6 +732,37 @@ jobs:
             inside, so the same file installs on any Android phone, old or new.
             A first install and every update take that one file.
 
+      - name: Send the push for this version
+        # The notification is sent here, by the job that publishes, and not by
+        # a release event: this tag's release is edited in place on every build
+        # (it was created once, on 2026-12-19), so GitHub raises "edited" and
+        # never "published" - which is why 1.3.17 reached the release and no
+        # phone heard about it. One publish, one push, no event to depend on.
+        #
+        # The switch above is shared: this step goes off with it, or a build
+        # that publishes nothing would announce a version nobody can download.
+        if: true
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PUSH_TITLE: 'نسخة جديدة من M.Shaban'
+          PUSH_BODY: 'الإصدار ${{ steps.version.outputs.value }} نزل. اضغط لتحديث التطبيق.'
+          PUSH_ROUTE: 'update'
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT// /}" ]; then
+            echo "::error::the secret FIREBASE_SERVICE_ACCOUNT is not set, so the version push cannot be sent."
+            exit 1
+          fi
+          # google.auth's requests transport imports requests; installing
+          # google-auth alone failed the send before it reached Firestore.
+          pip install --quiet 'google-auth[requests]'
+          python3 -c "import google.auth.transport.requests" \
+            || { echo "::error::google-auth's requests transport is missing"; exit 1; }
+          # The same sender the manual workflow uses: it reads the tokens the
+          # app wrote, sends one message to each device, and prunes the dead
+          # ones. A phone that never registered simply is not in the list.
+          python3 tool/send_push.py
+
   windows:
     # Runs after the APK job so the two never write to the same release at
     # once. For now it only uploads the zip as a build artifact, so the app
