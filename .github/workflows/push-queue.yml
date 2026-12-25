@@ -1,0 +1,46 @@
+name: push queue
+
+# The notices the admin page queued, sent every five minutes.
+#
+# The page tries the direct dispatch first. When that fails - a blocked network,
+# a proxy, a browser that will not make the call - it writes a request to
+# /pushRequests instead, and this workflow sends it with the same sender the
+# release push uses. One sender, one credential, two ways in.
+#
+# A request is claimed before it is sent, so a notice is never sent twice, and a
+# claim left behind for more than ten minutes is closed as failed rather than
+# retried.
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-queue
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Send the queued notices
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT// /}" ]; then
+            echo "::error::the secret FIREBASE_SERVICE_ACCOUNT is not set. Add the service account JSON as a repository secret with exactly that name."
+            exit 1
+          fi
+          pip install --quiet 'google-auth[requests]'
+          cd tool && python3 queue_run.py
