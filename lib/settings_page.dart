@@ -86,12 +86,15 @@ class SettingsPage extends StatelessWidget {
                 borderRadius:
                     BorderRadius.vertical(bottom: Radius.circular(26)),
               ),
-              padding: const EdgeInsets.fromLTRB(8, 6, 16, 18),
+              // The same inset on both ends, so the way back sits the same
+              // distance from the edge whichever end the language puts it on.
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 18),
               child: SafeArea(
                 bottom: false,
-                // The way back keeps the right-hand corner in both
-                // languages, the corner the Arabic header already used, and
-                // the title stays centred on the band itself.
+                // The way back follows the reading direction: the far left
+                // in Arabic, the far right in English, and the title stays
+                // centred on the band itself. Directional, not absolute: a
+                // fixed corner is what put it on the wrong end in Arabic.
                 child: Stack(
                   children: [
                     Center(
@@ -106,7 +109,7 @@ class SettingsPage extends StatelessWidget {
                       ),
                     ),
                     Align(
-                      alignment: Alignment.centerRight,
+                      alignment: AlignmentDirectional.centerEnd,
                       child: IconButton(
                         onPressed:
                             onBack ?? () => Navigator.of(context).maybePop(),

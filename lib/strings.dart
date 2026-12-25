@@ -175,6 +175,15 @@ class S {
       ? 'الملف أكبر من الحد المسموح، مش هينزل'
       : 'The file is larger than this app will save';
   String get printFailed => ar ? 'تعذّر فتح الطباعة' : 'Could not open printing';
+  /// The app's print call never answered: the page prints by itself instead,
+  /// and he is told why nothing appeared.
+  String get printTimeout => ar
+      ? 'الطباعة ماخدتش رد من النظام — جرّب تاني'
+      : 'Printing got no answer from the system - try again';
+  /// Windows: the Save As window's own title.
+  String get saveDialogTitle => ar ? 'احفظ الملف' : 'Save the file';
+  /// Where the file went when he chose the place himself.
+  String get fileSavedTo => ar ? 'اتحفظ الملف في' : 'The file was saved to';
 
   // Lock
   String get appLocked => ar ? 'التطبيق مقفول' : 'App locked';

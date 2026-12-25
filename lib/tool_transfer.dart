@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:share_plus/share_plus.dart';
@@ -34,6 +35,7 @@ class ToolTransfer {
 
   static const String _printHandler = 'msPrint';
   static const String _fileHandler = 'msFile';
+  static const String _noteHandler = 'msNote';
 
   /// Injected into every page before its own code runs.
   static const String _shim = r'''
@@ -41,9 +43,33 @@ class ToolTransfer {
   if (window.__msTransfer) return;
   window.__msTransfer = true;
 
+  // Windows prints by itself: WebView2's own print preview is the print
+  // dialog, with "Save as PDF" in it, so there the app must not stand between
+  // the page and window.print(). On Android it has to: Android's WebView
+  // ignores window.print(), and the print service is only reachable from the
+  // app itself.
+  var NO_PRINT = !!window.__msNoPrint;
+
+  // The page's own download machinery, kept before the app overrides it: the
+  // way out when the app cannot take a file.
+  var nativeAnchorClick = HTMLAnchorElement.prototype.click;
+
   function bridge() {
     return (window.flutter_inappwebview && window.flutter_inappwebview.callHandler)
       ? window.flutter_inappwebview : null;
+  }
+
+  // Tells the app something it has to say out loud. A failure the app cannot
+  // report is a failure he never hears about.
+  function note(code) {
+    var b = bridge();
+    if (!b) return false;
+    try {
+      b.callHandler('msNote', code);
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   function send(name, mime, b64) {
@@ -57,20 +83,42 @@ class ToolTransfer {
     }
   }
 
+  // The page's own download, run the way the browser runs it. Only the app
+  // taking the file may cancel it: when the app cannot take it, the file is
+  // downloaded instead of swallowed.
+  function nativeDownload(blob, name) {
+    try {
+      var u = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = u;
+      a.download = name || 'file';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      nativeAnchorClick.call(a);
+      setTimeout(function () {
+        try { URL.revokeObjectURL(u); } catch (e) {}
+        try { if (a.parentNode) a.parentNode.removeChild(a); } catch (e) {}
+      }, 4000);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function fromBlob(url, name, mime) {
     try {
       fetch(url).then(function (r) { return r.blob(); }).then(function (blob) {
+        var type = mime || blob.type || 'application/octet-stream';
         var reader = new FileReader();
         reader.onload = function () {
           var s = String(reader.result || '');
           var i = s.indexOf(',');
-          if (i > 0) {
-            send(name, mime || blob.type || 'application/octet-stream', s.slice(i + 1));
-          }
+          if (i <= 0 || !send(name, type, s.slice(i + 1))) nativeDownload(blob, name);
         };
+        reader.onerror = function () { nativeDownload(blob, name); };
         reader.readAsDataURL(blob);
-      })['catch'](function () {});
-    } catch (e) {}
+      })['catch'](function () { note('saveFailed'); });
+    } catch (e) { note('saveFailed'); }
   }
 
   function fromData(url, name, mime) {
@@ -84,11 +132,20 @@ class ToolTransfer {
     if (!/;base64/i.test(head)) {
       try { b64 = btoa(unescape(encodeURIComponent(decodeURIComponent(body)))); } catch (e) { return; }
     }
-    send(name, type, b64);
+    if (send(name, type, b64)) return;
+    try {
+      var bin = atob(b64), bytes = new Uint8Array(bin.length);
+      for (var k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      nativeDownload(new Blob([bytes], { type: type }), name);
+    } catch (e) { note('saveFailed'); }
   }
 
+  // A file is taken away from the page only when the app can actually take
+  // it. With no bridge the page's own download runs, exactly as it does in a
+  // browser: cancelling it here is what made a download do nothing at all.
   function take(url, name, mime) {
     if (!url) return false;
+    if (!bridge()) return false;
     if (url.indexOf('blob:') === 0) { fromBlob(url, name, mime); return true; }
     if (url.indexOf('data:') === 0) { fromData(url, name, mime); return true; }
     return false;
@@ -166,26 +223,46 @@ class ToolTransfer {
   }
 
   var nativePrint = window.print;
-  window.print = function () {
-    var b = bridge();
-    if (!b) {
-      try { nativePrint.call(window); } catch (e) {}
-      return;
-    }
-    var state = null;
-    try { state = printState(); } catch (e) {}
-    var job = null;
-    try { job = b.callHandler('msPrint'); } catch (e) {}
-    if (state) {
-      // The page's own undo runs as this function returns; these run after it,
-      // in order, so the report the app renders is the prepared one.
-      try { Promise.resolve().then(state.hold).then(state.hold); } catch (e) { state.hold(); }
-    }
-    var finish = function () {
-      if (state) { try { state.release(); } catch (e) {} }
+  if (!NO_PRINT) {
+    window.print = function () {
+      var b = bridge();
+      if (!b) {
+        try { nativePrint.call(window); } catch (e) {}
+        return;
+      }
+      var state = null;
+      try { state = printState(); } catch (e) {}
+      var done = false;
+      var finish = function (fallback) {
+        if (done) return;
+        done = true;
+        if (state) { try { state.release(); } catch (e) {} }
+        // Nothing came back from the app: the page's own print runs instead,
+        // so the button is never a dead end.
+        if (fallback) { try { nativePrint.call(window); } catch (e) {} }
+      };
+      var job = null;
+      try { job = b.callHandler('msPrint'); } catch (e) { job = null; }
+      if (state) {
+        // The page's own undo runs as this function returns; these run after it,
+        // in order, so the report the app renders is the prepared one.
+        try { Promise.resolve().then(state.hold).then(state.hold); } catch (e) { state.hold(); }
+      }
+      if (job && job.then) {
+        // A print call that never answers is a print button that does nothing:
+        // it gets two seconds, then the page prints and he is told why.
+        var timer = setTimeout(function () {
+          if (done) return;
+          note('printTimeout');
+          finish(true);
+        }, 2000);
+        job.then(function () { clearTimeout(timer); finish(false); },
+                 function () { clearTimeout(timer); note('printFailed'); finish(true); });
+      } else {
+        setTimeout(function () { finish(false); }, 2000);
+      }
     };
-    if (job && job.then) { job.then(finish, finish); } else { finish(); }
-  };
+  }
 
   document.addEventListener('click', function (e) {
     var a = null;
@@ -234,8 +311,13 @@ class ToolTransfer {
 ''';
 
   /// The script to hand to `initialUserScripts`.
-  static UserScript get userScript => UserScript(
-        source: _shim,
+  ///
+  /// [interceptPrint] is false on Windows, where WebView2 prints the page
+  /// itself and the app's print channel cannot open a dialog at all.
+  static UserScript userScript({bool interceptPrint = true}) => UserScript(
+        source: interceptPrint
+            ? _shim
+            : 'window.__msNoPrint = true;\n$_shim',
         injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
         forMainFrameOnly: true,
       );
@@ -246,6 +328,18 @@ class ToolTransfer {
     required S s,
     required void Function(String message) onMessage,
   }) {
+    // What the page says when the app could not do what it asked. Silence is
+    // the one answer it may not give: a print or a save that does nothing has
+    // to be a sentence he can read.
+    controller.addJavaScriptHandler(
+      handlerName: _noteHandler,
+      callback: (args) {
+        final code = args.isNotEmpty ? '${args.first}' : '';
+        final message = noteMessage(code, s);
+        if (message != null) onMessage(message);
+        return null;
+      },
+    );
     controller.addJavaScriptHandler(
       handlerName: _printHandler,
       callback: (args) async {
@@ -280,6 +374,15 @@ class ToolTransfer {
       },
     );
   }
+
+  /// The sentence for a code the page sent on `msNote`. An unknown code says
+  /// nothing rather than something wrong.
+  static String? noteMessage(String code, S s) => switch (code) {
+        'printTimeout' => s.printTimeout,
+        'printFailed' => s.printFailed,
+        'saveFailed' => s.fileFailed,
+        _ => null,
+      };
 
   /// Android's own print dialog: print on paper, or save as PDF.
   static Future<void> printPage(
@@ -402,12 +505,7 @@ class ToolTransfer {
     required void Function(String message) onMessage,
   }) async {
     if (Platform.isWindows) {
-      final saved = await _saveToDownloads(name, file);
-      if (saved != null) {
-        onMessage('${s.fileSaved}\n${saved.path}');
-        return;
-      }
-      onMessage('${s.fileNotInDownloads}\n${file.path}');
+      await saveOnWindows(file, name, mime, s: s, onMessage: onMessage);
       return;
     }
     final ShareResult result;
@@ -455,6 +553,80 @@ class ToolTransfer {
       ),
     );
   }
+
+  /// Windows: the Save As dialog first, so the file goes where he says, and
+  /// the Downloads copy only when the dialog cannot open at all - a file
+  /// always lands somewhere he can find. A dialog he closed saves nothing:
+  /// the app never picks a folder he did not choose.
+  @visibleForTesting
+  static Future<void> saveOnWindows(
+    File file,
+    String name,
+    String mime, {
+    required S s,
+    required void Function(String message) onMessage,
+    Future<Uri?> Function(String name, Uint8List bytes, String mime, String title)?
+        dialog,
+    Future<File?> Function(String name, File source)? downloads,
+  }) async {
+    final ask = dialog ?? _saveWithDialog;
+    final copy = downloads ?? _saveToDownloads;
+    Uint8List? bytes;
+    try {
+      if (await file.length() <= _dialogMaxBytes) bytes = await file.readAsBytes();
+    } catch (_) {}
+    if (bytes != null) {
+      var broken = false;
+      Uri? chosen;
+      try {
+        chosen = await ask(name, bytes, mime, s.saveDialogTitle);
+      } catch (_) {
+        broken = true;
+      }
+      if (chosen != null) {
+        onMessage('${s.fileSavedTo}\n${_shownPath(chosen)}');
+        return;
+      }
+      if (!broken) {
+        onMessage(s.fileNotSaved);
+        return;
+      }
+    }
+    final saved = await copy(name, file);
+    if (saved != null) {
+      onMessage('${s.fileSaved}\n${saved.path}');
+      return;
+    }
+    onMessage('${s.fileNotInDownloads}\n${file.path}');
+  }
+
+  /// Files past this size skip the dialog: their bytes are not read back into
+  /// memory for a window that may not even open.
+  static const int _dialogMaxBytes = 64 * 1024 * 1024;
+
+  /// Stands in for the save dialog in a test.
+  @visibleForTesting
+  static Future<Uri?> Function(
+          String name, Uint8List bytes, String mime, String title)?
+      saveDialogOverride;
+
+  /// The Windows Save As dialog. `file_picker` is already the app's picker, so
+  /// this adds no dependency and no permission: it writes the bytes itself and
+  /// answers with where they went, or null when he closed it.
+  static Future<Uri?> _saveWithDialog(
+      String name, Uint8List bytes, String mime, String title) {
+    final override = saveDialogOverride;
+    if (override != null) return override(name, bytes, mime, title);
+    return FilePicker.saveFile(
+      fileName: _safeName(name),
+      bytes: bytes,
+      mimeType: mime.isEmpty ? 'application/octet-stream' : mime,
+      dialogTitle: title,
+    );
+  }
+
+  static String _shownPath(Uri uri) =>
+      uri.isScheme('file') ? uri.toFilePath() : uri.toString();
 
   /// Windows: put the file where he expects to find it, and never overwrite a
   /// file that is already there.

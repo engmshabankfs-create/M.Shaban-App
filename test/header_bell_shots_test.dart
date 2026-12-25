@@ -144,8 +144,12 @@ void main() {
           child: MaterialApp(
             theme: buildTheme(false),
             debugShowCheckedModeBanner: false,
+            // The language comes from the live state, not from a captured
+            // variable, so a switch rebuilds the header the way the app does.
             builder: (context, child) => Directionality(
-              textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+              textDirection: AppScope.of(context).ar
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
               child: child!,
             ),
             home: Scaffold(body: SettingsPage(showLockup: false, onBack: () {})),
@@ -216,6 +220,45 @@ void main() {
       noticesShot(tester, ar: true, name: 'notices_page_ar'));
   testWidgets('notices english', (tester) =>
       noticesShot(tester, ar: false, name: 'notices_page_en'));
+
+  /// The same screen after the language is switched back and forth on the
+  /// running app: the way back must sit where it sat, not drift.
+  testWidgets('settings header after switching language twice', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(_loadFonts);
+    final state = _state(ar: true);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: AppScope(
+          state: state,
+          child: MaterialApp(
+            theme: buildTheme(false),
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => Directionality(
+              textDirection: AppScope.of(context).ar
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+              child: child!,
+            ),
+            home: Scaffold(body: SettingsPage(showLockup: false, onBack: () {})),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await _precache(tester, find.byType(SettingsPage));
+    for (final v in <bool>[false, true, false, true]) {
+      state.ar = v;
+      state.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    await _save(tester, key, 'settings_back_toggled');
+  });
 
   testWidgets('settings header arabic', (tester) =>
       settingsShot(tester, ar: true, name: 'settings_back_ar'));

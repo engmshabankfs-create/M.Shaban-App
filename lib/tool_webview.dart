@@ -509,7 +509,13 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
               useOnDownloadStart: true,
             ),
             initialUserScripts: UnmodifiableListView<UserScript>(
-              [ToolTransfer.userScript, hideChromeScript, themeScript],
+              [
+                // Windows prints through WebView2 itself; Android needs the
+                // app's print service, so there the page's print is taken.
+                ToolTransfer.userScript(interceptPrint: !_onWindows),
+                hideChromeScript,
+                themeScript,
+              ],
             ),
             // Windows is served by ToolServer instead; the plugin there does
             // not intercept, which is why the tools never opened.
