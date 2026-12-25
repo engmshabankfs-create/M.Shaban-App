@@ -302,6 +302,19 @@ class AppState extends ChangeNotifier {
     await _yieldToTheOpening();
     auth.addListener(_onAccountChanged);
     auth.addListener(notifyListeners);
+    // The push registration belongs to every start, not only to a change of
+    // account. A session that was restored is not a change: nothing notifies,
+    // _onAccountChanged is never called, and a signed-in phone that simply
+    // opens the app never asked for a token at all. The write is an upsert on
+    // the token's own document, so running it once per start costs one PATCH
+    // and cannot duplicate anything.
+    if (AccountScope.uid.isNotEmpty) {
+      unawaited(startPush(
+        uid: auth.user?.id,
+        email: auth.user?.email,
+        idToken: auth.token,
+      ));
+    }
     DartLog.line('dart: favourites started');
     await _loadFavorites();
     await _yieldToTheOpening();
