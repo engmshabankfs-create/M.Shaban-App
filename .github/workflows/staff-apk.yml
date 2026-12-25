@@ -46,19 +46,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build the staff page
-        # The page is an artifact of its own: when the admin build delivered a
-        # built index.html it is carried exactly as delivered; otherwise
-        # staff/build.py builds it from staff/src. Nothing about the page is
-        # written by this workflow either way.
+        # The page is an artifact of its own: the admin build delivers a built
+        # index.html and it is carried exactly as delivered. Nothing about the
+        # page is written by this workflow.
+        #
+        # A missing page stops the build. It used to fall back to staff/src,
+        # a source tree that stopped being updated on 23 December, so a build
+        # that lost the page would have shipped that older page silently.
         run: |
           set -euo pipefail
           mkdir -p staff/dist/M.Shaban
-          if [ -s staff/page/index.html ]; then
-            echo "carrying the delivered page (staff/page/index.html)"
-            cp staff/page/index.html staff/dist/M.Shaban/index.html
-          else
-            ( cd staff && python3 build.py )
+          if [ ! -s staff/page/index.html ]; then
+            echo "::error::staff/page/index.html is missing. The delivered page is the only source of the staff app; nothing is built from staff/src."
+            exit 1
           fi
+          echo "carrying the delivered page (staff/page/index.html)"
+          cp staff/page/index.html staff/dist/M.Shaban/index.html
           page=staff/dist/M.Shaban/index.html
           test -s "$page" || { echo "::error::the staff page was not built"; exit 1; }
           mkdir -p staff-app/assets/staff

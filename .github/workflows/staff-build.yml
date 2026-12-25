@@ -30,17 +30,21 @@ jobs:
         # byte for byte the delivered file, which is why .gitattributes pins it
         # to -text: without that, git rewrites every LF to CRLF at checkout on
         # this Windows runner and the packaged page is 3,796 bytes larger than
-        # the file whose hash was verified. When there is no
-        # delivered page, the source in staff/src is built instead.
+        # the file whose hash was verified.
+        #
+        # A missing page stops the build. It used to fall back to staff/src,
+        # which is a source tree that stopped being updated on 23 December: a
+        # build that lost the page would have published that older page - with
+        # older features and the old wording - and said nothing.
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path staff\dist\M.Shaban | Out-Null
-          if (Test-Path staff\page\index.html) {
-            Write-Host "packaging the delivered page (staff/page/index.html)"
-            Copy-Item staff\page\index.html staff\dist\M.Shaban\index.html -Force
-          } else {
-            Push-Location staff; python build.py; Pop-Location
+          if (-not (Test-Path staff\page\index.html)) {
+            Write-Host "::error::staff/page/index.html is missing. The delivered page is the only source of the staff app; nothing is built from staff/src."
+            exit 1
           }
+          Write-Host "packaging the delivered page (staff/page/index.html)"
+          Copy-Item staff\page\index.html staff\dist\M.Shaban\index.html -Force
           Copy-Item staff\packaging\M.Shaban.cmd staff\dist\M.Shaban\M.Shaban.cmd -Force
           Copy-Item staff\packaging\README.txt staff\dist\M.Shaban\README.txt -Force
           Get-ChildItem staff\dist\M.Shaban | Format-Table Name,Length
