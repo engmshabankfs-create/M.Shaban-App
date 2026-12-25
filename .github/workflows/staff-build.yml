@@ -26,7 +26,11 @@ jobs:
 
       - name: Build the staff app folder
         # The page is an artifact of its own: the admin build delivers a built
-        # index.html and it is packaged exactly as delivered. When there is no
+        # index.html and it is packaged exactly as delivered. It has to stay
+        # byte for byte the delivered file, which is why .gitattributes pins it
+        # to -text: without that, git rewrites every LF to CRLF at checkout on
+        # this Windows runner and the packaged page is 3,796 bytes larger than
+        # the file whose hash was verified. When there is no
         # delivered page, the source in staff/src is built instead.
         shell: pwsh
         run: |
