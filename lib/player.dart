@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -51,7 +50,7 @@ class PlayerPage extends StatefulWidget {
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
-enum _Phase { checking, playing, handedOff, locked, failed }
+enum _Phase { checking, playing, locked, failed }
 
 class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   _Phase _phase = _Phase.checking;
@@ -59,13 +58,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   WebViewEnvironment? _environment;
   InAppWebViewController? _web;
 
-  /// Windows only, and only when WebView2 cannot run here: the lesson plays
-  /// outside this window, and this is the decrypted file handed to the
-  /// machine's player in the last-resort case. Deleted when the page closes.
-  File? _tempFile;
-
-  /// Why the lesson is playing outside the window, shown on the screen.
-  String _handedNote = '';
+  /// Windows only: WebView2 is missing or unusable, so the lesson cannot play
+  /// here at all. The screen says so and hands him the download.
+  bool _needsWebView2 = false;
 
   /// True once the video element has data: the spinner is only dismissed then,
   /// never just because a webview object exists.
@@ -140,7 +135,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _guard?.cancel();
     _probe?.cancel();
     VideoServer.stop();
-    _deleteTemp();
     super.dispose();
   }
 
@@ -166,6 +160,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   }
 
   Future<void> _begin() async {
+    // A retry starts clean: the missing-component note belongs to one attempt.
+    _needsWebView2 = false;
     // Windows: the window is excluded from screen capture before a byte is
     // served. The runner answers with what Windows actually holds, and that
     // answer is in the startup log; nothing here waits on it.
@@ -189,12 +185,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       if (defaultTargetPlatform == TargetPlatform.windows) {
         final env = await _createWindowsEnvironment();
         if (env == null) {
-          // WebView2 cannot run on this machine, and the lesson still has to
-          // play. The loopback server does not need WebView2: the machine's own
-          // browser gets the watermarked page, and nothing is written. A
-          // decrypted file exists only when no browser will open the link at
-          // all, which is the one road left to a machine with no browser.
-          await _handOff(source, because: _detail);
+          // WebView2 cannot run here. There is no second road: the lesson plays
+          // in this window or it does not play, because a copy outside it is a
+          // lesson that can be taken. The screen says what to install.
+          await source.close();
+          _needsWebView2 = true;
+          _fail(_detail);
           return;
         }
         _environment = env;
@@ -351,190 +347,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     });
   }
 
-  /// Windows without WebView2: play the lesson outside this window.
-  ///
-  /// First the link: the loopback server serves the watermarked page from
-  /// memory and decrypts the bytes as it hands them over, so nothing reaches
-  /// the disk and the stream stops when this page closes. Only when no browser
-  /// will open the link does the lesson get written out, because a machine
-  /// with no browser has to have some way to watch it.
-  Future<void> _handOff(MshvSource source, {String because = ''}) async {
-    _handedNote = because;
-    try {
-      _stageTo('تشغيل السيرفر الداخلي');
-      final server = await VideoServer.start(
-        source,
-        watermark: widget.subs.username,
-        markSize: '13px',
-      );
-      _server = server;
-      _stageTo('فتح الدرس في المتصفح');
-      var opened = false;
-      try {
-        opened = await launchUrl(server.pageUri,
-            mode: LaunchMode.externalApplication);
-      } catch (e) {
-        debugPrint('[player] launchUrl page failed: $e');
-      }
-      if (!opened) {
-        // No default browser, or a handler that refused it: the shell's own
-        // "open" is the second try, and still nothing is written.
-        try {
-          final r = await Process.run(
-              'cmd', ['/c', 'start', '', server.pageUri.toString()]);
-          opened = r.exitCode == 0;
-          debugPrint('[player] start page exit=${r.exitCode} ${r.stderr}');
-        } catch (e) {
-          debugPrint('[player] start page failed: $e');
-        }
-      }
-      if (opened) {
-        if (!mounted) return;
-        setState(() {
-          _phase = _Phase.handedOff;
-          _ready = true;
-        });
-        _stageTo('الدرس شغال في المتصفح');
-        return;
-      }
-      await VideoServer.stop();
-      _server = null;
-    } catch (e) {
-      debugPrint('[player] handoff failed: $e');
-      await VideoServer.stop();
-      _server = null;
-    }
-    await _handToSystemPlayer(source);
-  }
-
-  /// The last resort: decrypt to a temp file and open it with the machine's own
-  /// player. This is the only place a decrypted byte reaches the disk; the file
-  /// is deleted when this page closes, and [sweepLeftoverLessons] removes
-  /// anything a crash or an older build left behind.
-  Future<void> _handToSystemPlayer(MshvSource source) async {
-    try {
-      _stageTo('فك التشفير إلى ملف مؤقت');
-      final dir = await Directory.systemTemp.createTemp('mshaban_lesson_');
-      final safe = widget.title
-          .replaceAll(RegExp(r'[^\w\u0600-\u06FF]+'), '_')
-          .trim();
-      final out = File('${dir.path}${Platform.pathSeparator}'
-          '${safe.isEmpty ? 'lesson' : safe}.mp4');
-      final sink = out.openWrite();
-      var at = 0;
-      const chunk = 1024 * 1024;
-      while (at < source.length) {
-        final bytes = await source.read(at, math.min(chunk, source.length - at));
-        if (bytes.isEmpty) break;
-        sink.add(bytes);
-        at += bytes.length;
-      }
-      await sink.close();
-      await source.close();
-      _tempFile = out;
-      debugPrint('[player] decrypted ${out.lengthSync()} bytes to ${out.path}');
-      _stageTo('فتح مشغل الجهاز');
-      final opened = await _openWithSystem(out.path);
-      if (!opened) {
-        _fail('مش قادر أفتح لا المتصفح ولا مشغل الفيديو على الجهاز');
-        return;
-      }
-      if (!mounted) return;
-      setState(() {
-        _phase = _Phase.handedOff;
-        _ready = true;
-      });
-    } catch (e) {
-      _fail('$e');
-    }
-  }
-
-  Future<bool> _openWithSystem(String path) async {
-    try {
-      final ok = await launchUrl(Uri.file(path));
-      debugPrint('[player] launchUrl file -> $ok');
-      if (ok) return true;
-    } catch (e) {
-      debugPrint('[player] launchUrl failed: $e');
-    }
-    try {
-      final r = await Process.run('cmd', ['/c', 'start', '', '"$path"']);
-      debugPrint('[player] system player exit=${r.exitCode} ${r.stderr}');
-      return r.exitCode == 0;
-    } catch (e) {
-      debugPrint('[player] system player failed: $e');
-      return false;
-    }
-  }
-
-  Future<void> _deleteTemp() async {
-    final f = _tempFile;
-    _tempFile = null;
-    if (f == null) return;
-    try {
-      final dir = f.parent;
-      if (await f.exists()) await f.delete();
-      if (await dir.exists()) await dir.delete(recursive: true);
-    } catch (e) {
-      debugPrint('[player] temp not deleted: $e');
-    }
-  }
-
-  /// The screen for a lesson playing outside this window: the link again, so
-  /// closing the tab by accident is not the end of the lesson.
-  Widget _handedOff(AppColors c) {
-    final server = _server;
-    final external = _tempFile != null;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(26),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.open_in_new_rounded, size: 34, color: Colors.white38),
-            const SizedBox(height: 14),
-            Text(
-              external
-                  ? (_ar ? 'الدرس شغال في مشغل الجهاز' : 'Playing in the system player')
-                  : (_ar ? 'الدرس شغال في المتصفح' : 'Playing in your browser'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _ar
-                  ? 'سيب الصفحة دي مفتوحة: أول ما تقفلها الدرس بيقف.'
-                  : 'Keep this page open: the lesson stops when you close it.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  fontSize: 12.5, height: 1.7, color: Colors.white54),
-            ),
-            if (_handedNote.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                _handedNote,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11, color: Color(0xFF98989D)),
-              ),
-            ],
-            if (!external && server != null) ...[
-              const SizedBox(height: 16),
-              OutlinedButton(
-                onPressed: () {
-                  launchUrl(server.pageUri,
-                          mode: LaunchMode.externalApplication)
-                      .catchError((_) => false);
-                },
-                child: Text(_ar ? 'افتح الدرس تاني' : 'Open the lesson again'),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -550,7 +362,6 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 fit: StackFit.expand,
                 children: [
                   if (_phase == _Phase.playing) _surface(),
-                  if (_phase == _Phase.handedOff) _handedOff(c),
                   if (_phase == _Phase.checking) _centred(c, _ar ? 'بنتأكد من اشتراكك…' : 'Checking your subscription…'),
                   if (_phase == _Phase.failed) _failedScreen(c),
                   if (_phase == _Phase.locked) _locked(c),
@@ -690,12 +501,35 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 8),
             Text(
-              _ar
-                  ? 'الملف مش موجود أو النت قطع. جرّب تاني.'
-                  : 'The file is missing or the connection dropped. Try again.',
+              _needsWebView2
+                  ? (_ar
+                      ? 'الدرس بيشتغل جوه التطبيق بمكوّن من مايكروسوفت اسمه '
+                          'WebView2، ومش موجود على الجهاز ده. نزّله مرة واحدة '
+                          'وحجمه صغير، وبعدها الدرس يفتح عادي.'
+                      : 'Lessons play inside the app with a Microsoft component '
+                          'called WebView2, and it is not on this machine. '
+                          'Install it once and the lesson opens.')
+                  : (_ar
+                      ? 'الملف مش موجود أو النت قطع. جرّب تاني.'
+                      : 'The file is missing or the connection dropped. Try again.'),
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 12.5, height: 1.7, color: Colors.white54),
             ),
+            if (_needsWebView2) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () => launchUrl(
+                  Uri.parse('https://go.microsoft.com/fwlink/p/?LinkId=2124703'),
+                  mode: LaunchMode.externalApplication,
+                ).catchError((_) => false),
+                child: Text(
+                  _ar
+                      ? 'نزّل WebView2 من مايكروسوفت'
+                      : 'Download WebView2 from Microsoft',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             // Always on the screen, not behind a button: where it stopped, and
             // whether the player ever asked for a byte.
