@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'capture_guard.dart';
 import 'demo_lesson.dart';
+import 'lesson_sweep.dart';
 import 'mshv.dart';
 import 'subscriptions.dart';
 import 'theme.dart';
@@ -137,6 +138,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _guard?.cancel();
     _probe?.cancel();
     VideoServer.stop();
+    unawaited(_wipeWebView());
     super.dispose();
   }
 
@@ -159,6 +161,30 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _phase = _Phase.locked;
       _ready = false;
     });
+  }
+
+  /// Nothing of the lesson stays behind: the page's cache is cleared, and the
+  /// WebView2 folders - where Chromium writes the media it plays - are
+  /// deleted. A folder a live process still holds is left to the sweep at the
+  /// next start.
+  Future<void> _wipeWebView() async {
+    final web = _web;
+    _web = null;
+    try {
+      await web?.clearCache();
+    } catch (e) {
+      debugPrint('[player] cache not cleared: $e');
+    }
+    if (!Platform.isWindows) return;
+    for (final path in webView2Folders()) {
+      try {
+        final dir = Directory(path);
+        if (await dir.exists()) await dir.delete(recursive: true);
+        debugPrint('[player] wiped $path');
+      } catch (e) {
+        debugPrint('[player] webview folder not wiped: $path ($e)');
+      }
+    }
   }
 
   Future<void> _begin() async {
@@ -257,12 +283,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       return null;
     }
     debugPrint('[player] WebView2 runtime $version');
-    final local = Platform.environment['LOCALAPPDATA'];
-    final sep = Platform.pathSeparator;
-    final folders = <String>[
-      if (local != null && local.trim().isNotEmpty) '$local${sep}M.Shaban${sep}WebView2',
-      '${Directory.systemTemp.path}${sep}M.Shaban-WebView2',
-    ];
+    final folders = webView2Folders();
     Object? last;
     for (final folder in folders) {
       try {
@@ -270,7 +291,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         final dir = Directory(folder);
         if (!await dir.exists()) await dir.create(recursive: true);
         final env = await WebViewEnvironment.create(
-          settings: WebViewEnvironmentSettings(userDataFolder: folder),
+          settings: WebViewEnvironmentSettings(
+            userDataFolder: folder,
+            // Chromium's own switches, since WebView2 ignores the settings
+            // above: a one-byte disk cache and a one-byte media cache mean the
+            // lesson is never held on the disk in the first place.
+            additionalBrowserArguments:
+                '--disk-cache-size=1 --media-cache-size=1',
+          ),
         );
         debugPrint('[player] WebView2 user data folder: $folder');
         return env;
@@ -445,6 +473,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         allowFileAccessFromFileURLs: false,
         allowUniversalAccessFromFileURLs: false,
         useShouldInterceptRequest: false,
+        // Nothing of the lesson may outlive the window: no disk cache, and a
+        // private session on the platforms that honour it. Windows ignores
+        // these three and is handled by the cache wipe and the folder sweep.
+        incognito: true,
+        cacheEnabled: false,
+        cacheMode: CacheMode.LOAD_NO_CACHE,
       ),
       onWebViewCreated: (controller) {
         _web = controller;
