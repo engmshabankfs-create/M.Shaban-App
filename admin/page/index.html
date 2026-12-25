@@ -297,6 +297,21 @@ td.devcell{white-space:nowrap}
   .stafftable .actgrid{grid-template-columns:repeat(4, minmax(0,1fr))}
 }
 
+/* ---------- «إشعار للتطبيق»: the phone preview ---------- */
+.ntf-wrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+@media (max-width:980px){.ntf-wrap{grid-template-columns:1fr}}
+.ntf-phone{padding:14px;border:1px solid var(--sep);border-radius:22px;background:var(--card)}
+.ntf-card{background:#fff;color:#12161c;border-radius:16px;padding:12px 14px;box-shadow:0 6px 18px rgba(0,0,0,.10)}
+[data-theme="dark"] .ntf-card{background:#1d222a;color:#e9edf3;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.ntf-top{display:flex;align-items:center;gap:8px;font-size:12px;opacity:.75}
+.ntf-ico{width:22px;height:22px;border-radius:6px;background:#0a7cff;color:#fff;display:grid;place-items:center;font-size:10.5px;font-weight:700}
+.ntf-app{font-weight:600}
+.ntf-now{margin-inline-start:auto;font-size:11px}
+.ntf-t{font-weight:700;margin-top:9px;font-size:14px}
+.ntf-b{margin-top:3px;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word;max-height:130px;overflow:hidden}
+.ntf-count{font-variant-numeric:tabular-nums}
+.ntf-count.bad{color:#d0342c;font-weight:600}
+
 </style>
 </head>
 <body class="notranslate">
@@ -2116,6 +2131,85 @@ Object.assign(I18N.en, {
   'la.untilts': 'Filled the gate timestamps',
 });
 
+/* ---------- «إشعار للتطبيق» ---------- */
+Object.assign(I18N.ar, {
+  'nav.notify': 'إشعار للتطبيق',
+  'ntf.intro': 'رسالة واحدة بتوصل لتطبيق M.Shaban على موبايل المشتركين. لو النص طويل، المشترك بيدوس على الإشعار وبيقراه كامل في صفحة الإشعارات جوه التطبيق.',
+  'ntf.title': 'العنوان',
+  'ntf.titlePh': 'عنوان قصير يبان في الإشعار',
+  'ntf.body': 'الرسالة',
+  'ntf.bodyPh': 'اكتب الرسالة هنا',
+  'ntf.count': '{n} / {max} حرف',
+  'ntf.bytes': '{n} / {max} بايت',
+  'ntf.limitNote': 'العربي بياخد بايتين للحرف، فالحد بالبايت هو اللي بيوقف الأول.',
+  'ntf.previewNote': 'دي شكل الرسالة على الموبايل، والنص الطويل بيكمّل في صفحة الإشعارات.',
+  'ntf.previewNow': 'الآن',
+  'ntf.send': 'إرسال',
+  'ntf.retry': 'حاول تاني',
+  'ntf.sending': 'بيتبعت…',
+  'ntf.queued': 'اتبعتت للمهمة. الدفع بيطلع في حوالي ١٦ ثانية.',
+  'ntf.running': 'المهمة شغالة…',
+  'ntf.slow': 'المهمة لسه شغالة بعد دقيقتين — افتحها تشوف آخرتها.',
+  'ntf.ok': 'وصلت — المهمة نجحت.',
+  'ntf.bad': 'المهمة فشلت، والرسالة موصلتش.',
+  'ntf.runLink': 'شوف المهمة',
+  'ntf.failed': 'مش اتبعتت: {msg}',
+  'ntf.needTitle': 'اكتب العنوان الأول.',
+  'ntf.needBody': 'اكتب الرسالة الأول.',
+  'ntf.needToken': 'مفيش توكن محفوظ على الجهاز ده — الزقه فوق الأول.',
+  'ntf.tooLongTitle': 'العنوان أطول من ٨٠ حرف.',
+  'ntf.tooLong': 'الرسالة أطول من الحد — اقصّر شوية قبل الإرسال.',
+  'ntf.setupTitle': 'الإعداد مرة واحدة',
+  'ntf.token': 'توكن النشر',
+  'ntf.tokenHint': 'توكن GitHub رفيع، مسموح له يشغّل مهمة الإرسال على المستودع ده بس — ميقدرش يقرا الكود ولا يغيّره ولا يلمس مستودع تاني. بيتحفظ على الجهاز ده في المتصفح بس، ومش موجود في الملف اللي بتفتحه.',
+  'ntf.tokenSave': 'احفظ التوكن',
+  'ntf.tokenBad': 'التوكن قصير — الزقه كامل.',
+  'ntf.tokenSaved': 'التوكن اتحفظ على الجهاز ده.',
+  'ntf.tokenOn': 'التوكن محفوظ على الجهاز ده (…{tail})',
+  'ntf.tokenClear': 'امسح التوكن',
+  'ntf.tokenCleared': 'التوكن اتمسح من الجهاز ده.',
+  'ntf.last': 'آخر إرسال نجح: {t}',
+});
+
+Object.assign(I18N.en, {
+  'nav.notify': 'App notification',
+  'ntf.intro': 'One message that reaches the M.Shaban app on the subscribers phones. If the text is long, the subscriber taps the notification and reads it in full on the app notifications page.',
+  'ntf.title': 'Title',
+  'ntf.titlePh': 'A short title shown in the notification',
+  'ntf.body': 'Message',
+  'ntf.bodyPh': 'Write the message here',
+  'ntf.count': '{n} / {max} chars',
+  'ntf.bytes': '{n} / {max} bytes',
+  'ntf.limitNote': 'Arabic takes two bytes per letter, so the byte limit is the one that stops first.',
+  'ntf.previewNote': 'This is how it looks on the phone; long text continues on the notifications page.',
+  'ntf.previewNow': 'now',
+  'ntf.send': 'Send',
+  'ntf.retry': 'Try again',
+  'ntf.sending': 'Sending…',
+  'ntf.queued': 'Handed to the workflow. The push leaves in about 16 seconds.',
+  'ntf.running': 'The workflow is running…',
+  'ntf.slow': 'Still running after two minutes — open it to see how it ended.',
+  'ntf.ok': 'Delivered — the workflow succeeded.',
+  'ntf.bad': 'The workflow failed and the message did not go out.',
+  'ntf.runLink': 'open the run',
+  'ntf.failed': 'Not sent: {msg}',
+  'ntf.needTitle': 'Write the title first.',
+  'ntf.needBody': 'Write the message first.',
+  'ntf.needToken': 'No token is stored on this computer — paste it above first.',
+  'ntf.tooLongTitle': 'The title is longer than 80 characters.',
+  'ntf.tooLong': 'The message is over the limit — shorten it before sending.',
+  'ntf.setupTitle': 'One-time setup',
+  'ntf.token': 'Publish token',
+  'ntf.tokenHint': 'A fine-grained GitHub token allowed to run the send workflow on this repository only. It cannot read or change the code, and cannot touch another repository. It is kept in this browser on this computer only, and it is not in the file you open.',
+  'ntf.tokenSave': 'Save the token',
+  'ntf.tokenBad': 'The token is too short — paste the whole thing.',
+  'ntf.tokenSaved': 'The token is saved on this computer.',
+  'ntf.tokenOn': 'Token saved on this computer (…{tail})',
+  'ntf.tokenClear': 'Clear the token',
+  'ntf.tokenCleared': 'The token is cleared from this computer.',
+  'ntf.last': 'Last successful send: {t}',
+});
+
 </script>
 <script>
 /* ============================================================
@@ -2838,6 +2932,13 @@ const state = {
   drawer: null,
   busy: false,
   bin: [],              // المحذوفون — the recycle bin
+  ntfTitle: '',         // «إشعار للتطبيق» — the draft and the send state
+  ntfBody: '',
+  ntfBusy: false,
+  ntfLast: null,
+  ntfRun: null,         // { phase: queued|running|ok|bad|slow|err, url, message }
+  ntfNoticeId: null,    // one per message; reused by a retry
+  ntfBaseline: null,    // the newest run before this dispatch
 };
 
 /* ---------- log ---------- */
@@ -4669,6 +4770,132 @@ function pinForget() {
   state.pin = null;
 }
 
+/* ---------- «إشعار للتطبيق» ---------- */
+function ntfSaveToken() {
+  const el = $('#ntf-token');
+  const v = (el && el.value ? el.value : '').trim();
+  if (v.length < 20) { msg('#ntf-setup-msg', t('ntf.tokenBad'), 'err'); return; }
+  store.set('msadm.gh', v);
+  if (el) el.value = '';
+  render();
+  msg('#ntf-msg', t('ntf.tokenSaved'), 'ok');
+}
+
+function ntfClearToken() {
+  store.del('msadm.gh');
+  state.ntfRun = null;
+  render();
+  msg('#ntf-msg', t('ntf.tokenCleared'), 'ok');
+}
+
+function ghHeaders(tok) {
+  return {
+    Authorization: 'Bearer ' + tok,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+}
+
+/* GitHub's own words, not a generic failure */
+async function ghError(r) {
+  let msg = 'HTTP ' + r.status;
+  try {
+    const text = await r.text();
+    if (text) {
+      try { const j = JSON.parse(text); msg = j.message || j.error || msg; } catch (e) { msg = text.slice(0, 200); }
+    }
+  } catch (e) { }
+  return new AppError('gh' + r.status, msg, r.status);
+}
+
+/* the newest dispatch run, so the screen can tell "queued" from "arrived" */
+async function ghLatestRun(tok) {
+  const url = 'https://api.github.com/repos/' + GH.repo + '/actions/workflows/' + GH.workflow + '/runs?event=workflow_dispatch&per_page=1';
+  const r = await fetch(url, { headers: ghHeaders(tok), cache: 'no-store' });
+  if (!r.ok) throw await ghError(r);
+  const b = await r.json();
+  const run = b && b.workflow_runs && b.workflow_runs[0];
+  if (!run) return null;
+  return { id: run.id, status: run.status, conclusion: run.conclusion, url: run.html_url || '' };
+}
+
+/* POST the dispatch. 204 = queued, and nothing more than queued. */
+async function dispatchPush(payload) {
+  const tok = notifyToken();
+  if (!tok) throw new AppError('ntf.notoken', t('ntf.needToken'));
+  const before = await ghLatestRun(tok).catch(() => null);
+  state.ntfBaseline = before ? before.id : null;
+  const url = 'https://api.github.com/repos/' + GH.repo + '/actions/workflows/' + GH.workflow + '/dispatches';
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: Object.assign(ghHeaders(tok), { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ ref: GH.ref, inputs: { title: payload.title, body: payload.body, route: NTF.route, notice_id: payload.noticeId } }),
+  });
+  if (r.status === 204) return { queued: true };
+  throw await ghError(r);
+}
+
+/* follow the run until it decides, at most two minutes */
+async function watchPush() {
+  const tok = notifyToken();
+  const deadline = Date.now() + NTF.waitMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, NTF.pollMs));
+    let run = null;
+    try { run = await ghLatestRun(tok); } catch (e) { continue; }
+    if (!run) continue;
+    if (state.ntfBaseline && run.id === state.ntfBaseline) continue;
+    if (run.status === 'completed') {
+      state.ntfRun = { phase: run.conclusion === 'success' ? 'ok' : 'bad', url: run.url };
+      render();
+      return;
+    }
+    state.ntfRun = { phase: 'running', url: run.url };
+    render();
+  }
+  state.ntfRun = { phase: 'slow', url: (state.ntfRun && state.ntfRun.url) || '' };
+  render();
+}
+
+async function ntfSend() {
+  if (state.ntfBusy) return;
+  const title = String(state.ntfTitle || '').trim();
+  const body = String(state.ntfBody || '').trim();
+  const bytes = ntfBytes(body);
+  if (!title) { msg('#ntf-msg', t('ntf.needTitle'), 'err'); return; }
+  if (!body) { msg('#ntf-msg', t('ntf.needBody'), 'err'); return; }
+  if (title.length > NTF.title) { msg('#ntf-msg', t('ntf.tooLongTitle'), 'err'); return; }
+  if (body.length > NTF.body || bytes > NTF.bytes) { msg('#ntf-msg', t('ntf.tooLong'), 'err'); return; }
+  if (!notifyToken()) { msg('#ntf-msg', t('ntf.needToken'), 'err'); return; }
+  /* one id per message: a retry after a red run reuses it, a new message gets a new one */
+  if (!state.ntfNoticeId) state.ntfNoticeId = newNoticeId();
+  state.ntfBusy = true;
+  state.ntfRun = { phase: 'queued' };
+  render();
+  try {
+    await dispatchPush({ title, body, noticeId: state.ntfNoticeId });
+    state.ntfBusy = false;
+    render();
+    await watchPush();
+    const phase = (state.ntfRun && state.ntfRun.phase) || '';
+    if (phase === 'ok') {
+      logEntry('notify', 'app', title.slice(0, 80), 'ok');
+      state.ntfLast = new Date().toISOString();
+      state.ntfTitle = '';
+      state.ntfBody = '';
+      state.ntfNoticeId = newNoticeId();
+    } else if (phase === 'bad') {
+      logEntry('notify', 'app', title.slice(0, 80), 'err');
+    }
+    render();
+  } catch (e) {
+    state.ntfBusy = false;
+    state.ntfRun = { phase: 'err', message: (e && e.code && String(e.code).indexOf('gh') === 0) ? e.message : friendly(e) };
+    logEntry('notify', 'app', title.slice(0, 80), 'err');
+    render();
+  }
+}
+
 </script>
 <script>
 /* ============================================================
@@ -4691,6 +4918,7 @@ const ICON = {
   app: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8"/></svg>',
   play: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/></svg>',
   shield: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 5 6v6c0 4.4 3 8 7 9 4-1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>',
+  bell: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8.4a6 6 0 1 0-12 0c0 6.6-2.4 7.8-2.4 7.8h16.8S18 15 18 8.4Z"/><path d="M13.7 20.4a2 2 0 0 1-3.4 0"/></svg>',
   key: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="4"/><path d="m11 11 9 9M17 17l2.5-2.5M14 14l2-2"/></svg>',
   trash: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16"/><path d="M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7"/><path d="M6.2 7l.9 11.4c.06.9.8 1.6 1.7 1.6h6.4c.9 0 1.64-.7 1.7-1.6L17.8 7"/><path d="M10.2 11v5.6M13.8 11v5.6"/></svg>',
 };
@@ -4837,6 +5065,7 @@ function renderShell() {
     ['keylist', 'list', t('nav.keylist'), state.keys.length || ''],
     ['staff', 'staff', t('nav.staff'), (state.staff || []).length || ''],
     ['students', 'app', t('app.users'), (state.students || []).length || ''],
+    ['notify', 'bell', t('nav.notify'), ''],
     ['bin', 'trash', t('nav.bin'), (state.bin || []).length || ''],
     ['rules', 'shield', t('nav.rules'), ''],
     ['log', 'list', t('nav.log'), counts.log],
@@ -4887,6 +5116,7 @@ function renderShell() {
         ${state.tab === 'keylist' ? renderKeyList() : ''}
         ${state.tab === 'staff' ? renderStaff() : ''}
         ${state.tab === 'students' ? renderStudents() : ''}
+        ${state.tab === 'notify' ? renderNotify() : ''}
         ${state.tab === 'bin' ? renderBin() : ''}
         ${state.tab === 'rules' ? renderRules() : ''}
         ${state.tab === 'log' ? renderLog() : ''}
@@ -4900,7 +5130,7 @@ function tabTitle() {
   const map = {
     subs: 'nav.subs', expired: 'nav.expired', add: 'add.title', packages: 'nav.packages',
     courses: 'nav.courses', keys: 'nav.keys', keylist: 'nav.keylist', staff: 'nav.staff',
-    students: 'app.users', bin: 'nav.bin', rules: 'nav.rules', log: 'log.title', settings: 'set.title',
+    students: 'app.users', notify: 'nav.notify', bin: 'nav.bin', rules: 'nav.rules', log: 'log.title', settings: 'set.title',
   };
   return t(map[state.tab] || 'nav.subs');
 }
@@ -8039,6 +8269,108 @@ function dlgBinPurged(removed) {
   m.querySelector('[data-m=no]').onclick = closeModal;
 }
 
+/* ============================================================
+   «إشعار للتطبيق» — one message from him to the student app.
+   The page carries no credential. He pastes a fine-grained GitHub token once
+   (Actions on this one repository, nothing else) and it stays in this browser.
+   Sending dispatches push-send.yml, then the screen follows the run: 204 means
+   queued, not delivered, so the run's conclusion is what this screen reports.
+   ============================================================ */
+const NTF = { title: 80, body: 1500, bytes: 3000, route: 'notices', pollMs: 4000, waitMs: 120000 };
+const GH = { repo: 'engmshabankfs-create/M.Shaban-App', workflow: 'push-send.yml', ref: 'main' };
+
+function notifyToken() { return String(store.get('msadm.gh', '') || ''); }
+function notifyTokenTail(tok) { return tok ? tok.slice(-4) : ''; }
+function ntfBytes(s) {
+  const str = String(s || '');
+  try { return new TextEncoder().encode(str).length; } catch (e) { return encodeURIComponent(str).replace(/%[0-9A-F]{2}/g, 'x').length; }
+}
+function newNoticeId() {
+  try { return crypto.randomUUID(); } catch (e) { return 'n-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12); }
+}
+
+function notifyPreview(title, body) {
+  return `<div class="ntf-phone">
+    <div class="ntf-card">
+      <div class="ntf-top"><span class="ntf-ico">MS</span><span class="ntf-app">M.Shaban</span><span class="ntf-now">${esc(t('ntf.previewNow'))}</span></div>
+      <div class="ntf-t" id="ntf-pv-t">${esc(title || t('ntf.titlePh'))}</div>
+      <div class="ntf-b" id="ntf-pv-b">${esc(body || t('ntf.bodyPh'))}</div>
+    </div>
+    <p class="hint" style="margin:10px 4px 0">${esc(t('ntf.previewNote'))}</p>
+  </div>`;
+}
+
+/* what the run says, in the place the button sits next to */
+function notifyRunLine() {
+  const r = state.ntfRun;
+  if (!r || !r.phase) return '';
+  const link = r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(t('ntf.runLink'))}</a>` : '';
+  if (r.phase === 'queued') return `<div class="msg info" style="margin-top:8px">${esc(t('ntf.queued'))}${link}</div>`;
+  if (r.phase === 'running') return `<div class="msg info" style="margin-top:8px">${esc(t('ntf.running'))}${link}</div>`;
+  if (r.phase === 'slow') return `<div class="msg warn" style="margin-top:8px">${esc(t('ntf.slow'))}${link}</div>`;
+  if (r.phase === 'ok') return `<div class="msg ok" style="margin-top:8px">${esc(t('ntf.ok'))}${link}</div>`;
+  if (r.phase === 'bad') return `<div class="msg err" style="margin-top:8px">${esc(t('ntf.bad'))}${link}</div>`;
+  if (r.phase === 'err') return `<div class="msg err" style="margin-top:8px">${esc(t('ntf.failed', { msg: r.message || '' }))}</div>`;
+  return '';
+}
+
+/* the result block: the run line and the last success, in one place */
+function notifyResultHtml() {
+  const last = state.ntfLast
+    ? `<div class="msg info" style="margin-top:8px">${esc(t('ntf.last', { t: relTime(state.ntfLast) }))}</div>`
+    : '';
+  return notifyRunLine() + last;
+}
+
+function renderNotify() {
+  const tok = notifyToken();
+  const title = String(state.ntfTitle || '');
+  const body = String(state.ntfBody || '');
+  const bytes = ntfBytes(body);
+  const over = body.length > NTF.body || bytes > NTF.bytes;
+  const phase = (state.ntfRun && state.ntfRun.phase) || '';
+  const canRetry = phase === 'bad' || phase === 'err';
+  const setup = tok
+    ? `<div class="panel" style="padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span class="badge ok">${esc(t('ntf.tokenOn', { tail: notifyTokenTail(tok) }))}</span>
+        <span class="spacer"></span>
+        <button class="btn sm ghost" data-act="ntfClear">${esc(t('ntf.tokenClear'))}</button>
+      </div>`
+    : `<div class="panel" style="padding:20px">
+        <h3 style="margin:0 0 6px">${esc(t('ntf.setupTitle'))}</h3>
+        <p class="hint" style="margin:0 0 10px">${esc(t('ntf.tokenHint'))}</p>
+        <label class="field"><span>${esc(t('ntf.token'))}</span>
+          <input id="ntf-token" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></label>
+        <div class="row" style="justify-content:flex-end;margin-top:4px"><button class="btn primary" data-act="ntfSave">${esc(t('ntf.tokenSave'))}</button></div>
+        <div id="ntf-setup-msg"></div>
+      </div>`;
+  return `
+  <div class="banner info">${esc(t('ntf.intro'))}</div>
+  ${setup}
+  <div class="ntf-wrap" style="margin-top:14px">
+    <div class="panel" style="padding:20px">
+      <form data-form="notify" autocomplete="off">
+        <label class="field"><span>${esc(t('ntf.title'))}</span>
+          <input id="ntf-title" maxlength="${NTF.title}" value="${esc(title)}" placeholder="${esc(t('ntf.titlePh'))}"></label>
+        <div class="row" style="justify-content:space-between;margin:-4px 0 8px">
+          <span class="hint ntf-count${title.length > NTF.title ? ' bad' : ''}" id="ntf-tcount">${esc(t('ntf.count', { n: title.length, max: NTF.title }))}</span>
+          <span class="hint"></span>
+        </div>
+        <label class="field"><span>${esc(t('ntf.body'))}</span>
+          <textarea id="ntf-body" rows="6" maxlength="${NTF.body}" placeholder="${esc(t('ntf.bodyPh'))}">${esc(body)}</textarea></label>
+        <div class="row" style="justify-content:space-between;margin-top:6px">
+          <span class="hint ntf-count${over ? ' bad' : ''}" id="ntf-count">${esc(t('ntf.count', { n: body.length, max: NTF.body }))} · ${esc(t('ntf.bytes', { n: bytes, max: NTF.bytes }))}</span>
+          <span class="hint">${esc(t('ntf.limitNote'))}</span>
+        </div>
+        <div class="row" style="justify-content:flex-end;margin-top:10px">
+          <button class="btn primary" type="submit" id="ntf-go" ${state.ntfBusy ? 'disabled' : ''}>${esc(state.ntfBusy ? t('ntf.sending') : (canRetry ? t('ntf.retry') : t('ntf.send')))}</button>
+        </div>
+      </form>
+      <div id="ntf-msg">${notifyResultHtml()}</div>
+    </div>
+    ${notifyPreview(title, body)}
+  </div>`;
+}
 
 </script>
 <script>
@@ -8257,6 +8589,8 @@ document.addEventListener('click', async (ev) => {
   if (act === 'theme') { state.theme = state.theme === 'dark' ? 'light' : 'dark'; savePrefs(); render(); return; }
   if (act === 'settheme') { state.theme = el.dataset.theme; savePrefs(); render(); return; }
   if (act === 'tab') { state.tab = el.dataset.tab; state.drawer = null; render(); return; }
+  if (act === 'ntfSave') { ntfSaveToken(); return; }
+  if (act === 'ntfClear') { ntfClearToken(); return; }
   if (act === 'newsub') { state.tab = 'add'; render(); return; }
   if (act === 'filter') { state.filter = el.dataset.filter; render(); return; }
   if (act === 'refresh') { await refreshAll(); toast(t('c.stale', { t: relTime(state.lastLoad) })); return; }
@@ -8579,6 +8913,11 @@ document.addEventListener('submit', async (ev) => {
     } finally { setBusy(false); }
     return;
   }
+  if (form.dataset.form === 'notify') {
+    ev.preventDefault();
+    await ntfSend();
+    return;
+  }
   if (form.dataset.form === 'staffnew') {
     ev.preventDefault();
     const name = ($('#st-name').value || '').trim();
@@ -8644,6 +8983,28 @@ document.addEventListener('input', (ev) => {
   if (el.id === 'nu-user') {
     const p = $('#nu-email');
     if (p) p.textContent = t('add.emailWillBe', { email: (el.value.trim().toLowerCase() || '…') + '@' + CFG.domain });
+  }
+  if (el.id === 'ntf-title' || el.id === 'ntf-body') {
+    if (el.id === 'ntf-title') state.ntfTitle = el.value; else state.ntfBody = el.value;
+    if (state.ntfRun && state.ntfRun.phase === 'ok') {
+      state.ntfRun = null;
+      const mEl = $('#ntf-msg');
+      if (mEl) mEl.innerHTML = notifyResultHtml();
+    }
+    const tEl = $('#ntf-pv-t'); const bEl = $('#ntf-pv-b');
+    if (tEl) tEl.textContent = state.ntfTitle || t('ntf.titlePh');
+    if (bEl) bEl.textContent = state.ntfBody || t('ntf.bodyPh');
+    const tc = $('#ntf-tcount');
+    if (tc) {
+      tc.textContent = t('ntf.count', { n: state.ntfTitle.length, max: NTF.title });
+      tc.classList.toggle('bad', state.ntfTitle.length > NTF.title);
+    }
+    const bc = $('#ntf-count');
+    if (bc) {
+      const bytes = ntfBytes(state.ntfBody);
+      bc.textContent = t('ntf.count', { n: state.ntfBody.length, max: NTF.body }) + ' · ' + t('ntf.bytes', { n: bytes, max: NTF.bytes });
+      bc.classList.toggle('bad', state.ntfBody.length > NTF.body || bytes > NTF.bytes);
+    }
   }
   if (el.id === 'cq') {
     state.courseSearch = el.value;
