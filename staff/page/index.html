@@ -507,14 +507,14 @@ const I18N = {
   ar: {
     'app.name': 'M.Shaban Admin',
     
-    'login.title': 'دخول الموظفين',
+    'login.title': 'دخول الستاف',
     'login.welcome': 'مرحبا بك في صفحة التحكم',
     'login.intro': 'اكتب اسم المستخدم والباسورد اللي الأدمن عملك بيهم.',
     'login.user': 'اسم المستخدم',
     'login.pass': 'الباسورد',
     'login.go': 'دخول',
     'login.busy': 'بيدخل…',
-    'login.nostaff': 'الحساب ده مش موظف أو متوقف. كلّم الأدمن.',
+    'login.nostaff': 'الحساب ده مش من الستاف أو متوقف. كلّم الأدمن.',
     'upd.title': 'فيه إصدار جديد',
     'upd.body': 'عندك {cur} — والجديد {v}',
     'upd.go': 'تحديث',
@@ -984,13 +984,8 @@ const I18N = {
 
 /* ---------- «المنتهي» (1.4.0) ---------- */
 Object.assign(I18N.ar, {
-  'nav.expired': 'المنتهي',
-  'exp.intro': 'الطلاب اللي عدّى تاريخ اشتراكهم. القاعدة: الحساب منتهي لما التاريخ موجود وعدّى، والطالب الموقوف حالة تانية لوحده ومش بيتحسب هنا، عشان الرقم في التاب وفوق الجدول والجدول يبقى رقم واحد.',
-  'exp.count': '{n} طالب منتهي',
-  'exp.empty': 'مفيش طلاب منتهيين.',
-  'exp.loading': 'بيتحمّل الباقي…',
-  'exp.col.ago': 'منتهي من',
-  'exp.ago': '{n} يوم',
+  'left.expired': 'منتهي من {n} يوم',
+  'left.days': 'باقي {n} يوم',
   'exp.agoToday': 'خلص النهاردة',
   'exp.renew': 'تجديد',
   'exp.renew.title': 'تجديد — {name}',
@@ -1009,13 +1004,8 @@ Object.assign(I18N.ar, {
   'exp.renew.save': 'تجديد',
 });
 Object.assign(I18N.en, {
-  'nav.expired': 'Expired',
-  'exp.intro': 'Students whose subscription date has passed. The rule: expired means the date exists and has gone by; a student you suspended is a different state and is not counted here, so the tab, the line above the table and the table itself carry one number.',
-  'exp.count': '{n} expired',
-  'exp.empty': 'No expired students.',
-  'exp.loading': 'loading the rest…',
-  'exp.col.ago': 'Ended',
-  'exp.ago': '{n} days ago',
+  'left.expired': 'ended {n} days ago',
+  'left.days': '{n} days left',
   'exp.agoToday': 'ended today',
   'exp.renew': 'Renew',
   'exp.renew.title': 'Renew — {name}',
@@ -1063,7 +1053,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.4.0',
+  version: '1.4.1',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -3009,19 +2999,18 @@ function errBox(e, label) {
 function shell() {
   const nav = [
     ['subs', t('nav.subs'), state.subs.length],
-    ['expired', t('nav.expired'), expiredSubs().length],
     ['add', t('nav.add'), null],
     ['log', t('nav.log'), null],
     ['me', t('nav.me'), null],
     ['support', t('nav.support'), null],
   ];
-  const titles = { subs: t('nav.subs'), expired: t('nav.expired'), add: t('add.title'), log: t('log.title'), me: t('nav.me'), support: t('nav.support') };
+  const titles = { subs: t('nav.subs'), add: t('add.title'), log: t('log.title'), me: t('nav.me'), support: t('nav.support') };
   return `
   <div class="shell">
     <aside class="side">
       <div class="brand"><div class="mark">${esc(initials(state.staff.name))}</div><div><h1>${esc(state.staff.name || t('app.name'))}</h1></div></div>
       <nav class="nav">
-        ${nav.map(([k, label, n]) => `<button class="${state.view === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${esc(label)}${n ? `<span class="count ${k === 'expired' ? 'warn' : ''}">${n}</span>` : ''}</button>`).join('')}
+        ${nav.map(([k, label, n]) => `<button class="${state.view === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${esc(label)}${n ? `<span class="count">${n}</span>` : ''}</button>`).join('')}
       </nav>
     </aside>
     <main class="main">
@@ -3035,7 +3024,7 @@ function shell() {
         </button>
       </div>
       <div class="content">
-        ${state.view === 'subs' ? subsView() : state.view === 'expired' ? expiredView() : state.view === 'add' ? addView() : state.view === 'log' ? logView() : state.view === 'support' ? supportView() : meView()}
+        ${state.view === 'subs' ? subsView() : state.view === 'add' ? addView() : state.view === 'log' ? logView() : state.view === 'support' ? supportView() : meView()}
       </div>
     </main>
   </div>
@@ -3118,7 +3107,13 @@ function rowView(s) {
   const badge = st === 'active' ? `<span class="badge ok">${esc(t('st.active'))}</span>`
     : st === 'off' ? `<span class="badge mute">${esc(t('st.off'))}</span>`
       : `<span class="badge bad">${esc(t('st.expired'))}</span>`;
-  const left = d == null ? '—' : (d < 0 ? `<span class="badge bad">${esc(String(-d))} ${esc(t('days'))}</span>` : `${d} ${esc(t('days'))}`);
+  /* one cell, three meanings: how long ago it ran out for a منتهي row, what is
+     left for an active row, and for a suspended row exactly what it showed
+     before — a suspended student is not «منتهي» whatever his date says. */
+  const left = d == null ? '—'
+    : st === 'expired' ? `<span class="badge bad">${esc(t('left.expired', { n: String(-d) }))}</span>`
+      : st === 'off' ? (d < 0 ? `<span class="badge bad">${esc(String(-d))} ${esc(t('days'))}</span>` : `${d} ${esc(t('days'))}`)
+        : esc(t('left.days', { n: String(d) }));
   const pkgs = (s.packages || []).join(', ') || '—';
   const dev = Number(s.maxDevices || 1);
   return `<tr data-id="${esc(s._id)}">
@@ -3130,6 +3125,7 @@ function rowView(s) {
     <td class="small">${left}</td>
     <td class="c small"><span class="mono">${dev}</span></td>
     <td class="acts">
+      <button class="btn sm primary" data-act="renew" data-id="${esc(s._id)}">${esc(t('exp.renew'))}</button>
       <button class="btn sm ghost" data-act="until" data-id="${esc(s._id)}">${esc(t('act.until'))}</button>
       <button class="btn sm ghost" data-act="pkgs" data-id="${esc(s._id)}">${esc(t('act.pkgs'))}</button>
       <button class="btn sm ghost" data-act="subdev" data-id="${esc(s._id)}">${esc(t('act.dev'))}</button>
@@ -3153,50 +3149,15 @@ function subsLine() {
 /* ============================================================
    «المنتهي» — the students whose date has passed.
    One rule: منتهي = `until` exists and daysLeft < 0. A student the employee
-   suspended is a different state and is not counted here, so the number on the
-   tab, the line above the table and the table itself always agree.
+   suspended is a different state and is not counted here, so the «منتهي»
+   filter, the state badge and the expired-ago column always agree. There is no
+   screen of its own: the subscribers list filtered on «منتهي» carries the
+   renewal button and the expired-ago column.
    Only students inside this employee's packages are visible: the server
    refuses the rest, so nothing is filtered out here.
    ============================================================ */
 function expiredSubs() {
   return state.subs.filter((s) => subState(s) === 'expired');
-}
-
-function expiredAgo(until) {
-  const d = daysLeft(until);
-  if (d == null) return '—';
-  if (d === 0) return t('exp.agoToday');
-  return t('exp.ago', { n: String(-d) });
-}
-
-function expiredView() {
-  const rows = expiredSubs();
-  const left = Object.keys(state.subNext || {}).some((k) => state.subNext[k]);
-  return `
-  <div class="banner info">${esc(t('exp.intro'))}</div>
-  ${state.errs && state.errs.subs ? `<div class="banner warn">${esc(t('subs.partial'))}</div>` : ''}
-  <div class="toolbar">
-    <span class="hint">${esc(t('exp.count', { n: String(rows.length) }))}</span>
-    ${state.searchBusy || left ? `<span class="hint">${esc(t('exp.loading'))}</span>` : ''}
-  </div>
-  <div class="panel tablewrap">
-    <table>
-      <thead><tr>
-        <th>${esc(t('th.name'))}</th><th>${esc(t('th.user'))}</th><th>${esc(t('th.pkgs'))}</th>
-        <th>${esc(t('th.until'))}</th><th>${esc(t('exp.col.ago'))}</th><th>${esc(t('th.act'))}</th>
-      </tr></thead>
-      <tbody>
-        ${rows.length ? rows.map((s) => `<tr data-id="${esc(s._id)}">
-          <td class="strong">${esc(s.name || '—')}</td>
-          <td class="mono small" dir="ltr">${esc(String(s._id || '').split('@')[0])}</td>
-          <td class="small">${esc((s.packages || []).join(', ') || '—')}</td>
-          <td class="small">${esc(fmtDayNice(s.until))}</td>
-          <td class="small">${esc(expiredAgo(s.until))}</td>
-          <td class="acts"><button class="btn sm primary" data-act="renew" data-id="${esc(s._id)}">${esc(t('exp.renew'))}</button></td>
-        </tr>`).join('') : `<tr><td colspan="6" class="empty">${esc(t('exp.empty'))}</td></tr>`}
-      </tbody>
-    </table>
-  </div>`;
 }
 
 /* ---------- add ---------- */
@@ -3583,7 +3544,7 @@ function wire() {
   });
 
   app.onclick = (e) => {
-    const b = e.target.closest('[data-act],[data-m],[data-rm]');
+    const b = e.target.closest('[data-act],[data-m],[data-rm],[data-fst]');
     if (!b) return;
     if (b.dataset.rm) {
       const md = state.modal || {};
