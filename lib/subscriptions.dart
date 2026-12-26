@@ -1866,7 +1866,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           children: [
             IconButton(
               tooltip: ar ? 'رجوع' : 'Back',
-              icon: Icon(Icons.arrow_forward_rounded, size: 20, color: c.text),
+              // Right, in RTL: this is the way back, and a directional icon
+              // would be mirrored to point the other way.
+              icon: Icon(Icons.arrow_forward_rounded,
+                  size: 20,
+                  color: c.text,
+                  textDirection: TextDirection.ltr),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
             Text(
@@ -2115,8 +2120,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             onSubscribe: () => _subscribeSheet(),
           ),
         const SizedBox(height: 16),
-        _catalogHeading(c),
-        const SizedBox(height: 10),
+        // The heading belongs to the signed-out screen alone: the two account
+        // headers already say what the shelf is.
+        if (me == null) ...[
+          _catalogHeading(c),
+          const SizedBox(height: 10),
+        ],
         _filterRow(c, s, packages),
         const SizedBox(height: 14),
         if (_subs.courses.isEmpty)
@@ -2846,34 +2855,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         ],
                       ),
                     ),
-                  ),
-                )
-              else
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: const BoxDecoration(
-                            color: Color(0xFF30D158), shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        ar ? 'نشط' : 'Active',
-                        style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white),
-                      ),
-                    ],
                   ),
                 ),
               IconButton(
