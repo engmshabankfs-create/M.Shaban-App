@@ -2160,40 +2160,61 @@ jobs:
         # runner - install, start it, run the same installer over it while it
         # runs - and fails if the installer could not close the app or did not
         # replace its files. Nothing else in this job ever ran the installer.
+        #
+        # Wait-Process, never Start-Process -Wait: -Wait waits for the whole
+        # process tree, and the installer starts the app at the end of [Run],
+        # so -Wait sat on a running app for ever and hung the job.
         shell: pwsh
+        timeout-minutes: 12
         run: |
+          $ErrorActionPreference = "Stop"
+          function Run-Setup {
+            param([string]$setup, [string[]]$arguments, [string]$name)
+            $p = Start-Process -FilePath $setup -PassThru -ArgumentList $arguments
+            try {
+              Wait-Process -Id $p.Id -Timeout 300 -ErrorAction Stop
+            } catch {
+              Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+              throw "$name did not finish in five minutes"
+            }
+            $p.Refresh()
+            Write-Host "$name exit code: $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) { throw "$name failed with $($p.ExitCode)" }
+          }
           $setup = (Get-ChildItem -Recurse -Filter "M.Shaban-Setup.exe" | Select-Object -First 1).FullName
           if (-not $setup) { throw "no installer to test" }
           Write-Host "installer: $setup"
           $dir = Join-Path $env:TEMP "ms-update-test"
           Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
-          $first = Start-Process -FilePath $setup -PassThru -Wait `
-            -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir"
-          if ($first.ExitCode -ne 0) { throw "the first install failed with $($first.ExitCode)" }
+          Run-Setup -setup $setup -name "the first install" `
+            -arguments @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir")
           $exe = Join-Path $dir "m_shaban_app.exe"
           if (-not (Test-Path $exe)) { throw "the installer produced no exe in $dir" }
           $before = (Get-Item $exe).LastWriteTimeUtc
           # The app he updates is a running app, not a closed one.
+          Get-Process -Name "m_shaban_app" -ErrorAction SilentlyContinue | Stop-Process -Force
           $app = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 8
+          $app.Refresh()
           if ($app.HasExited) { throw "the installed app did not stay up" }
           $log = Join-Path $env:TEMP "ms-update-setup.log"
           Remove-Item -Force $log -ErrorAction SilentlyContinue
-          $second = Start-Process -FilePath $setup -PassThru -Wait `
-            -ArgumentList "/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS","/RESTARTAPPLICATIONS","/LOG=$log","/DIR=$dir"
+          Run-Setup -setup $setup -name "the update over a running copy" -arguments @(
+            "/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS",
+            "/RESTARTAPPLICATIONS","/LOG=$log","/DIR=$dir")
           if (Test-Path $log) {
-            Write-Host "--- setup log ---"
+            Write-Host "--- setup log (last 25 lines) ---"
             Get-Content $log | Select-Object -Last 25 | ForEach-Object { Write-Host "  $_" }
           } else {
             Write-Host "::warning::the installer wrote no log"
           }
-          if ($second.ExitCode -ne 0) { throw "the update install failed with $($second.ExitCode)" }
           $app.Refresh()
           if (-not $app.HasExited) {
             throw "the installer did not close the running app, so it cannot replace its files"
           }
           $after = (Get-Item $exe).LastWriteTimeUtc
           if ($after -le $before) { throw "the files were not replaced: the exe still carries $after" }
+          Get-Process -Name "m_shaban_app" -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host "update over a running copy: the installer closed the app and replaced its files"
 
       - name: Upload the Windows build
