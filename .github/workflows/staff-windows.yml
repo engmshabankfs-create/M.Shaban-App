@@ -117,11 +117,15 @@ jobs:
         # exactly the delivered page, byte for byte, and says which one.
         shell: pwsh
         run: |
+          # A Flutter build keeps its assets inside data\flutter_assets, not
+          # beside the exe: that is where the page the app serves is.
+          $packed = "staff\dist\M.Shaban\data\flutter_assets\assets\staff\index.html"
+          if (-not (Test-Path $packed)) { Write-Host "::error::the page is not inside the packaged app ($packed)"; exit 1 }
           $a = (Get-FileHash staff\page\index.html -Algorithm SHA256).Hash.ToLower()
-          $b = (Get-FileHash staff\dist\M.Shaban\index.html -Algorithm SHA256).Hash.ToLower()
+          $b = (Get-FileHash $packed -Algorithm SHA256).Hash.ToLower()
           Write-Host "page delivered : $a"
           Write-Host "page packaged  : $b"
-          Write-Host ("page bytes     : {0}" -f (Get-Item staff\dist\M.Shaban\index.html).Length)
+          Write-Host ("page bytes     : {0}" -f (Get-Item $packed).Length)
           if ($a -ne $b) { Write-Host "::error::the packaged page is not the delivered page"; exit 1 }
 
       - name: Build the installer
