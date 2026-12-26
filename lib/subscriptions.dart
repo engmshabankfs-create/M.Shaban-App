@@ -2411,6 +2411,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   /// One row: the chips scroll in their own strip, and the search field sits at
   /// the end of the row and never moves or shrinks.
   Widget _filterRow(AppColors c, S s, List<Package> packages) {
+    // Newest first: the admin gives a new package max(order) + 1 by default, so
+    // the highest order is the one added last. (That number is an editable
+    // field, so a hand-set order wins over recency - there is no createdAt.)
+    final ordered = [...packages]..sort((a, b) => b.order.compareTo(a.order));
     final chips = <Widget>[
       _chip(
         c,
@@ -2420,7 +2424,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         count: _subs.courses.length,
         icon: Icons.grid_view_rounded,
       ),
-      for (final p in packages)
+      for (final p in ordered)
         _chip(
           c,
           p.title.isEmpty ? p.id : p.title,
