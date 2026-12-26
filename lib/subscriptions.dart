@@ -2206,10 +2206,22 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   /// the end of the row and never moves or shrinks.
   Widget _filterRow(AppColors c, S s, List<Package> packages) {
     final chips = <Widget>[
-      _chip(c, ar ? 'الكل' : 'All', _pkg.isEmpty, () => setState(() => _pkg = '')),
+      _chip(
+        c,
+        ar ? 'الكل' : 'All',
+        _pkg.isEmpty,
+        () => setState(() => _pkg = ''),
+        count: _subs.courses.length,
+        icon: Icons.grid_view_rounded,
+      ),
       for (final p in packages)
-        _chip(c, p.title.isEmpty ? p.id : p.title, _pkg == p.id,
-            () => setState(() => _pkg = _pkg == p.id ? '' : p.id)),
+        _chip(
+          c,
+          p.title.isEmpty ? p.id : p.title,
+          _pkg == p.id,
+          () => setState(() => _pkg = _pkg == p.id ? '' : p.id),
+          count: _subs.courses.where((x) => x.package == p.id).length,
+        ),
     ];
     return Row(
       children: [
@@ -2265,25 +2277,43 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  Widget _chip(AppColors c, String label, bool on, VoidCallback tap) {
+  Widget _chip(AppColors c, String label, bool on, VoidCallback tap,
+      {int? count, IconData? icon}) {
+    final fg = on ? Colors.white : c.text;
     return GestureDetector(
       onTap: tap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
           color: on ? const Color(0xFF0A84FF) : c.card,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: on ? const Color(0xFF0A84FF) : c.separator),
         ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: on ? Colors.white : c.text,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (count != null) ...[
+              Text(
+                '$count',
+                style: TextStyle(
+                    fontSize: 11.5, fontWeight: FontWeight.w800, color: fg),
+              ),
+              const SizedBox(width: 5),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 11.5, fontWeight: FontWeight.w700, color: fg),
+              ),
+            ),
+            if (icon != null) ...[
+              const SizedBox(width: 5),
+              Icon(icon, size: 13, color: fg),
+            ],
+          ],
         ),
       ),
     );
@@ -2359,8 +2389,27 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         color: Colors.white),
                   ),
                 ),
-                if (course.lessons > 0)
+                if (course.package.isNotEmpty)
                   Positioned(
+                    left: 10,
+                    top: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        _packageName(course.package),
+                        style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white),
+                      ),
+                    ),
+                  ),
+                Positioned(
                     right: 10,
                     top: 10,
                     child: Container(
@@ -2412,7 +2461,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
               children: [
                 Expanded(
                   child: Text(
@@ -2422,7 +2474,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: c.text),
                   ),
@@ -2456,10 +2508,33 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 ),
               ],
             ),
+            // No progress bar and no lesson tracking: he does not want one.
+            // The card says what it is and what it needs.
+            if (!open || course.lessons == 0) ...[
+              const SizedBox(height: 7),
+              Text(
+                open
+                    ? (ar ? 'لا توجد دروس' : 'No lessons yet')
+                    : (ar
+                        ? 'اشترك عشان تفتح الدروس'
+                        : 'Subscribe to open the lessons'),
+                style: TextStyle(fontSize: 10.5, color: c.secondary),
+              ),
+            ],
+              ],
+            ),
           ),
         ],
       ),
     );
+  }
+
+  /// The name of a package, for the chip a course card wears.
+  String _packageName(String id) {
+    for (final p in _subs.packages) {
+      if (p.id == id) return p.title.isEmpty ? id : p.title;
+    }
+    return id;
   }
 
   /// The blue card: who he is, that the account is live, until when, and the
@@ -2472,7 +2547,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       _tile(c, ar ? 'باكدجات' : 'Packages', '$packages'),
       _tile(c, ar ? 'كورسات' : 'Courses', '$courses'),
       _tile(c, ar ? 'دروس' : 'Lessons', '$lessons'),
-      _tile(c, ar ? 'أيام متبقية' : 'Days left', '$days'),
+      // No subscription, no days: the mock has three tiles there and four
+      // here, and a «0 أيام متبقية» tile next to «مش مشترك» is noise.
+      if (onSubscribe == null)
+        _tile(c, ar ? 'أيام متبقية' : 'Days left', '$days'),
     ];
     return LayoutBuilder(
       builder: (context, box) {

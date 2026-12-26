@@ -133,6 +133,10 @@ Future<void> _render(WidgetTester tester, Subscriptions subs, String name,
   await tester.runAsync(_fonts);
   await tester.pumpWidget(MaterialApp(
     debugShowCheckedModeBanner: false,
+    // The app runs RTL in Arabic; without this the picture is mirrored and
+    // nothing that starts at the right ends up there.
+    builder: (context, child) =>
+        Directionality(textDirection: TextDirection.rtl, child: child!),
     theme: ThemeData(
       colorSchemeSeed: const Color(0xFF0A84FF),
       useMaterial3: true,
