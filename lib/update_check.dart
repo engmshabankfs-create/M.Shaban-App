@@ -245,6 +245,37 @@ Directory _targetDir() {
   return Directory('${Directory.systemTemp.path}/updates');
 }
 
+/// The update already on the phone for this version, when it is still the one
+/// the release published.
+///
+/// A download is never repeated for nothing: a failed install, «حاول تاني», or
+/// the next launch reuse the same file, checked against the release's size and
+/// sha256 before it is trusted. A file for another version, or one that no
+/// longer matches, is deleted here so the download starts clean.
+Future<File?> cachedUpdate(AppUpdate update) async {
+  try {
+    final dir = _targetDir();
+    final name = _onWindows
+        ? 'M.Shaban-Setup-${update.version}.exe'
+        : 'M.Shaban-${update.version}.apk';
+    final file = File('${dir.path}/$name');
+    if (!await file.exists()) return null;
+    if (await file.length() == 0) return null;
+    final ok = _onWindows
+        ? await _looksLikeTheRelease(file, update)
+        : await _apkMatchesRelease(file, update);
+    if (!ok) {
+      try {
+        await file.delete();
+      } catch (_) {}
+      return null;
+    }
+    return file;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Downloads the new build and reports 1..100 as it goes.
 Future<File> downloadAppUpdate(
   AppUpdate update, {
@@ -319,12 +350,16 @@ Future<bool> _apkMatchesRelease(File file, AppUpdate update) async {
   }
 }
 
-/// Writes the APK into Android's own installer session and commits it. The
-/// system copies the bytes into its own staging area before any prompt
-/// appears, so a long PIN or fingerprint step cannot lose the file, and the
-/// download on the phone is free to go the moment this returns.
+/// Hands the APK to the phone's own installer.
 ///
-/// Null when the session was committed; the reason when it could not be.
+/// The file is copied where the app's FileProvider serves it, and the installer
+/// is opened on that content:// URI: the system runs the install itself, which
+/// is the path that works whether he confirms with a fingerprint or with the
+/// PIN. A PackageInstaller session used to be committed here instead, and it
+/// was the session that failed at the PIN step with a status nobody could
+/// read.
+///
+/// Null when the installer opened; the reason when it could not be.
 Future<String?> _commitToInstaller(File file) async {
   try {
     await _native.invokeMethod<bool>('installApk', {'path': file.path});
@@ -332,37 +367,29 @@ Future<String?> _commitToInstaller(File file) async {
   } on PlatformException catch (e) {
     return e.message ?? e.code;
   } catch (_) {
-    return 'INSTALL_FAILED: the installer session did not open';
+    return 'INSTALL_FAILED: the installer did not open';
   }
 }
 
-/// Waits for the system's own answer on the install it is showing: the reason
-/// it refused, or null when it went through or said nothing we can read.
-Future<String?> _installOutcome() async {
-  try {
-    final outcome = await _native
-        .invokeMethod<String>('installOutcome')
-        .timeout(const Duration(minutes: 10));
-    if (outcome == null || outcome == 'ok') return null;
-    return outcome;
-  } catch (_) {
-    // The install screen stayed open, or the app was restarted while it ran:
-    // the version check on the next open is what speaks then.
-    return null;
-  }
-}
-
-/// Deletes downloads an earlier update left behind. The installer keeps its own
-/// copy the moment the session is committed, so nothing in that folder is
-/// needed twice. Android only: on Windows the folder is his Downloads.
-Future<void> sweepOldUpdates() async {
+/// Deletes downloads an earlier update left behind. The installer reads its own
+/// copy from the app's folder, so nothing in this one is needed twice. Android
+/// only: on Windows the folder is his Downloads.
+Future<void> sweepOldUpdates({
+  Duration olderThan = const Duration(days: 1),
+}) async {
   if (!_onAndroid) return;
   try {
     final dir = _targetDir();
     if (!await dir.exists()) return;
+    final now = DateTime.now();
     await for (final entry in dir.list()) {
       try {
-        await entry.delete(recursive: true);
+        // The file for the version on offer is what a retry installs from, so
+        // only files past their day are cleared.
+        final stat = await entry.stat();
+        if (now.difference(stat.modified) > olderThan) {
+          await entry.delete(recursive: true);
+        }
       } catch (_) {}
     }
   } catch (_) {}
@@ -579,10 +606,14 @@ Future<String?> _attemptUpdate(
   }
 
   try {
-    final file = await downloadAppUpdate(
-      update,
-      onProgress: (percent) => progress.value = percent,
-    );
+    // A file that already downloaded for this version is the file: nothing is
+    // fetched twice because an install was refused or he tapped retry.
+    final cached = await cachedUpdate(update);
+    final file = cached ??
+        await downloadAppUpdate(
+          update,
+          onProgress: (percent) => progress.value = percent,
+        );
     await closeProgress();
     if (!context.mounted) return null;
     if (_onWindows) {
@@ -624,15 +655,14 @@ Future<String?> _attemptUpdate(
       return w.badFile;
     }
     final refused = await _commitToInstaller(file);
-    // The session owns its copy from the moment it is committed, so the
-    // download does not stay on the phone.
-    try {
-      await file.delete();
-    } catch (_) {}
+    // The file stays on the phone on purpose: the installer reads its own copy
+    // from the app's folder, and a refused install or a retry reuses this one
+    // instead of downloading sixty megabytes again.
     if (refused != null) return w.installFailedWith(refused);
-    final reason = await _installOutcome();
-    if (reason == null) return null;
-    return w.installFailedWith(reason);
+    // The system is running the install now, and it says anything it has to
+    // say in its own screen. Nothing is waited on here: the version check on
+    // the next open is what speaks if it did not go through.
+    return null;
   } catch (_) {
     await closeProgress();
     return w.downloadFailed;
