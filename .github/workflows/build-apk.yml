@@ -2079,13 +2079,14 @@ jobs:
           ArchitecturesInstallIn64BitMode=x64
           PrivilegesRequired=lowest
           WizardStyle=modern
-          ; The app must stay open while it installs: the install screen he
-          ; approved is the only thing on screen, and closing the app would
-          ; leave an empty desktop for the length of the install. With this
-          ; off, Inno renames the files it cannot overwrite (restartreplace
-          ; below) instead of shutting the app down, and the app closes itself
-          ; when the setup is done.
-          CloseApplications=no
+          ; The installer closes the app, replaces its files and starts it
+          ; again. It has to: Windows will not let it replace a program that
+          ; is still running, and asking it to rename the files instead
+          ; (CloseApplications=no with restartreplace) left them for the next
+          ; reboot - which is why pressing تحديث closed the app and installed
+          ; nothing.
+          CloseApplications=yes
+          RestartApplications=yes
 
           [Languages]
           Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -2094,11 +2095,11 @@ jobs:
           Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
 
           [Files]
-          ; restartreplace: a file the running app still holds is renamed to
-          ; *.tmp and deleted at the next restart, so the install goes through
-          ; with the app open. The new build clears those files when it opens.
-          Source: "$src\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion restartreplace
-          Source: "course_video.ico"; DestDir: "{app}"; Flags: ignoreversion restartreplace
+          ; No restartreplace: a file deferred to the next reboot is a file
+          ; that never arrives, and the app came back on the old version after
+          ; every attempt. The installer closes the app instead, above.
+          Source: "$src\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+          Source: "course_video.ico"; DestDir: "{app}"; Flags: ignoreversion
 
           ; The lesson files are a type of their own on this machine: a name, a
           ; video nature, and the icon above. Without this Windows shows them
@@ -2152,6 +2153,48 @@ jobs:
           echo "installer size: $size bytes"
           test "$size" -gt 1000000 || { echo "::error::the installer is only $size bytes"; exit 1; }
           ls -l M.Shaban-Setup.exe
+
+      - name: Prove an update installs over a running copy
+        # The case that failed for him on 2026-12-27: press تحديث while the app
+        # is open, and nothing installs. This step does exactly that on the
+        # runner - install, start it, run the same installer over it while it
+        # runs - and fails if the installer could not close the app or did not
+        # replace its files. Nothing else in this job ever ran the installer.
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem -Recurse -Filter "M.Shaban-Setup.exe" | Select-Object -First 1).FullName
+          if (-not $setup) { throw "no installer to test" }
+          Write-Host "installer: $setup"
+          $dir = Join-Path $env:TEMP "ms-update-test"
+          Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+          $first = Start-Process -FilePath $setup -PassThru -Wait `
+            -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir"
+          if ($first.ExitCode -ne 0) { throw "the first install failed with $($first.ExitCode)" }
+          $exe = Join-Path $dir "m_shaban_app.exe"
+          if (-not (Test-Path $exe)) { throw "the installer produced no exe in $dir" }
+          $before = (Get-Item $exe).LastWriteTimeUtc
+          # The app he updates is a running app, not a closed one.
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 8
+          if ($app.HasExited) { throw "the installed app did not stay up" }
+          $log = Join-Path $env:TEMP "ms-update-setup.log"
+          Remove-Item -Force $log -ErrorAction SilentlyContinue
+          $second = Start-Process -FilePath $setup -PassThru -Wait `
+            -ArgumentList "/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS","/RESTARTAPPLICATIONS","/LOG=$log","/DIR=$dir"
+          if (Test-Path $log) {
+            Write-Host "--- setup log ---"
+            Get-Content $log | Select-Object -Last 25 | ForEach-Object { Write-Host "  $_" }
+          } else {
+            Write-Host "::warning::the installer wrote no log"
+          }
+          if ($second.ExitCode -ne 0) { throw "the update install failed with $($second.ExitCode)" }
+          $app.Refresh()
+          if (-not $app.HasExited) {
+            throw "the installer did not close the running app, so it cannot replace its files"
+          }
+          $after = (Get-Item $exe).LastWriteTimeUtc
+          if ($after -le $before) { throw "the files were not replaced: the exe still carries $after" }
+          Write-Host "update over a running copy: the installer closed the app and replaced its files"
 
       - name: Upload the Windows build
         # Always: the portable zip is worth keeping even on a run where the

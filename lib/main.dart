@@ -951,6 +951,10 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     // bell - not only the next cold start, which may be days away.
     if (!mounted) return;
     AppScope.of(context).drainPushNotices();
+    // And the update he was sent to the browser for is in front of him again
+    // the moment he comes back: «تحميل خارجي» used to be a way to keep using
+    // the old build until the next half-hour check.
+    unawaited(maybeShowAppUpdate(context, ar: AppScope.of(context).ar));
   }
 
   Timer? _updateFirst;

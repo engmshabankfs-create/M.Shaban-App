@@ -591,8 +591,10 @@ Future<String?> _attemptUpdate(
         } catch (_) {}
         return w.badFile;
       }
-      if (!await _launchInstaller(file)) return w.installFailed;
-      await Future<void>.delayed(const Duration(milliseconds: 600));
+      final setup = await _launchInstaller(file);
+      if (setup == null) return w.installFailed;
+      // The wizard is on screen; this copy is a Program Files install, so it
+      // is Inno's own window that finishes the job and asks for the close.
       exit(0);
     }
     // A phone that installed the old split build cannot take one universal
@@ -658,26 +660,33 @@ Future<bool> _looksLikeTheRelease(File file, AppUpdate update) async {
 /// [silent] is the per-user copy's own path: no wizard, no questions, and the
 /// installer starts the new build itself. It is only ever used where the app
 /// can write its own folder, so Windows shows no permission prompt either.
-Future<bool> _launchInstaller(File file, {bool silent = false}) async {
+Future<Process?> _launchInstaller(File file, {bool silent = false}) async {
   try {
     final dir = File(Platform.resolvedExecutable).parent.path;
     final installed = File('$dir\\unins000.exe').existsSync();
     final args = installed ? <String>[] : <String>['/DIR=$dir'];
     if (silent) {
-      // /NOCLOSEAPPLICATIONS is what lets the install screen stay up: the
-      // installer renames the files it cannot overwrite instead of shutting
-      // the app down mid-update, and the app closes itself when it is done.
-      args.addAll(const [
-        '/VERYSILENT',
+      // The installer closes the app itself (/CLOSEAPPLICATIONS) and starts it
+      // again when it is done. That is the only way this can work: Windows
+      // will not let an installer replace a program that is still running, and
+      // asking it to rename the files instead (/NOCLOSEAPPLICATIONS with
+      // restartreplace) left them for the next reboot - which is why pressing
+      // تحديث closed the app and changed nothing.
+      final log = _windowsStateDir()?.path ?? dir;
+      args.addAll(<String>[
+        '/SILENT',
         '/SUPPRESSMSGBOXES',
         '/NORESTART',
-        '/NOCLOSEAPPLICATIONS',
+        '/CLOSEAPPLICATIONS',
+        '/RESTARTAPPLICATIONS',
+        '/LOG=$log\\setup.log',
       ]);
     }
-    await Process.start(file.path, args, mode: ProcessStartMode.detached);
-    return true;
+    // Not detached: the exit code is the only proof the install happened, and
+    // a detached child cannot be waited for.
+    return await Process.start(file.path, args);
   } catch (_) {
-    return false;
+    return null;
   }
 }
 
@@ -737,15 +746,22 @@ Future<String?> _windowsSelfUpdate(
   AppUpdate update,
   _Words w,
 ) async {
-  final screen = await showInstallScreen(
+  final screen = await showUpdateProgress(
     context,
     ar: w.ar,
     from: kAppVersion,
     to: update.version,
   );
-  _updateLog('update ${kAppVersion} -> ${update.version}: screen up');
+  _updateLog('update ${kAppVersion} -> ${update.version}: window up');
   try {
-    final file = await downloadAppUpdate(update, onProgress: (_) {}, silent: true);
+    // The download first, counted from the bytes that arrive. The window used
+    // to come up straight into "installing" and skip this, which made a slow
+    // download look like a hung install.
+    final file = await downloadAppUpdate(
+      update,
+      onProgress: (percent) => screen.download.value = percent,
+      silent: true,
+    );
     _updateLog('update: downloaded ${await file.length()} bytes');
     if (!await _looksLikeTheRelease(file, update)) {
       try {
@@ -756,13 +772,32 @@ Future<String?> _windowsSelfUpdate(
       return w.badFile;
     }
     _updateLog('update: the file matches the release');
-    if (!await _launchInstaller(file, silent: true)) {
+    // The hand-over: the download is done, the installer takes the window.
+    screen.install.value = 100;
+    screen.installing.value = true;
+    final setup = await _launchInstaller(file, silent: true);
+    if (setup == null) {
       _updateLog('update: failed - the setup did not start');
       screen.close();
       return w.installFailed;
     }
-    _updateLog('update: setup started under the screen, closing for it');
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    _updateLog('update: setup started, waiting for it');
+    // The installer closes this app to replace its files; the wait is for the
+    // case where it does not have to. A setup that never answers is a failure,
+    // not a reason to hang on the window for ever.
+    final code = await setup.exitCode
+        .timeout(const Duration(minutes: 6), onTimeout: () {
+      try {
+        setup.kill();
+      } catch (_) {}
+      return -1;
+    });
+    _updateLog('update: setup exited with $code');
+    if (code != 0) {
+      screen.close();
+      return w.installFailed;
+    }
+    screen.close();
     exit(0);
   } catch (e) {
     _updateLog('update: failed - $e');

@@ -1,154 +1,184 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'window_fullscreen.dart';
-
-/// The Windows install screen he chose (design 6): the whole screen is the
-/// app's navy, one arc turns around the app's own mark, and there is nothing
-/// to press and nothing to read but one sentence.
+/// The window that runs an update, in the app's own language: the mark, the
+/// two versions, one line, a bar and a number.
 ///
-/// There is no percentage anywhere, on purpose. The download could be counted,
-/// but Windows' own installer reports no progress at all, so a number here
-/// would be invented for the half of the job that cannot be measured. A turn
-/// that never stops says "working" without ever lying about how far along it
-/// is.
-class InstallScreen extends StatefulWidget {
-  const InstallScreen({
+/// It is a window the size of a window, not the whole screen. The first
+/// version of this took the screen over and he said it frightened him: a full
+/// screen with nothing on it reads as a crash, not as progress.
+///
+/// Two phases, both counted. The download is counted from the bytes that
+/// arrived. The install is counted from what the installer has unpacked into
+/// its own temporary folder, against the size of the copy on disk - a real
+/// quantity, not a timer pretending to be one. Windows will not let an
+/// installer replace a running program, so the app closes when the installer
+/// needs it and the new build opens by itself.
+class UpdateProgressScreen extends StatefulWidget {
+  const UpdateProgressScreen({
     super.key,
     required this.ar,
     required this.from,
     required this.to,
+    required this.state,
   });
 
-  /// The language the app is in. The screen follows it, never both at once.
   final bool ar;
   final String from;
   final String to;
+  final UpdateProgress state;
 
   @override
-  State<InstallScreen> createState() => _InstallScreenState();
+  State<UpdateProgressScreen> createState() => _UpdateProgressScreenState();
 }
 
-class _InstallScreenState extends State<InstallScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _turn = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1150),
-  )..repeat();
-
-  @override
-  void initState() {
-    super.initState();
-    // The whole screen is the message, so the window gives up its frame for as
-    // long as this is up. Whoever closes this screen puts it back.
-    WindowFullscreen.set(true);
-  }
-
-  @override
-  void dispose() {
-    _turn.dispose();
-    WindowFullscreen.set(false);
-    super.dispose();
-  }
-
-  String get _title => widget.ar ? 'بيتثبّت دلوقتي' : 'Installing now';
-  String get _lead => widget.ar
-      ? 'التحميل خلص، وبيتم تثبيت النسخة الجديدة على الجهاز.'
-      : 'The download is done. The new version is being installed on this PC.';
-  String get _foot => widget.ar
-      ? 'البرنامج هيقفل لوحده ويفتح على النسخة الجديدة.'
-      : 'The app closes by itself and opens on the new version.';
-
+class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
   @override
   Widget build(BuildContext context) {
-    // The window is full screen on his PC, but the same screen has to survive a
-    // smaller one without overflowing, so every size follows the height.
-    final height = MediaQuery.sizeOf(context).height;
-    final s = (height / 900).clamp(0.66, 1.2);
-
-    return Scaffold(
-      backgroundColor: const Color(0xFF050B14),
-      body: PopScope(
-        canPop: false,
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF050B14), Color(0xFF0B2240), Color(0xFF123C6E)],
-              stops: [0.0, 0.55, 1.0],
+    final ar = widget.ar;
+    final s = widget.state;
+    return PopScope(
+      canPop: false,
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 40),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF050B14), Color(0xFF0B2240), Color(0xFF123C6E)],
+                stops: [0.0, 0.55, 1.0],
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x66000000),
+                  blurRadius: 40,
+                  offset: Offset(0, 16),
+                ),
+              ],
             ),
-          ),
-          child: SizedBox.expand(
-            child: Stack(
-              children: [
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(26, 24, 26, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      _Spinner(turn: _turn, size: 280 * s),
-                      SizedBox(height: 40 * s),
-                      Text(
-                        _title,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: 'SFArabic',
-                          fontSize: 40 * s,
-                          fontWeight: FontWeight.w700,
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
                           color: Colors.white,
-                          height: 1.25,
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                      ),
-                      SizedBox(height: 14 * s),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: 560 * s),
-                        child: Text(
-                          _lead,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'SFArabic',
-                            fontSize: 16 * s,
-                            height: 1.75,
-                            color: Colors.white.withValues(alpha: 0.65),
+                        padding: const EdgeInsets.all(6),
+                        child: Image.asset(
+                          'assets/logo.png',
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.system_update_alt_rounded,
+                            size: 24,
+                            color: Color(0xFF0B3A66),
                           ),
                         ),
                       ),
-                      SizedBox(height: 22 * s),
-                      // Both versions read left to right whatever the app's
-                      // language is: they are numbers, not words.
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          '${widget.from}   →   ${widget.to}',
-                          style: TextStyle(
-                            fontFamily: 'SFArabic',
-                            fontSize: 13 * s,
-                            letterSpacing: 0.8,
-                            color: Colors.white.withValues(alpha: 0.42),
-                          ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              ar ? 'تحديث M.Shaban' : 'M.Shaban update',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'SFArabic',
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            // Both numbers read left to right whatever the
+                            // app's direction is: a version is a number.
+                            Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                '${widget.from}  →  ${widget.to}',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: 'SFArabic',
+                                  fontSize: 12.5,
+                                  color: Colors.white.withValues(alpha: 0.6),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 46 * s,
-                  child: Text(
-                    _foot,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'SFArabic',
-                      fontSize: 13.5 * s,
-                      color: Colors.white.withValues(alpha: 0.36),
+                  const SizedBox(height: 24),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: s.installing,
+                    builder: (context, installing, _) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          installing
+                              ? (ar ? 'بيتثبّت دلوقتي' : 'Installing now')
+                              : (ar
+                                  ? 'بيتحمّل التحديث'
+                                  : 'Downloading the update'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'SFArabic',
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        if (installing)
+                          ValueListenableBuilder<int?>(
+                            valueListenable: s.install,
+                            builder: (context, value, _) =>
+                                _Bar(value: value, ar: ar),
+                          )
+                        else
+                          ValueListenableBuilder<int>(
+                            valueListenable: s.download,
+                            builder: (context, value, _) =>
+                                _Bar(value: value, ar: ar),
+                          ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  Text(
+                    ar
+                        ? 'البرنامج هيقفل لوحده ويفتح على النسخة الجديدة.'
+                        : 'The app closes by itself and opens on the new version.',
+                    maxLines: 2,
+                    style: TextStyle(
+                      fontFamily: 'SFArabic',
+                      fontSize: 12,
+                      height: 1.6,
+                      color: Colors.white.withValues(alpha: 0.55),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -157,149 +187,120 @@ class _InstallScreenState extends State<InstallScreen>
   }
 }
 
-/// The turning arc: a hairline track, one bright arc over it, and a soft glow
-/// under the arc so it reads as motion and not as a ring that is standing
-/// still.
-class _Spinner extends StatelessWidget {
-  const _Spinner({required this.turn, required this.size});
+/// The bar and its number. A null value is a phase that cannot be counted
+/// yet, and it says so with an empty bar and no number rather than inventing
+/// one.
+class _Bar extends StatelessWidget {
+  const _Bar({required this.value, required this.ar});
 
-  final Animation<double> turn;
-  final double size;
+  final int? value;
+  final bool ar;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          AnimatedBuilder(
-            animation: turn,
-            builder: (context, child) => Transform.rotate(
-              angle: turn.value * 2 * math.pi,
-              child: child,
-            ),
-            child: CustomPaint(
-              size: Size(size, size),
-              painter: _ArcPainter(),
-            ),
+    final v = value;
+    final shown = (v ?? 0).clamp(0, 100);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: v == null ? null : shown / 100,
+            minHeight: 8,
+            backgroundColor: Colors.white.withValues(alpha: 0.16),
+            color: const Color(0xFF7FC0FF),
           ),
-          Container(
-            width: size * 0.386,
-            height: size * 0.386,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(size * 0.114),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x66000D1F),
-                  blurRadius: 44,
-                  offset: Offset(0, 18),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            // Left to right: a percentage is a number, not a word.
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                v == null ? '—' : '$shown%',
+                style: const TextStyle(
+                  fontFamily: 'SFArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
                 ),
-              ],
+              ),
             ),
-            padding: EdgeInsets.all(size * 0.078),
-            child: Image.asset('assets/logo.png'),
-          ),
-        ],
-      ),
+            const Spacer(),
+            if (v == null)
+              Text(
+                ar ? 'بيبدأ…' : 'Starting…',
+                style: TextStyle(
+                  fontFamily: 'SFArabic',
+                  fontSize: 11.5,
+                  color: Colors.white.withValues(alpha: 0.55),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
 
-class _ArcPainter extends CustomPainter {
-  static const Color _arc = Color(0xFF7FC0FF);
+/// What the window is told as the update runs, and the handle that closes it.
+class UpdateProgress {
+  UpdateProgress(this._close);
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final centre = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - size.width * 0.014;
-    final rect = Rect.fromCircle(center: centre, radius: radius);
+  final void Function() _close;
 
-    canvas.drawCircle(
-      centre,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = size.width * 0.0054
-        ..color = Colors.white.withValues(alpha: 0.12),
-    );
+  /// 0-100 while the file is coming down.
+  final ValueNotifier<int> download = ValueNotifier<int>(0);
 
-    // One arc of about 110 degrees, with a wider blurred copy behind it.
-    const start = -math.pi / 2;
-    const sweep = 1.92;
-    canvas.drawArc(
-      rect,
-      start,
-      sweep,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = size.width * 0.026
-        ..strokeCap = StrokeCap.round
-        ..color = _arc.withValues(alpha: 0.20)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, size.width * 0.036),
-    );
-    canvas.drawArc(
-      rect,
-      start,
-      sweep,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = size.width * 0.0107
-        ..strokeCap = StrokeCap.round
-        ..color = _arc,
-    );
-  }
+  /// True once the download is done and the installer is running.
+  final ValueNotifier<bool> installing = ValueNotifier<bool>(false);
 
-  @override
-  bool shouldRepaint(covariant _ArcPainter oldDelegate) => false;
+  /// 0-100 while the installer works, or null while it cannot be counted.
+  final ValueNotifier<int?> install = ValueNotifier<int?>(null);
+
+  void close() => _close();
 }
 
-/// Puts the screen up and hands back the one thing that can close it. The
-/// screen has no buttons: the update itself is what ends it.
-class InstallScreenHandle {
-  InstallScreenHandle(this._navigator);
-
-  final NavigatorState _navigator;
-  bool _closed = false;
-
-  void close() {
-    if (_closed) return;
-    _closed = true;
-    if (_navigator.mounted) _navigator.pop();
-  }
-}
-
-Future<InstallScreenHandle> showInstallScreen(
+/// Opens the window and hands back the handle that drives it.
+Future<UpdateProgress> showUpdateProgress(
   BuildContext context, {
   required bool ar,
   required String from,
   required String to,
 }) async {
-  final navigator = Navigator.of(context, rootNavigator: true);
-  unawaited(navigator.push(PageRouteBuilder<void>(
-    opaque: true,
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (_, __, ___) => InstallScreen(ar: ar, from: from, to: to),
-  )));
-  return InstallScreenHandle(navigator);
+  BuildContext? dialogContext;
+  final state = UpdateProgress(() {
+    final c = dialogContext;
+    if (c != null && Navigator.of(c).canPop()) Navigator.of(c).pop();
+  });
+  unawaited(showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    barrierColor: Colors.black.withValues(alpha: 0.55),
+    builder: (ctx) {
+      dialogContext = ctx;
+      return UpdateProgressScreen(ar: ar, from: from, to: to, state: state);
+    },
+  ));
+  // One frame, so the window is on screen before the first byte moves.
+  await Future<void>.delayed(const Duration(milliseconds: 60));
+  return state;
 }
 
-/// Inno cannot overwrite a file the app is still running, so it renames those
-/// files to "*.tmp" and schedules them for deletion at the next restart. This
-/// removes them the first time the new build opens, so the folder does not
-/// collect them for anyone who never restarts.
+/// Deletes the files a Windows install had to rename out of the way
+/// (`*.tmp` beside the exe): Inno renames what it cannot overwrite and the new
+/// build clears them the first time it opens.
 Future<void> cleanInstallLeftovers() async {
   if (!Platform.isWindows) return;
   try {
     final dir = File(Platform.resolvedExecutable).parent;
-    for (final entry in dir.listSync()) {
-      if (entry is File && entry.path.toLowerCase().endsWith('.tmp')) {
+    for (final e in dir.listSync(followLinks: false)) {
+      if (e is File && e.path.toLowerCase().endsWith('.tmp')) {
         try {
-          entry.deleteSync();
+          await e.delete();
         } catch (_) {}
       }
     }
