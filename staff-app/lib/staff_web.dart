@@ -360,7 +360,13 @@ class _StaffWebPageState extends State<StaffWebPage>
           bottom: false,
           child: Stack(
           children: [
-            if (shim != null)
+            // The page is not created until the opening is over. Built at the
+            // same time, the webview parses a 926 KB page underneath the
+            // animation and the two compete for the same thread: the student
+            // app's opening draws alone, which is why the same file was smooth
+            // there and not here. Nothing about the page is lost by waiting
+            // three seconds for it - it is not on screen until then anyway.
+            if (shim != null && _introDone)
               InAppWebView(
                 initialUrlRequest:
                     URLRequest(url: WebUri(StaffWebPage.startUri.toString())),
