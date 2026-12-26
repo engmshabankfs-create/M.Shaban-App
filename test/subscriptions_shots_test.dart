@@ -134,7 +134,7 @@ Subscriber _sub({required List<String> packages}) => Subscriber(
     );
 
 Future<void> _render(WidgetTester tester, Subscriptions subs, String name,
-    {Size size = const Size(1180, 760)}) async {
+    {Size size = const Size(1180, 900)}) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.runAsync(_fonts);

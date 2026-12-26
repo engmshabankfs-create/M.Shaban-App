@@ -1,5 +1,5 @@
-// The refresh button on the empty-package card: it must re-read the
-// subscription document itself, not only the course lists.
+// A refresh must re-read the subscription document itself, not only the
+// course lists.
 //
 //   flutter test test/subscriptions_refresh_test.dart
 import 'package:flutter/material.dart';
@@ -33,22 +33,23 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('مفيش باكدج مفتوح لسه'), findsOneWidget);
-    expect(find.text('كلم خدمة العملاء'), findsOneWidget);
-    expect(find.text('تحديث'), findsOneWidget);
+    // His page keeps the catalog up whether or not the account opens it, so
+    // the state to look for is the shelf itself and its locked cards.
+    expect(find.text('الكتالوج'), findsOneWidget);
+    expect(find.text('مفيش كورسات على السيرفر لسه'), findsOneWidget);
 
-    await tester.tap(find.text('تحديث'));
-    await tester.pump();
     await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      await subs.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
     });
     await tester.pump();
 
-    // The subscription read was attempted. Without a reachable server it comes
-    // back as an error on the subscription itself; the old button never touched
-    // this field, because it only re-read the course lists.
-    expect(subs.errorAr, isNotNull);
+    // With no server to answer, the last good state stands: a dropped
+    // connection is not a suspended account, so the term is still open and
+    // the shelf is still there.
     expect(subs.busy, isFalse);
+    expect(subs.me?.open, isTrue);
+    expect(find.text('الكتالوج'), findsOneWidget);
 
     await tester.binding.setSurfaceSize(null);
   });

@@ -1878,7 +1878,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         // the bar's chips at the same height and the hero 10px under them.
         toolbarHeight: 45,
         titleSpacing: 16,
-        title: Row(
+        title: LayoutBuilder(builder: (context, bar) {
+          // The design is a wide page; a phone is not. The words give way
+          // before the bar does.
+          final tight = bar.maxWidth < 470;
+          final tiny = bar.maxWidth < 360;
+          return Row(
           children: [
             _barChip(
               onTap: () => Navigator.of(context).maybePop(),
@@ -1890,13 +1895,19 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   textDirection: TextDirection.ltr),
             ),
             const SizedBox(width: 10),
-            Text(
-              ar ? 'الاشتراكات' : 'Subscriptions',
-              style: const TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w800, color: _P.text),
+            // The title takes what is left, so the chips stay at the far end
+            // however narrow the window gets.
+            Expanded(
+              child: Text(
+                ar ? 'الاشتراكات' : 'Subscriptions',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.w800, color: _P.text),
+              ),
             ),
-            const Spacer(),
-            _statusPill(),
+            // His order in the bar, read from the far end: the profile, then
+            // the state, then the way out on its own at the very end.
             _barChip(
               onTap: () {
                 try {
@@ -1908,15 +1919,18 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 children: [
                   const Icon(Icons.person_outline_rounded,
                       size: 18, color: _P.text),
-                  const SizedBox(width: 6),
-                  Text(ar ? 'ملف' : 'Profile',
-                      style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: _P.text)),
+                  if (!tight) ...[
+                    const SizedBox(width: 6),
+                    Text(ar ? 'ملف' : 'Profile',
+                        style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: _P.text)),
+                  ],
                 ],
               ),
             ),
+            _statusPill(compact: tiny),
             if (_subs.me != null)
               _barChip(
                 onTap: () => _subs.signOut(),
@@ -1924,7 +1938,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     size: 18, color: _P.text),
               ),
           ],
-        ),
+          );
+        }),
       ),
       body: Stack(
         children: [
@@ -1992,34 +2007,39 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
 
   /// The account's state, the way the design shows it: a dot and the state, on
   /// the same pale plate as the rest of the bar.
-  Widget _statusPill() {
-    final me = _subs.me;
-    final String label;
-    final Color dot;
-    if (me == null) {
-      label = ar ? 'مش مسجّل دخول' : 'Not signed in';
-      dot = const Color(0xFF98A6C4);
-    } else if (!me.open) {
-      label = ar ? 'مش مشترك' : 'No subscription';
-      dot = const Color(0xFFF2A93B);
-    } else {
-      label = ar ? 'مشترك' : 'Subscribed';
-      dot = const Color(0xFF34C759);
-    }
-    return _barChip(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(label,
-              style: const TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w700, color: _P.text)),
-        ],
+  Widget _statusPill({bool compact = false}) {
+    final open = _subs.me?.open == true;
+    // His chip: a dot and a word, green on green once the account is active.
+    final label = open
+        ? (ar ? 'نشط' : 'Active')
+        : (ar ? 'مش مشترك' : 'No subscription');
+    final fg = open ? const Color(0xFF12823A) : _P.text;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 8),
+      child: Container(
+        height: 33,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: open ? const Color(0xFFE3F7E8) : _P.soft,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+            ),
+            if (!compact) ...[
+              const SizedBox(width: 6),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w700, color: fg)),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -2100,8 +2120,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       style: TextStyle(fontSize: 13.5, color: c.text),
       decoration: InputDecoration(
         hintText: label,
-        hintStyle: TextStyle(fontSize: 12.5, color: c.secondary),
-        prefixIcon: Icon(icon, size: 19, color: c.secondary),
+        hintStyle: TextStyle(fontSize: 13, color: c.secondary),
+        prefixIcon: Icon(icon, size: 18, color: c.secondary),
         suffixIcon: onToggle == null
             ? null
             : IconButton(
@@ -2113,15 +2133,20 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 onPressed: onToggle,
               ),
         filled: true,
-        fillColor: c.page,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        fillColor: const Color(0xFFF2F2F7),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: c.separator),
+          borderSide: const BorderSide(color: _P.soft),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: c.separator),
+          borderSide: const BorderSide(color: _P.soft),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _P.blue),
         ),
       ),
       onSubmitted: (_) => next ? null : _submit(),
@@ -2164,34 +2189,27 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       children: [
         if (blocked)
           _blockedHeader(c)
-        else if (me == null)
-          _signInCard(c, s)
-        else if (subscribed)
+        else ...[
+          // His page opens on the form when nobody is signed in, and the hero
+          // underneath it carries the one action that fixes that.
+          if (me == null) ...[
+            _signInCard(c, s),
+            const SizedBox(height: 12),
+          ],
           _accountCard(
             c,
             me,
-            _subs.myPackages.length,
-            mine.length,
-            mine.fold<int>(0, (sum, x) => sum + x.lessons),
-          )
-        else
-          // Signed in without a subscription: the greeting, the line and the
-          // tiles - no subscribe button. A locked card opens the sheet.
-          _accountCard(
-            c,
-            me,
-            _subs.packages.length,
-            _subs.courses.length,
-            _subs.courses.fold<int>(0, (sum, x) => sum + x.lessons),
-            onSubscribe: () => _subscribeSheet(),
+            subscribed ? _subs.myPackages.length : _subs.packages.length,
+            subscribed ? mine.length : _subs.courses.length,
+            subscribed
+                ? mine.fold<int>(0, (sum, x) => sum + x.lessons)
+                : _subs.courses.fold<int>(0, (sum, x) => sum + x.lessons),
+            onSubscribe: subscribed ? null : () => _subscribeSheet(),
           ),
-        const SizedBox(height: 13),
-        // The heading belongs to the signed-out screen alone: the two account
-        // headers already say what the shelf is.
-        if (me == null) ...[
-          _catalogHeading(c),
-          const SizedBox(height: 10),
         ],
+        const SizedBox(height: 13),
+        _catalogHeading(c),
+        const SizedBox(height: 10),
         _filterRow(c, s, packages),
         const SizedBox(height: 17),
         if (_subs.courses.isEmpty)
@@ -2223,186 +2241,194 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  /// The sign-in card as the mock draws it: one horizontal card - the mark and
-  /// the words at the reading end, the two fields in the middle, the button on
-  /// its own at the other end.
+  /// The sign-in plate the way his file draws it: one white card across the
+  /// page - the mark and the name at the reading end, the two fields in the
+  /// middle under one line of help, and the one blue button at the far end.
   Widget _signInCard(AppColors c, S s) {
     final busy = _subs.busy;
-    return _cardBody(c, [
-      LayoutBuilder(
-        builder: (context, box) {
-          final wide = box.maxWidth >= 720;
-          final mark = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF101828),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                alignment: Alignment.center,
-                // The light mark on the dark plate: the dark artwork on a dark
-                // plate is a picture of nothing.
-                child: Image.asset(
-                  // The transparent artwork: logo.png carries a white page
-                  // behind the mark, and on this plate that is a white square.
-                  'assets/logo_dark.png',
-                  width: 34,
-                  height: 34,
-                  filterQuality: FilterQuality.medium,
-                  // The app always has the picture; the test bundle does not,
-                  // and a plate of nothing is not what the screen looks like.
-                  errorBuilder: (_, __, ___) => const Text(
-                    'MS',
-                    style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.5,
-                        color: Colors.white),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    ar ? 'الاشتراكات' : 'Subscriptions',
-                    style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: c.text),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    ar
-                        ? 'كورسات وفيديوهاتك في مكان واحد'
-                        : 'Your courses and videos in one place',
-                    style: TextStyle(fontSize: 11, color: c.secondary),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'M . S H A B A N',
-                    style: TextStyle(
-                        fontSize: 8.5,
-                        letterSpacing: 2,
-                        fontWeight: FontWeight.w600,
-                        color: c.secondary),
-                  ),
-                ],
-              ),
-            ],
-          );
-          // The fields and, on a wide window, the button share one Row: the
-          // button then sits on the fields' own line. The line under them is a
-          // caption, and a caption must not drag the button down with it.
-          Widget fields({List<Widget> tail = const []}) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: _field(
-                      c,
-                      controller: _user,
-                      enabled: !busy,
-                      label: ar ? 'اسم المستخدم' : 'Username',
-                      icon: Icons.person_outline_rounded,
-                      next: true,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _field(
-                      c,
-                      controller: _pass,
-                      enabled: !busy,
-                      label: ar ? 'الباسورد' : 'Password',
-                      icon: Icons.lock_outline_rounded,
-                      obscure: _obscure,
-                      onToggle: () => setState(() => _obscure = !_obscure),
-                    ),
-                  ),
-                  ...tail,
-                ],
-              ),
-              const SizedBox(height: 7),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  ar
-                      ? 'الحساب والكلمة بيجوا من خدمة العملاء.'
-                      : 'The account and password come from customer support.',
-                  style: TextStyle(fontSize: 10.5, color: c.secondary),
-                ),
-              ),
-              if (_subs.errorAr != null) ...[
-                const SizedBox(height: 6),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    (ar ? _subs.errorAr : _subs.errorEn) ?? '',
-                    style: const TextStyle(
-                        fontSize: 11.5, color: Color(0xFFE5484D)),
-                  ),
-                ),
-              ],
-            ],
-          );
-          final button = SizedBox(
-            height: 44,
-            child: FilledButton(
-              onPressed: busy ? null : _submit,
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF0A84FF),
-                padding: const EdgeInsets.symmetric(horizontal: 26),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                elevation: 6,
-                shadowColor: const Color(0xFF0A84FF).withValues(alpha: 0.45),
-              ),
-              child: busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : Text(ar ? 'دخول' : 'Sign in',
-                      style: const TextStyle(
-                          fontSize: 13.5, fontWeight: FontWeight.w800)),
+    final mark = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: const Color(0xFF101828),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          alignment: Alignment.center,
+          // The transparent artwork: logo.png carries a white page behind the
+          // mark, and on this plate that is a white square.
+          child: Image.asset(
+            'assets/logo_dark.png',
+            width: 34,
+            height: 34,
+            filterQuality: FilterQuality.medium,
+            // The app always has the picture; the test bundle does not, and a
+            // plate of nothing is not what the screen looks like.
+            errorBuilder: (_, __, ___) => const Text(
+              'MS',
+              style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.5,
+                  color: Colors.white),
             ),
-          );
-          if (!wide) {
+          ),
+        ),
+        const SizedBox(width: 14),
+        Flexible(
+          child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(ar ? 'الاشتراكات' : 'Subscriptions',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w800, color: c.text)),
+            const SizedBox(height: 4),
+            Text(
+              ar
+                  ? 'كورسات وفيديوهاتك في مكان واحد'
+                  : 'Your courses and videos in one place',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: c.secondary),
+            ),
+            const SizedBox(height: 3),
+            Text('M . S H A B A N',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 9,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.w600,
+                    color: c.secondary)),
+          ],
+          ),
+        ),
+      ],
+    );
+    final user = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _field(
+          c,
+          controller: _user,
+          enabled: !busy,
+          label: ar ? 'اسم المستخدم' : 'Username',
+          icon: Icons.person_outline_rounded,
+          next: true,
+        ),
+        const SizedBox(height: 6),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            ar
+                ? 'الحساب والكلمة بيجوا من خدمة العملاء.'
+                : 'The account and password come from customer support.',
+            style: TextStyle(fontSize: 12, color: c.secondary),
+          ),
+        ),
+        if (_subs.errorAr != null) ...[
+          const SizedBox(height: 6),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              (ar ? _subs.errorAr : _subs.errorEn) ?? '',
+              style: const TextStyle(fontSize: 11.5, color: Color(0xFFE5484D)),
+            ),
+          ),
+        ],
+      ],
+    );
+    final pass = _field(
+      c,
+      controller: _pass,
+      enabled: !busy,
+      label: ar ? 'الباسورد' : 'Password',
+      icon: Icons.lock_outline_rounded,
+      obscure: _obscure,
+      onToggle: () => setState(() => _obscure = !_obscure),
+    );
+    final button = Container(
+      width: 85,
+      height: 44,
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A7CF5),
+        borderRadius: BorderRadius.circular(12),
+        // His ring: the button sits in a soft blue halo, not a shadow.
+        boxShadow: const [
+          BoxShadow(color: Color(0x660A7CF5), blurRadius: 0, spreadRadius: 5),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: busy ? null : _submit,
+          child: Center(
+            child: busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white),
+                  )
+                : Text(ar ? 'دخول' : 'Sign in',
+                    style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white)),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _P.soft),
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          if (box.maxWidth < 760) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 mark,
                 const SizedBox(height: 14),
-                fields(),
+                user,
+                const SizedBox(height: 8),
+                pass,
                 const SizedBox(height: 14),
-                button,
+                Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: button),
               ],
             );
           }
           return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               mark,
               const SizedBox(width: 18),
-              Expanded(
-                child: fields(tail: [const SizedBox(width: 18), button]),
-              ),
+              Expanded(child: user),
+              const SizedBox(width: 8),
+              Expanded(child: pass),
+              const SizedBox(width: 8),
+              Padding(padding: const EdgeInsets.only(top: 2), child: button),
             ],
           );
         },
       ),
-    ]);
+    );
   }
 
-  /// The «الكتالوج» line the mock puts above the chips.
   Widget _catalogHeading(AppColors c) {
     final packages = _subs.packages.length;
     final courses = _subs.courses.length;
@@ -2412,24 +2438,32 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         : '$courses courses in $packages packages';
     return Row(
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              ar ? 'الكتالوج' : 'Catalog',
-              style: TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              ar
-                  ? 'اتفرج على الكتالوج وشوف الكورسات قبل ما تشترك.'
-                  : 'Look through the catalog before you subscribe.',
-              style: TextStyle(fontSize: 11, color: c.secondary),
-            ),
-          ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                ar ? 'الكتالوج' : 'Catalog',
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                _subs.me == null
+                    ? (ar
+                        ? 'اتفرج على الكتالوج وشوف الكورسات قبل ما تشترك.'
+                        : 'Look through the catalog before you subscribe.')
+                    : (ar
+                        ? 'اختار كورس من اللي تحت وابدأ المشاهدة.'
+                        : 'Pick a course below and start watching.'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: c.secondary),
+              ),
+            ],
+          ),
         ),
-        const Spacer(),
+        const SizedBox(width: 10),
         Text(
           label,
           style: const TextStyle(
@@ -2774,11 +2808,13 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         ),
                       ),
                       const SizedBox(width: 8),
+                      // His chip: a check on green once the package is open,
+                      // a lock on the pale plate while it is not.
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 4),
                         decoration: BoxDecoration(
-                          color: _P.soft,
+                          color: open ? const Color(0xFFE3F7E8) : _P.soft,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Row(
@@ -2786,19 +2822,23 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                           children: [
                             Icon(
                                 open
-                                    ? Icons.lock_open_rounded
+                                    ? Icons.check_rounded
                                     : Icons.lock_outline_rounded,
                                 size: 14,
-                                color: _P.muted),
+                                color: open
+                                    ? const Color(0xFF12823A)
+                                    : _P.muted),
                             const SizedBox(width: 4),
                             Text(
                               open
                                   ? (ar ? 'مفتوح' : 'Open')
                                   : (ar ? 'مقفول' : 'Locked'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: _P.muted),
+                                  color: open
+                                      ? const Color(0xFF12823A)
+                                      : _P.muted),
                             ),
                           ],
                         ),
@@ -2822,11 +2862,13 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         ),
                         Expanded(
                           child: Text(
-                            lessons > 0
-                                ? (ar
-                                    ? 'اشترك عشان تفتح الدروس'
-                                    : 'Subscribe to open the lessons')
-                                : (ar ? 'لا توجد دروس' : 'No lessons yet'),
+                            lessons == 0
+                                ? (ar ? 'لا توجد دروس' : 'No lessons yet')
+                                : open
+                                    ? ''
+                                    : (ar
+                                        ? 'اشترك عشان تفتح الدروس'
+                                        : 'Subscribe to open the lessons'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.end,
@@ -2889,15 +2931,15 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   /// The hero, the way his file draws it: the greeting at the reading end, the
   /// three numbers on glass, and the one action at the far end.
   Widget _accountCard(
-      AppColors c, Subscriber me, int packages, int courses, int lessons,
+      AppColors c, Subscriber? me, int packages, int courses, int lessons,
       {VoidCallback? onSubscribe}) {
-    final days = _daysLeft(me.until);
+    final days = _daysLeft(me?.until);
     final stats = <Widget>[
       _tile(Icons.layers_rounded, ar ? 'باقات' : 'Packages', '$packages'),
       _tile(Icons.menu_book_rounded, ar ? 'كورسات' : 'Courses', '$courses'),
       _tile(Icons.play_arrow_rounded, ar ? 'دروس' : 'Lessons', '$lessons'),
       // A subscription has days left; a device without one has none to count.
-      if (me.open)
+      if (me?.open == true)
         _tile(Icons.event_available_rounded, ar ? 'أيام متبقية' : 'Days left',
             '$days'),
     ];
@@ -2918,7 +2960,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                ar ? 'أهلاً يا ${me.name}' : 'Welcome, ${me.name}',
+                me == null
+                    ? (ar ? 'أهلاً بيك' : 'Welcome')
+                    : (ar ? 'أهلاً يا ${me.name}' : 'Welcome, ${me.name}'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -2928,7 +2972,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               ),
               const SizedBox(height: 2),
               Text(
-                !me.open
+                (me == null || !me.open)
                     ? (ar ? 'مش مشترك في أي باقة' : 'Not subscribed to any package')
                     : (me.until == null || me.until!.isEmpty
                         ? (ar ? 'اشتراك شغال' : 'Subscription active')
