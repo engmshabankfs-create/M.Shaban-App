@@ -809,9 +809,9 @@ jobs:
 
       - name: Publish the APK
         id: publish
-        # On for 1.3.36 only: he named this version and asked for it to go out.
+        # Off again after 1.3.35: nothing publishes until he names the version.
         # The push below and the Windows upload are switched with it.
-        if: true
+        if: false
         # The in-app updater reads this release by tag and by the version line
         # in the notes, and picks its file by the asset names below, so those
         # names stay exactly as they are. Only the APKs are published from
@@ -2228,9 +2228,10 @@ jobs:
         # for a person to do after a release. --clobber replaces the file of the
         # same name, so the page's URLs always serve the newest build.
         #
-        # This is the third switch, and it belongs with the other two: on with
-        # them for 1.3.36, and shut again in the commit that follows it.
-        if: true
+        # This is the third switch, and it belongs with the other two: off for
+        # a build that publishes nothing, or the release would carry a new
+        # installer under a body that still names the old version.
+        if: false
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
