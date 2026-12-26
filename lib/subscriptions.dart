@@ -2182,7 +2182,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 // The light mark on the dark plate: the dark artwork on a dark
                 // plate is a picture of nothing.
                 child: Image.asset(
-                  'assets/logo.png',
+                  // The transparent artwork: logo.png carries a white page
+                  // behind the mark, and on this plate that is a white square.
+                  'assets/logo_dark.png',
                   width: 34,
                   height: 34,
                   filterQuality: FilterQuality.medium,
@@ -2760,8 +2762,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   /// The blue card: who he is, that the account is live, until when, and the
   /// four numbers. Four in a row on a desktop window, two by two on a phone.
   Widget _accountCard(
-      AppColors c, Subscriber me, int packages, int courses, int lessons,
-      {VoidCallback? onSubscribe}) {
+      AppColors c, Subscriber me, int packages, int courses, int lessons) {
     final days = _daysLeft(me.until);
     final tiles = <Widget>[
       _tile(c, ar ? 'باكدجات' : 'Packages', '$packages'),
@@ -2769,8 +2770,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       _tile(c, ar ? 'دروس' : 'Lessons', '$lessons'),
       // No subscription, no days: the mock has three tiles there and four
       // here, and a «0 أيام متبقية» tile next to «مش مشترك» is noise.
-      if (onSubscribe == null)
-        _tile(c, ar ? 'أيام متبقية' : 'Days left', '$days'),
+      if (me.open) _tile(c, ar ? 'أيام متبقية' : 'Days left', '$days'),
     ];
     return LayoutBuilder(
       builder: (context, box) {
@@ -2812,11 +2812,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      !me.open && onSubscribe == null
-                          ? (ar
-                              ? 'مش مشترك — دوس على أي كورس عشان تفتحه.'
-                              : 'No subscription - tap any course to open it.')
-                          : onSubscribe != null
+                      !me.open
                           ? (ar
                               ? 'مش مشترك — دوس على أي كورس عشان تفتحه.'
                               : 'No subscription - tap any course to open it.')
@@ -2842,34 +2838,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 ],
               ],
               const SizedBox(width: 4),
-              if (onSubscribe != null)
-                Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(11),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(11),
-                    onTap: onSubscribe,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 11, vertical: 8),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.chat_bubble_rounded,
-                              size: 13, color: Color(0xFF0A84FF)),
-                          const SizedBox(width: 4),
-                          Text(
-                            ar ? 'اشترك دلوقتي' : 'Subscribe now',
-                            style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0A84FF)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
               IconButton(
                 tooltip: ar ? 'خروج' : 'Sign out',
                 icon: Icon(Icons.logout_rounded,
