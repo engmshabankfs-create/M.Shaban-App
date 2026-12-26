@@ -111,6 +111,19 @@ jobs:
           Copy-Item "$src\*" staff\dist\M.Shaban -Recurse -Force
           Get-ChildItem staff\dist\M.Shaban | Select-Object Name, Length
 
+      - name: Prove the page in the package
+        # The installer is compressed, so the page cannot be read back out of
+        # it here. This proves the other half: the folder Inno packs carries
+        # exactly the delivered page, byte for byte, and says which one.
+        shell: pwsh
+        run: |
+          $a = (Get-FileHash staff\page\index.html -Algorithm SHA256).Hash.ToLower()
+          $b = (Get-FileHash staff\dist\M.Shaban\index.html -Algorithm SHA256).Hash.ToLower()
+          Write-Host "page delivered : $a"
+          Write-Host "page packaged  : $b"
+          Write-Host ("page bytes     : {0}" -f (Get-Item staff\dist\M.Shaban\index.html).Length)
+          if ($a -ne $b) { Write-Host "::error::the packaged page is not the delivered page"; exit 1 }
+
       - name: Build the installer
         shell: pwsh
         run: |
@@ -128,5 +141,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: M.Shaban-Staff-Windows
-          path: out/M.Shaban-Staff-Setup-*.exe
+          path: |
+            out/M.Shaban-Staff-Setup-*.exe
+            staff/dist/M.Shaban/index.html
           if-no-files-found: error
