@@ -3,5 +3,7 @@
 # every build warned that the include could not be found. The app's own code is
 # small and the analyze step prints whatever it finds anyway.
 analyzer:
+  exclude:
+    - build/**
   language:
     strict-casts: false

@@ -2111,13 +2111,14 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             mine.fold<int>(0, (sum, x) => sum + x.lessons),
           )
         else
+          // Signed in without a subscription: the greeting, the line and the
+          // tiles - no subscribe button. A locked card opens the sheet.
           _accountCard(
             c,
             me,
             _subs.packages.length,
             _subs.courses.length,
             _subs.courses.fold<int>(0, (sum, x) => sum + x.lessons),
-            onSubscribe: () => _subscribeSheet(),
           ),
         const SizedBox(height: 16),
         // The heading belongs to the signed-out screen alone: the two account
@@ -2229,7 +2230,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               ),
             ],
           );
-          final fields = Column(
+          // The fields and, on a wide window, the button share one Row: the
+          // button then sits on the fields' own line. The line under them is a
+          // caption, and a caption must not drag the button down with it.
+          Widget fields({List<Widget> tail = const []}) => Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
@@ -2256,6 +2260,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                       onToggle: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
+                  ...tail,
                 ],
               ),
               const SizedBox(height: 7),
@@ -2311,7 +2316,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               children: [
                 mark,
                 const SizedBox(height: 14),
-                fields,
+                fields(),
                 const SizedBox(height: 14),
                 button,
               ],
@@ -2321,9 +2326,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             children: [
               mark,
               const SizedBox(width: 18),
-              Expanded(child: fields),
-              const SizedBox(width: 18),
-              button,
+              Expanded(
+                child: fields(tail: [const SizedBox(width: 18), button]),
+              ),
             ],
           );
         },
@@ -2807,10 +2812,14 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      onSubscribe != null
+                      !me.open && onSubscribe == null
                           ? (ar
-                              ? 'مش مشترك — الكتالوج قدامك، اشترك عشان تفتح الدروس.'
-                              : 'No subscription - the catalog is here; subscribe to open the lessons.')
+                              ? 'مش مشترك — دوس على أي كورس عشان تفتحه.'
+                              : 'No subscription - tap any course to open it.')
+                          : onSubscribe != null
+                          ? (ar
+                              ? 'مش مشترك — دوس على أي كورس عشان تفتحه.'
+                              : 'No subscription - tap any course to open it.')
                           : (me.until == null || me.until!.isEmpty
                               ? (ar ? 'اشتراك شغال' : 'Subscription active')
                               : (ar

@@ -147,6 +147,14 @@ Future<void> _render(WidgetTester tester, Subscriptions subs, String name,
     ),
   ));
   await tester.pump(const Duration(milliseconds: 400));
+  // The pictures the app draws (his mark) need a real frame to decode, or the
+  // plate comes out empty and the screenshot is not what he sees.
+  await tester.runAsync(() async {
+    final ctx = tester.element(find.byType(Scaffold).first);
+    await precacheImage(const AssetImage('assets/logo.png'), ctx);
+    await precacheImage(const AssetImage('assets/logo_dark.png'), ctx);
+  });
+  await tester.pump(const Duration(milliseconds: 200));
   await tester.pump(const Duration(milliseconds: 400));
   await _shot(tester, name);
 }
