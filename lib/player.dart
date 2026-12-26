@@ -330,8 +330,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             // Chromium's own switches, since WebView2 ignores the settings
             // above: a one-byte disk cache and a one-byte media cache mean the
             // lesson is never held on the disk in the first place.
+            // The third switch is why the lesson starts by itself: WebView2
+            // refuses to play a video with sound until something in the page
+            // is clicked, and the click that opened the lesson happened in the
+            // file dialog, outside the page. The app is playing the file the
+            // student just chose, so the policy is off for this window only.
             additionalBrowserArguments:
-                '--disk-cache-size=1 --media-cache-size=1',
+                '--disk-cache-size=1 --media-cache-size=1 '
+                '--autoplay-policy=no-user-gesture-required',
           ),
         );
         debugPrint('[player] WebView2 user data folder: $folder');

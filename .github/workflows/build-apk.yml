@@ -1971,6 +1971,11 @@ jobs:
           # on Setup.exe, which is the file he sees in Explorer.
           cp assets/app_icon.ico app_icon.ico
           test -s app_icon.ico || { echo "::error::no app_icon.ico for the installer"; exit 1; }
+          # The lesson files' own icon: the picker draws whatever Windows has
+          # for the extension, and with nothing registered that is the blank
+          # page. This is the picture a .mshv wears from now on.
+          cp assets/course_video.ico course_video.ico
+          test -s course_video.ico || { echo "::error::no course_video.ico for the lesson files"; exit 1; }
           cat > installer.iss <<ISS
           [Setup]
           AppName=M.Shaban
@@ -2001,6 +2006,17 @@ jobs:
 
           [Files]
           Source: "$src\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+          Source: "course_video.ico"; DestDir: "{app}"; Flags: ignoreversion
+
+          ; The lesson files are a type of their own on this machine: a name, a
+          ; video nature, and the icon above. Without this Windows shows them
+          ; as the blank page, because it has never heard of the extension.
+          [Registry]
+          Root: HKCR; Subkey: ".mshv"; ValueType: string; ValueName: ""; ValueData: "MShaban.CourseVideo"; Flags: uninsdeletevalue
+          Root: HKCR; Subkey: "MShaban.CourseVideo"; ValueType: string; ValueName: ""; ValueData: "M.Shaban course video"; Flags: uninsdeletekey
+          Root: HKCR; Subkey: "MShaban.CourseVideo"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "M.Shaban course video"
+          Root: HKCR; Subkey: "MShaban.CourseVideo"; ValueType: string; ValueName: "PerceivedType"; ValueData: "video"
+          Root: HKCR; Subkey: "MShaban.CourseVideo\\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\\course_video.ico"
 
           [Icons]
           Name: "{group}\\M.Shaban"; Filename: "{app}\\m_shaban_app.exe"; WorkingDir: "{app}"; AppUserModelID: "com.mshaban.m_shaban_app"

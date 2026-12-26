@@ -579,7 +579,13 @@ class VideoServer {
   v.addEventListener('loadstart', function(){ say('loadstart'); });
   v.addEventListener('loadedmetadata', function(){ say('loadedmetadata duration=' + v.duration); paint(); });
   v.addEventListener('loadeddata', function(){ say('loadeddata'); msg.style.display = 'none'; });
-  v.addEventListener('canplay', function(){ say('canplay'); });
+  v.addEventListener('canplay', function(){
+    say('canplay');
+    // Start by itself: the student chose this file and pressed Open, and a
+    // second press on play is not part of what he asked for. A refusal is not
+    // an error - the play button is right there.
+    try { var pr = v.play(); if (pr && pr.catch) pr.catch(function(){}); } catch (e) {}
+  });
   v.addEventListener('playing', function(){ say('playing'); msg.style.display = 'none'; paint(); show(); });
   v.addEventListener('pause', function(){ paint(); show(); });
   v.addEventListener('timeupdate', function(){ paint(); });

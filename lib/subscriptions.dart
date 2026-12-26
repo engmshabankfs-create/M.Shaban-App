@@ -1714,6 +1714,10 @@ class _CourseTile extends StatelessWidget {
     try {
       picked = await FilePicker.pickFiles(
         dialogTitle: ar ? 'اختار ملف الدرس' : 'Choose the lesson file',
+        // Only the type this screen can open: a dialog that lists every file
+        // on the machine is a dialog that invites the wrong one.
+        type: FileType.custom,
+        allowedExtensions: const ['mshv'],
       );
     } catch (_) {
       picked = const <PlatformFile>[];
