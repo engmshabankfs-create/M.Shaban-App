@@ -2027,6 +2027,13 @@ jobs:
           Filename: "{app}\\m_shaban_app.exe"; Description: "{cm:LaunchProgram,M.Shaban}"; Flags: nowait postinstall skipifsilent
           ISS
           # The heredoc above is indented to sit inside the YAML block, and
+          # What was actually handed to Inno: the registry entries that give a
+          # .mshv its name and its icon, and the icon itself.
+          echo '--- the installer script that is compiled ---'
+          grep -nE '^\s*(\[Registry\]|\.mshv|MShaban\.CourseVideo|Root:)' installer.iss
+          echo '--- the lesson icon ---'
+          sha256sum course_video.ico
+          wc -c course_video.ico
           # Inno only reads its section headers ([Setup], [Files], ...) when
           # they start the line. Strip the indent, then give it the CRLF
           # endings Inno expects.
