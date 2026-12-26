@@ -1808,6 +1808,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   final TextEditingController _pass = TextEditingController();
   bool _obscure = true;
 
+  /// The filter row: what he typed, and which package chip is on.
+  final TextEditingController _search = TextEditingController();
+  String _q = '';
+  String _pkg = '';
+
   bool get ar => widget.ar;
 
   @override
@@ -1826,6 +1831,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     _subs.dispose();
     _user.dispose();
     _pass.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -2124,99 +2130,392 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
 
   // ---------------------------------------------------------------- signed in
 
+  /// The catalog, always. Signing in, being subscribed, or neither changes the
+  /// header and whether the cards open - never whether the shelf is there.
   Widget _inside(AppColors c, S s) {
-    final me = _subs.me!;
-    if (!me.open) {
-      return _card(c, [
-        Icon(Icons.lock_outline_rounded, size: 40, color: c.secondary),
-        const SizedBox(height: 10),
-        Text(
-          ar ? 'الحساب ده مش مشترك' : 'This account has no active subscription',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          ar
-              ? 'كلّم خدمة العملاء لو الاشتراك المفروض شغال.'
-              : 'Contact customer support if the subscription should be active.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12.5, height: 1.6, color: c.secondary),
-        ),
-        const SizedBox(height: 18),
-        FilledButton.icon(
-          onPressed: () => _subscribeSheet(),
-          icon: const Icon(Icons.chat_bubble_rounded, size: 17),
-          label: Text(ar ? 'اشترك دلوقتي' : 'Subscribe now',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF25D366),
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
-        const SizedBox(height: 10),
-        OutlinedButton(
-          onPressed: () => _subs.signOut(),
-          child: Text(ar ? 'خروج' : 'Sign out'),
-        ),
-      ]);
+    final me = _subs.me;
+    final subscribed = me != null && me.open;
+    final openIds = <String>{if (me != null) ...me.packages};
+    bool canOpen(Course course) =>
+        openIds.contains('full') || openIds.contains(course.package);
+
+    final packages = _subs.packages;
+    String packageTitle(String id) {
+      for (final p in packages) {
+        if (p.id == id) return p.title;
+      }
+      return id;
     }
-    if (_subs.deviceBlocked) {
-      return _card(c, [
-        Icon(Icons.devices_other_rounded, size: 40, color: c.secondary),
-        const SizedBox(height: 10),
-        Text(
-          ar ? 'الجهاز ده مش مسجّل' : 'This device is not registered',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          (ar ? _subs.deviceBlockedAr : _subs.deviceBlockedEn),
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12.5, height: 1.7, color: c.secondary),
-        ),
-        const SizedBox(height: 18),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            OutlinedButton(
-              onPressed: () => _subs.signOut(),
-              child: Text(ar ? 'خروج' : 'Sign out'),
-            ),
-            FilledButton.icon(
-              onPressed: () => Support.open(context, ar: ar),
-              icon: const Icon(Icons.support_agent_rounded, size: 16),
-              label: Text(ar ? 'كلم خدمة العملاء' : 'Talk to customer support',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF0A84FF),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
-              ),
-            ),
-          ],
-        ),
-      ]);
-    }
-    final open = _subs.myPackages;
-    final courses = <Course>[
-      for (final pkg in open) ..._subs.coursesOf(pkg.id),
-    ];
-    final lessons = courses.fold<int>(0, (sum, x) => sum + x.lessons);
+
+    final q = _q.trim().toLowerCase();
+    final shown = _subs.courses.where((course) {
+      if (_pkg.isNotEmpty && course.package != _pkg) return false;
+      if (q.isEmpty) return true;
+      return course.title.toLowerCase().contains(q) ||
+          packageTitle(course.package).toLowerCase().contains(q);
+    }).toList();
+
+    final mine = _subs.courses.where(canOpen).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _accountCard(c, me, open.length, courses.length, lessons),
+        if (me == null)
+          _signIn(c, s)
+        else if (subscribed)
+          _accountCard(
+            c,
+            me,
+            _subs.myPackages.length,
+            mine.length,
+            mine.fold<int>(0, (sum, x) => sum + x.lessons),
+          )
+        else
+          _noSubHeader(c, s),
         const SizedBox(height: 16),
-        if (open.isEmpty) _emptyPackages(c) else ..._packages(c, open),
+        _filterRow(c, s, packages),
+        const SizedBox(height: 14),
+        if (_subs.courses.isEmpty)
+          _card(c, [
+            Icon(Icons.inventory_2_outlined, size: 36, color: c.secondary),
+            const SizedBox(height: 10),
+            Text(
+              ar ? 'مفيش كورسات على السيرفر لسه' : 'No courses on the server yet',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w700, color: c.text),
+            ),
+          ])
+        else if (shown.isEmpty)
+          _card(c, [
+            Icon(Icons.search_off_rounded, size: 34, color: c.secondary),
+            const SizedBox(height: 10),
+            Text(
+              ar ? 'مفيش حاجة بالاسم ده' : 'Nothing matches that',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w700, color: c.text),
+            ),
+          ])
+        else
+          _catalogGrid(c, shown, canOpen),
         const SizedBox(height: 8),
       ],
+    );
+  }
+
+  /// The header of an account that is signed in without a subscription: the
+  /// one sentence and the one button.
+  Widget _noSubHeader(AppColors c, S s) {
+    return _cardBody(c, [
+      Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF2A93B).withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.lock_outline_rounded,
+                size: 18, color: Color(0xFFF2A93B)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ar ? 'مش مشترك' : 'No subscription',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: c.text),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  ar
+                      ? 'الكتالوج قدامك زي ما هو — اشترك عشان تفتح الدروس.'
+                      : 'The catalog is all here - subscribe to open the lessons.',
+                  style: TextStyle(fontSize: 11.5, color: c.secondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      FilledButton.icon(
+        onPressed: () => _subscribeSheet(),
+        icon: const Icon(Icons.chat_bubble_rounded, size: 17),
+        label: Text(ar ? 'اشترك دلوقتي' : 'Subscribe now',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+        style: FilledButton.styleFrom(
+          backgroundColor: const Color(0xFF25D366),
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+    ]);
+  }
+
+  /// One row: the chips scroll in their own strip, and the search field sits at
+  /// the end of the row and never moves or shrinks.
+  Widget _filterRow(AppColors c, S s, List<Package> packages) {
+    final chips = <Widget>[
+      _chip(c, ar ? 'الكل' : 'All', _pkg.isEmpty, () => setState(() => _pkg = '')),
+      for (final p in packages)
+        _chip(c, p.title.isEmpty ? p.id : p.title, _pkg == p.id,
+            () => setState(() => _pkg = _pkg == p.id ? '' : p.id)),
+    ];
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: chips.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (_, i) => Center(child: chips[i]),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 240,
+          height: 38,
+          child: TextField(
+            controller: _search,
+            onChanged: (v) => setState(() => _q = v),
+            textInputAction: TextInputAction.search,
+            style: TextStyle(fontSize: 12.5, color: c.text),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: ar ? 'ابحث عن باكة أو كورس' : 'Search a package or a course',
+              hintStyle: TextStyle(fontSize: 12, color: c.secondary),
+              prefixIcon: Icon(Icons.search_rounded, size: 17, color: c.secondary),
+              suffixIcon: _q.isEmpty
+                  ? null
+                  : GestureDetector(
+                      onTap: () {
+                        _search.clear();
+                        setState(() => _q = '');
+                      },
+                      child: Icon(Icons.close_rounded, size: 16, color: c.secondary),
+                    ),
+              filled: true,
+              fillColor: c.card,
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(11),
+                borderSide: BorderSide(color: c.separator),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(11),
+                borderSide: BorderSide(color: c.separator),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _chip(AppColors c, String label, bool on, VoidCallback tap) {
+    return GestureDetector(
+      onTap: tap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        decoration: BoxDecoration(
+          color: on ? const Color(0xFF0A84FF) : c.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: on ? const Color(0xFF0A84FF) : c.separator),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: on ? Colors.white : c.text,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The shelf itself: the same cards whatever state the account is in; the
+  /// lock is what changes.
+  Widget _catalogGrid(
+      AppColors c, List<Course> courses, bool Function(Course) canOpen) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth;
+        final columns = w >= 900 ? 3 : (w >= 560 ? 2 : 1);
+        const gap = 12.0;
+        final cardW = (w - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final course in courses)
+              SizedBox(
+                width: cardW,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => canOpen(course)
+                      ? _startCourse(course)
+                      : _subscribeSheet(),
+                  child: _catalogCard(c, course, canOpen(course)),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _catalogCard(AppColors c, Course course, bool open) {
+    return Container(
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.separator),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                course.cover.isEmpty
+                    ? const _PackageBand()
+                    : (course.cover.startsWith('assets/')
+                        ? Image.asset(course.cover,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const _PackageBand())
+                        : Image.network(course.cover,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const _PackageBand())),
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.42),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                        open ? Icons.play_arrow_rounded : Icons.lock_outline_rounded,
+                        size: open ? 26 : 20,
+                        color: Colors.white),
+                  ),
+                ),
+                if (course.lessons > 0)
+                  Positioned(
+                    right: 10,
+                    top: 10,
+                    child: Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        ar ? '${course.lessons} دروس' : '${course.lessons} lessons',
+                        style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white),
+                      ),
+                    ),
+                  ),
+                if (open)
+                  Positioned(
+                    left: 10,
+                    bottom: 10,
+                    child: Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.play_arrow_rounded,
+                              size: 15, color: Color(0xFF0A84FF)),
+                          const SizedBox(width: 2),
+                          Text(
+                            ar ? 'ابدأ' : 'Start',
+                            style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0A84FF)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    course.title.isEmpty
+                        ? (ar ? 'كورس بدون اسم' : 'Untitled course')
+                        : course.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: c.text),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (open ? const Color(0xFF34C759) : c.secondary)
+                        .withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(open ? Icons.check_rounded : Icons.lock_outline_rounded,
+                          size: 12,
+                          color: open ? const Color(0xFF34C759) : c.secondary),
+                      const SizedBox(width: 3),
+                      Text(
+                        open
+                            ? (ar ? 'مفتوح' : 'Open')
+                            : (ar ? 'مقفول' : 'Locked'),
+                        style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: open ? const Color(0xFF34C759) : c.secondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
