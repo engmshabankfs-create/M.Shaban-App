@@ -939,7 +939,7 @@ class AuthService extends ChangeNotifier {
       if (isTrue(_kDisabled)) {
         await signOut();
         throw const AuthError('ACCOUNT_DISABLED',
-            'حسابك موقوف. كلّم المهندس محمد على واتساب 201094517814 أو تليجرام @ENG_M_Shaban');
+            'حسابك موقوف. كلّم المهندس محمد على واتساب 201094517814');
       }
 
       final deviceId = await _deviceId();

@@ -5,17 +5,22 @@ import 'theme.dart';
 
 /// The ways to reach him about a problem with the tools.
 ///
-/// Email and WhatsApp are the values his own site publishes on its Contact tab.
-/// Telegram is the handle he gave himself: @ENG_M_Shaban.
+/// WhatsApp is the one way he keeps on the support screen (13:22: «نشيل
+/// الجيميل ونشيل التليجرام وهنسيب الواتساب فقط»). The address and the handle
+/// are still here, unused, in case he wants them back.
 class Support {
   Support._();
 
   static const String whatsapp = 'https://wa.me/201094517814';
+
+  /// No longer shown anywhere: he asked for WhatsApp only (13:22). Kept so
+  /// the address and the handle are not lost if he wants them back.
   static const String email = 'mailto:eng.m.shaban.kfs@gmail.com';
   static const String telegram = 'https://t.me/ENG_M_Shaban';
 
-  /// A small sheet: the four ways to reach him, each opening the app that
-  /// handles it. No form, no message box, nothing to fill in.
+  /// A small sheet: the one way to reach him that he keeps - WhatsApp - and
+  /// it opens the app that handles it. No form, no message box, nothing to
+  /// fill in.
   static Future<void> open(BuildContext context, {required bool ar}) {
     final c = AppColors(Theme.of(context).brightness == Brightness.dark);
     final entries = <_Entry>[
@@ -25,20 +30,6 @@ class Support {
         label: 'WhatsApp',
         value: '01094517814',
         url: whatsapp,
-      ),
-      _Entry(
-        icon: Icons.mail_rounded,
-        color: const Color(0xFF8A8A8E),
-        label: ar ? 'البريد الإلكتروني' : 'Email',
-        value: 'eng.m.shaban.kfs@gmail.com',
-        url: email,
-      ),
-      _Entry(
-        icon: Icons.send_rounded,
-        color: const Color(0xFF229ED9),
-        label: 'Telegram',
-        value: '@ENG_M_Shaban',
-        url: telegram,
       ),
     ];
     return showModalBottomSheet<void>(

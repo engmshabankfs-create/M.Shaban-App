@@ -122,8 +122,11 @@ class _StaffWebPageState extends State<StaffWebPage>
         setState(() => _loading = false);
         return;
       }
-      _failWith('the webview was never created (25 s). '
-          'webview2 data: ${_envFolder.isEmpty ? 'none' : _envFolder}');
+      _failWith(
+        'الصفحة ما فتحتش خلال 25 ثانية.',
+        raw: 'the webview was never created (25 s); '
+            'webview2 data: ${_envFolder.isEmpty ? 'none' : _envFolder}',
+      );
     });
   }
 
@@ -137,13 +140,14 @@ class _StaffWebPageState extends State<StaffWebPage>
   }
 
   /// The one failure screen, from every path that can fail.
-  void _failWith(String reason) {
-    _event('failure: $reason');
+  void _failWith(String reason, {String raw = ''}) {
+    _event('failure: $reason${raw.isEmpty ? '' : ' | $raw'}');
     if (!mounted) return;
     setState(() {
       _loading = false;
       _failed = false;
       _winError = reason;
+      _winRaw = raw;
     });
   }
 
@@ -152,6 +156,7 @@ class _StaffWebPageState extends State<StaffWebPage>
     return [
       'M.Shaban Staff $kAppVersion',
       'reason: ${_winError ?? 'the page did not open'}',
+      if (_winRaw.isNotEmpty) 'raw: $_winRaw',
       'url: ${StaffWebPage.startUri}',
       'webview2 runtime: ${_webView2Dir() ?? 'not found'}',
       'webview2 data: ${_envFolder.isEmpty ? 'not created' : _envFolder}',
@@ -170,20 +175,29 @@ class _StaffWebPageState extends State<StaffWebPage>
   /// goes into a log beside the app and, when it fails, onto the screen.
   Future<void> _startWindows() async {
     final lines = <String>['--- ${DateTime.now().toIso8601String()} ---'];
+    // What the screen says (Arabic) and what the machine said (kept for the
+    // copy, never shown on the face of the app).
     var error = '';
+    var raw = '';
     try {
       await StaffServer.ensure();
       lines.add('server: ${StaffServer.ready ? 'listening on ${StaffServer.startUri}' : 'NOT RUNNING'}');
       if (StaffServer.lastError.isNotEmpty) lines.add('server note: ${StaffServer.lastError}');
       final test = await StaffServer.selfTest();
       lines.add('page fetch: ${test == null ? 'HTTP 200' : test}');
-      if (test != null) error = test;
+      if (test != null) {
+        error = 'الصفحة ما رجعتش من الخادم اللي جوه التطبيق.';
+        raw = test;
+      }
       try {
         final asset = await rootBundle.load('assets/staff/index.html');
         lines.add('page asset: ${asset.lengthInBytes} bytes');
       } catch (e) {
         lines.add('page asset: MISSING ($e)');
-        if (error.isEmpty) error = 'the staff page is not inside the app ($e)';
+        if (error.isEmpty) {
+          error = 'ملف الصفحة مش جوه التطبيق.';
+          raw = 'page asset missing: $e';
+        }
       }
       final wv = _webView2Dir();
       lines.add('webview2 folder: ${wv ?? 'NOT FOUND'}');
@@ -197,19 +211,26 @@ class _StaffWebPageState extends State<StaffWebPage>
       lines.add('webview2 version: ${hasRuntime ? version : 'NOT AVAILABLE'}');
       if (!hasRuntime) {
         if (error.isEmpty) {
-          error = 'WebView2 is not installed on this machine. Install "Microsoft Edge WebView2 Runtime" and open the app again.';
+          error = 'مشغّل الويب WebView2 مش متاح على الجهاز — نزّله مرة واحدة من '
+              'مايكروسوفت وافتح التطبيق تاني.';
+          raw = 'WebView2 runtime is not installed';
         }
       } else if (error.isEmpty) {
         // The environment is this app's own, with a data folder it can write.
         _env = await _createEnvironment('webview', _argsBypassLoopback, lines);
         if (_env == null) {
-          error = 'WebView2 is on the machine, but it cannot create its data folder. '
-              'The details name the folders it tried and why each one failed.';
+          error = 'مشغّل الويب WebView2 موجود على الجهاز، بس مش قادر يعمل مجلد '
+              'بياناته. التفاصيل فيها المجلدات اللي جرّبها وسبب فشل كل واحد.';
+          raw = 'WebView2 environment could not be created; see the startup lines';
         }
       }
-      if (error.isEmpty && !StaffServer.ready) error = 'the page server did not start';
+      if (error.isEmpty && !StaffServer.ready) {
+        error = 'الخادم اللي بيقدّم الصفحة جوه التطبيق ما اشتغلش.';
+        raw = StaffServer.lastError;
+      }
     } catch (e) {
-      error = '$e';
+      error = 'حصل خطأ والتطبيق بيفتح.';
+      raw = '$e';
       lines.add('startup threw: $e');
     }
     _writeLog(lines);
@@ -217,6 +238,7 @@ class _StaffWebPageState extends State<StaffWebPage>
     setState(() {
       _winDetail = lines.join('\n');
       _winError = error.isEmpty ? null : error;
+      _winRaw = raw;
       _winReady = error.isEmpty && _env != null;
     });
   }
@@ -284,6 +306,7 @@ class _StaffWebPageState extends State<StaffWebPage>
       setState(() {
         _loading = true;
         _winError = null;
+        _winRaw = '';
         _failed = false;
       });
     }
@@ -308,7 +331,8 @@ class _StaffWebPageState extends State<StaffWebPage>
       _winReady = env != null;
       if (env == null) {
         _loading = false;
-        _winError = 'WebView2 cannot create its data folder for this attempt.';
+        _winError = 'مشغّل الويب WebView2 ما قدرش يفتح المحاولة الجديدة.';
+        _winRaw = 'WebView2 environment could not be created for the retry';
       }
     });
     _armStuck();
@@ -415,7 +439,13 @@ class _StaffWebPageState extends State<StaffWebPage>
   /// went wrong. The page cannot open without the loopback server, so a
   /// failure has to be a sentence on the screen, not a spinner.
   bool _winReady = false;
+
+  /// What the screen says, in his language. The screen is Arabic only.
   String? _winError;
+
+  /// The same failure in the words the machine used, kept for the copy: the
+  /// English detail belongs in «نسخ التفاصيل», not on the screen.
+  String _winRaw = '';
   String _winDetail = '';
   Timer? _loadWatch;
 
@@ -750,8 +780,8 @@ class _StaffWebPageState extends State<StaffWebPage>
                   _loadWatch?.cancel();
                   _loadWatch = Timer(const Duration(seconds: 20), () {
                     if (!mounted || !_loading) return;
-                    _failWith('the page did not finish loading in 20 s from '
-                        '${StaffWebPage.startUri}');
+                    _failWith('الصفحة ما خلصتش التحميل خلال 20 ثانية.',
+                        raw: 'no load stop in 20 s from ${StaffWebPage.startUri}');
                   });
                   controller.addJavaScriptHandler(
                     handlerName: 'msCopy',
@@ -855,7 +885,7 @@ class _StaffWebPageState extends State<StaffWebPage>
                     unawaited(_restart(noProxy: true));
                     return;
                   }
-                  _failWith(line);
+                  _failWith('الصفحة ما حمّلتش جوه التطبيق.', raw: line);
                 },
                 onReceivedHttpError: (controller, request, errorResponse) {
                   final line = 'http error: status=${errorResponse.statusCode} '
@@ -863,8 +893,8 @@ class _StaffWebPageState extends State<StaffWebPage>
                   _event(line);
                   final code = errorResponse.statusCode ?? 0;
                   if (request.isForMainFrame == true && code >= 400) {
-                    _failWith('the page server answered HTTP $code for '
-                        '${request.url}');
+                    _failWith('الخادم اللي جوه التطبيق رد بخطأ $code.',
+                        raw: line);
                   }
                 },
                 onConsoleMessage: (controller, message) {

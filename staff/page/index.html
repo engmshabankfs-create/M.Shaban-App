@@ -885,8 +885,6 @@ const I18N = {
     'support.title': 'الدعم الفني',
     'support.note': 'لو محتاج مساعدة في أي حاجة، كلّمنا من هنا.',
     'support.wa': 'واتساب',
-    'support.tg': 'تليجرام',
-    'support.mail': 'إيميل',
   },
   en: {
     'app.sub': 'Staff page',
@@ -1140,8 +1138,6 @@ const I18N = {
     'support.title': 'Support',
     'support.note': 'If you need a hand, reach us here.',
     'support.wa': 'WhatsApp',
-    'support.tg': 'Telegram',
-    'support.mail': 'Email',
   },
 };
 
@@ -1218,7 +1214,7 @@ const CFG = {
   fsBase: 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents',
   authBase: 'https://identitytoolkit.googleapis.com/v1/accounts',
   tokenUrl: 'https://securetoken.googleapis.com/v1/token',
-  version: '1.8.2',
+  version: '1.8.3',
 };
 
 // where a new build is announced: one fixed file, read by every copy on every computer
@@ -1229,11 +1225,13 @@ const UPDATE = {
 };
 
 // where the support button points
+// WhatsApp only: he asked for the other two to come off the support screen
+// (13:22). The address and the handle are kept here, unused, in case he wants
+// them back.
 const SUPPORT = {
   whatsapp: 'https://wa.me/201094517814',
   telegram: 'https://t.me/ENG_M_Shaban',
   email: 'mailto:eng.m.shaban.kfs@gmail.com',
-
 };
 
 class AppError extends Error {
@@ -3742,8 +3740,6 @@ function supportView() {
       <p class="hint" style="margin:0 0 12px">${esc(t('support.note'))}</p>
       <div class="support">
         <a class="btn ghost" href="${esc(SUPPORT.whatsapp)}" target="_blank" rel="noopener">${esc(t('support.wa'))}</a>
-        <a class="btn ghost" href="${esc(SUPPORT.telegram)}" target="_blank" rel="noopener">${esc(t('support.tg'))}</a>
-        <a class="btn ghost" href="${esc(SUPPORT.email)}" target="_blank" rel="noopener">${esc(t('support.mail'))}</a>
       </div>
     </section>
   </div>`;

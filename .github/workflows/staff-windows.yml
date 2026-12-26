@@ -91,26 +91,23 @@ jobs:
           Set-Content -Path $f -Value $s -NoNewline
           Select-String -Path $f -Pattern 'window.Create' | Select-Object -First 1
 
-      - name: His own icon
-        # The window icon, the taskbar icon, the exe icon and both shortcut
-        # icons are his M.Shaban mark - the same .ico the student app's Windows
-        # build carries - and not the staff variant with the headset that this
-        # build had. flutter create has just written Flutter's own icon into
-        # the runner, so it is replaced here, before anything is built.
+      - name: The staff icon in the window
+        # The staff app's icon is the headset - his words: «هنسبها أيقونة
+        # السماعة… أيقونة السماعة دي خاصة بتطبيق الستاف». What was wrong was
+        # that the window and the title bar showed Flutter's own icon: flutter
+        # create has just written Flutter's icon into the runner, and nothing
+        # replaced it. It is replaced here, with the same staff.ico the
+        # installer and the shortcuts already use.
         shell: pwsh
         run: |
-          $ico = "assets\app_icon.ico"
+          $ico = "staff\packaging\staff.ico"
           if (-not (Test-Path $ico)) { Write-Host "::error::no $ico"; exit 1 }
-          Copy-Item $ico staff-app\assets\app_icon.ico -Force
           Copy-Item $ico staff-app\windows\runner\resources\app_icon.ico -Force
-          Copy-Item $ico staff\packaging\staff.ico -Force
           $h = (Get-FileHash $ico -Algorithm SHA256).Hash.ToLower()
+          $q = (Get-FileHash "staff-app\windows\runner\resources\app_icon.ico" -Algorithm SHA256).Hash.ToLower()
           Write-Host ("icon source : {0}  {1} bytes  {2}" -f $ico, (Get-Item $ico).Length, $h)
-          foreach ($p in @("staff-app\windows\runner\resources\app_icon.ico", "staff\packaging\staff.ico")) {
-            $q = (Get-FileHash $p -Algorithm SHA256).Hash.ToLower()
-            Write-Host ("icon placed : {0}  {1}" -f $p, $q)
-            if ($q -ne $h) { Write-Host "::error::$p is not his icon"; exit 1 }
-          }
+          Write-Host ("icon placed : staff-app\windows\runner\resources\app_icon.ico  {0}" -f $q)
+          if ($q -ne $h) { Write-Host "::error::the runner does not carry the staff icon"; exit 1 }
 
       - name: Dependencies
         working-directory: staff-app
@@ -148,7 +145,7 @@ jobs:
               Write-Host ("icon {0}x{0} image is inside the exe ({1} bytes)" -f $w, $size)
             }
           }
-          if ($hit -lt 1) { Write-Host "::error::his icon is not inside the built exe"; exit 1 }
+          if ($hit -lt 1) { Write-Host "::error::the staff icon is not inside the built exe"; exit 1 }
           Add-Type -AssemblyName System.Drawing
           $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $exe).Path)
           $bmp = $icon.ToBitmap()

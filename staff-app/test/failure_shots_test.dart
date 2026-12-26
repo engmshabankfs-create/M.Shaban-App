@@ -47,9 +47,8 @@ Future<void> _save(WidgetTester tester, Key key, String name) async {
   print('SHOT $name');
 }
 
-const String _reason =
-    'WebView2 is on the machine, but it cannot create its data folder. '
-    'The details name the folders it tried and why each one failed.';
+const String _reason = 'مشغّل الويب WebView2 موجود على الجهاز، بس مش قادر يعمل '
+    'مجلد بياناته. التفاصيل فيها المجلدات اللي جرّبها وسبب فشل كل واحد.';
 
 Future<void> _shot(WidgetTester tester, bool dark, String name) async {
   final key = GlobalKey();

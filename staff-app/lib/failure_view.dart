@@ -8,6 +8,10 @@ import 'shell_words.dart';
 /// environment, the navigation, the http answer, the watchdog - carrying the
 /// reason that step actually gave, the whole log behind it behind «نسخ
 /// التفاصيل», and the one action that can help: try again.
+///
+/// The screen is Arabic only. The machine's own words (a WebView2 error, an
+/// http status, the log) are English, and they belong inside the copy - not
+/// on the face of his app.
 class PageFailureView extends StatelessWidget {
   const PageFailureView({
     super.key,
@@ -40,7 +44,7 @@ class PageFailureView extends StatelessWidget {
                 Icon(Icons.error_outline_rounded, size: 32, color: soft),
                 const SizedBox(height: 12),
                 Text(
-                  w.pageDidNotOpen,
+                  w.pageError,
                   textAlign: TextAlign.center,
                   style: TextStyle(fontWeight: FontWeight.w600, color: fg),
                 ),
@@ -58,11 +62,11 @@ class PageFailureView extends StatelessWidget {
                   children: [
                     FilledButton.tonal(
                       onPressed: onCopy,
-                      child: const Text('نسخ التفاصيل / Copy details'),
+                      child: const Text('نسخ التفاصيل'),
                     ),
                     FilledButton.tonal(
                       onPressed: onRetry,
-                      child: const Text('حاول تاني / Try again'),
+                      child: const Text('حاول تاني'),
                     ),
                   ],
                 ),
