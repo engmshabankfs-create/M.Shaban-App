@@ -24,3 +24,5 @@ void main() {
         reason: 'requestFullscreen is the fallback, never the first move');
   });
 }
+
+// (a build with the gates shut, so nothing publishes)
