@@ -1911,7 +1911,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         ),
       ),
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
             child: ConstrainedBox(
@@ -2129,6 +2130,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             _subs.packages.length,
             _subs.courses.length,
             _subs.courses.fold<int>(0, (sum, x) => sum + x.lessons),
+            onSubscribe: () => _subscribeSheet(),
           ),
         const SizedBox(height: 16),
         // The heading belongs to the signed-out screen alone: the two account
@@ -2452,22 +2454,24 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     ];
     return Row(
       children: [
-        Flexible(
+        // The tabs at the reading end, the search field at the other, the way
+        // the design puts them.
+        Expanded(
           child: SizedBox(
-            height: 36,
+            height: 40,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               shrinkWrap: true,
               itemCount: chips.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (_, i) => Center(child: chips[i]),
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         SizedBox(
-          width: 240,
-          height: 38,
+          width: 300,
+          height: 40,
           child: TextField(
             controller: _search,
             onChanged: (v) => setState(() => _q = v),
@@ -2475,9 +2479,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             style: TextStyle(fontSize: 12.5, color: c.text),
             decoration: InputDecoration(
               isDense: true,
-              hintText: ar ? 'ابحث عن باكة أو كورس' : 'Search a package or a course',
+              hintText: ar ? 'ابحث عن باقة أو كورس...' : 'Search a package or a course...',
               hintStyle: TextStyle(fontSize: 12, color: c.secondary),
-              prefixIcon: Icon(Icons.search_rounded, size: 17, color: c.secondary),
+              prefixIcon: Icon(Icons.search_rounded, size: 18, color: c.secondary),
               suffixIcon: _q.isEmpty
                   ? null
                   : GestureDetector(
@@ -2491,19 +2495,16 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               fillColor: c.card,
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide(color: c.separator),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide(color: c.separator),
               ),
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        // The group sits at the reading end; the rest of the row stays empty.
-        const Spacer(),
       ],
     );
   }
@@ -2511,40 +2512,42 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   Widget _chip(AppColors c, String label, bool on, VoidCallback tap,
       {int? count, IconData? icon}) {
     final fg = on ? Colors.white : c.text;
-    return GestureDetector(
-      onTap: tap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-        decoration: BoxDecoration(
-          color: on ? const Color(0xFF0A84FF) : c.card,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: on ? const Color(0xFF0A84FF) : c.separator),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (count != null) ...[
-              Text(
-                '$count',
-                style: TextStyle(
-                    fontSize: 11.5, fontWeight: FontWeight.w800, color: fg),
+    return Material(
+      color: on ? const Color(0xFF0A84FF) : c.card,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: tap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 14, color: fg),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w700, color: fg),
+                ),
               ),
-              const SizedBox(width: 5),
+              if (count != null) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: on ? Colors.white : c.secondary),
+                ),
+              ],
             ],
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 11.5, fontWeight: FontWeight.w700, color: fg),
-              ),
-            ),
-            if (icon != null) ...[
-              const SizedBox(width: 5),
-              Icon(icon, size: 13, color: fg),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -2557,8 +2560,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return LayoutBuilder(
       builder: (context, box) {
         final w = box.maxWidth;
-        final columns = w >= 900 ? 3 : (w >= 560 ? 2 : 1);
-        const gap = 12.0;
+        // The design lays them three across; a narrower window takes two, a
+        // phone one.
+        final columns = w >= 1000 ? 3 : (w >= 560 ? 2 : 1);
+        const gap = 14.0;
         final cardW = (w - gap * (columns - 1)) / columns;
         return Wrap(
           spacing: gap,
@@ -2567,12 +2572,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             for (final course in courses)
               SizedBox(
                 width: cardW,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                child: _HoverLift(
                   onTap: () => canOpen(course)
                       ? _startCourse(course)
                       : _subscribeSheet(),
-                  child: _catalogCard(c, course, canOpen(course)),
+                  builder: (hovered) =>
+                      _catalogCard(c, course, canOpen(course), hovered: hovered),
                 ),
               ),
           ],
@@ -2581,182 +2586,170 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  Widget _catalogCard(AppColors c, Course course, bool open) {
-    return Container(
+  /// One course, the way the design draws it: the picture on the card's edge,
+  /// the name and its one line, the lock, the number and the bar. The whole
+  /// card is the button - there is nothing else on it to press.
+  Widget _catalogCard(AppColors c, Course course, bool open,
+      {bool hovered = false}) {
+    final lessons = course.lessons;
+    final pkg = course.package.isEmpty ? '' : _packageName(course.package);
+    final meta = [
+      if (pkg.isNotEmpty) pkg,
+      ar ? '$lessons دروس' : '$lessons lessons',
+    ].join(' · ');
+    final cover = course.cover.isEmpty
+        ? const _PackageBand()
+        : (course.cover.startsWith('assets/')
+            ? Image.asset(course.cover,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const _PackageBand())
+            : Image.network(course.cover,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const _PackageBand()));
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOut,
+      height: 186,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: c.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.separator),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: hovered ? 0.13 : 0.05),
+            blurRadius: hovered ? 24 : 10,
+            offset: Offset(0, hovered ? 10 : 3),
+          ),
+        ],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AspectRatio(
-            aspectRatio: 16 / 9,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                course.cover.isEmpty
-                    ? const _PackageBand()
-                    : (course.cover.startsWith('assets/')
-                        ? Image.asset(course.cover,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const _PackageBand())
-                        : Image.network(course.cover,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const _PackageBand())),
-                Center(
-                  child: Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.42),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                        open ? Icons.play_arrow_rounded : Icons.lock_outline_rounded,
-                        size: open ? 26 : 20,
-                        color: Colors.white),
-                  ),
-                ),
-                if (course.package.isNotEmpty)
-                  Positioned(
-                    left: 10,
-                    top: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        _packageName(course.package),
-                        style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                    right: 10,
-                    top: 10,
-                    child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        ar ? '${course.lessons} دروس' : '${course.lessons} lessons',
-                        style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white),
-                      ),
-                    ),
-                  ),
-                if (open && course.lessons > 0)
-                  Positioned(
-                    left: 10,
-                    bottom: 10,
-                    child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.play_arrow_rounded,
-                              size: 15, color: Color(0xFF0A84FF)),
-                          const SizedBox(width: 2),
-                          Text(
-                            ar ? 'ابدأ' : 'Start',
-                            style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0A84FF)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          // The picture rides the card's own edge and runs in on a slant.
+          SizedBox(
+            width: box.maxWidth * 0.34,
+            child: ClipPath(clipper: const _SlantedEdge(), child: cover),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    course.title.isEmpty
-                        ? (ar ? 'كورس بدون اسم' : 'Untitled course')
-                        : course.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: c.text),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: (open ? const Color(0xFF34C759) : c.secondary)
-                        .withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Icon(open ? Icons.check_rounded : Icons.lock_outline_rounded,
-                          size: 12,
-                          color: open ? const Color(0xFF34C759) : c.secondary),
-                      const SizedBox(width: 3),
-                      Text(
-                        open
-                            ? (ar ? 'مفتوح' : 'Open')
-                            : (ar ? 'مقفول' : 'Locked'),
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: open ? const Color(0xFF34C759) : c.secondary),
+                      Expanded(
+                        child: Text(
+                          course.title.isEmpty
+                              ? (ar ? 'كورس بدون اسم' : 'Untitled course')
+                              : course.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.start,
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: c.text),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: (open
+                                  ? const Color(0xFF34C759)
+                                  : const Color(0xFF8A8A8E))
+                              .withValues(alpha: 0.13),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                                open
+                                    ? Icons.lock_open_rounded
+                                    : Icons.lock_outline_rounded,
+                                size: 11,
+                                color: open
+                                    ? const Color(0xFF1E9E4A)
+                                    : const Color(0xFF6B6B70)),
+                            const SizedBox(width: 4),
+                            Text(
+                              open
+                                  ? (ar ? 'مفتوح' : 'Open')
+                                  : (ar ? 'مقفول' : 'Locked'),
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: open
+                                      ? const Color(0xFF1E9E4A)
+                                      : const Color(0xFF6B6B70)),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                ),
-                const Spacer(),
-              ],
-            ),
-            // No progress bar and no lesson tracking: he does not want one.
-            // The card says what it is and what it needs.
-            if (!open || course.lessons == 0) ...[
-              const SizedBox(height: 7),
-              Text(
-                open
-                    ? (ar ? 'لا توجد دروس' : 'No lessons yet')
-                    : (ar
-                        ? 'اشترك عشان تفتح الدروس'
-                        : 'Subscribe to open the lessons'),
-                style: TextStyle(fontSize: 10.5, color: c.secondary),
+                  const SizedBox(height: 4),
+                  Text(
+                    meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.start,
+                    style: TextStyle(fontSize: 11, color: c.secondary),
+                  ),
+                  const Spacer(),
+                  Container(height: 1, color: c.separator),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Text(
+                        '$lessons',
+                        style: TextStyle(
+                            fontSize: 25,
+                            fontWeight: FontWeight.w800,
+                            color: c.text),
+                      ),
+                      const Spacer(),
+                      if (lessons == 0)
+                        Text(
+                          ar ? 'لا توجد دروس' : 'No lessons yet',
+                          style: TextStyle(fontSize: 11, color: c.secondary),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      // Nothing is tracked yet: a lesson opens, it is not
+                      // counted, so the bar starts where he is.
+                      value: 0,
+                      minHeight: 5,
+                      backgroundColor: c.separator,
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                          Color(0xFF0A84FF)),
+                    ),
+                  ),
+                  if (lessons > 0) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      '0 / $lessons',
+                      // Numbers read left to right: without this the ratio
+                      // comes out as "10 / 0" on an Arabic page.
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.start,
+                      style: TextStyle(fontSize: 10.5, color: c.secondary),
+                    ),
+                  ],
+                ],
               ),
-            ],
-              ],
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -2769,84 +2762,149 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return id;
   }
 
-  /// The blue card: who he is, that the account is live, until when, and the
-  /// four numbers. Four in a row on a desktop window, two by two on a phone.
+  /// The blue hero, the way the design draws it: the greeting at the reading
+  /// end, then the one action, then the numbers on glass.
   Widget _accountCard(
-      AppColors c, Subscriber me, int packages, int courses, int lessons) {
+      AppColors c, Subscriber me, int packages, int courses, int lessons,
+      {VoidCallback? onSubscribe}) {
     final days = _daysLeft(me.until);
     final tiles = <Widget>[
-      _tile(c, ar ? 'باكدجات' : 'Packages', '$packages'),
-      _tile(c, ar ? 'كورسات' : 'Courses', '$courses'),
-      _tile(c, ar ? 'دروس' : 'Lessons', '$lessons'),
-      // No subscription, no days: the mock has three tiles there and four
-      // here, and a «0 أيام متبقية» tile next to «مش مشترك» is noise.
-      if (me.open) _tile(c, ar ? 'أيام متبقية' : 'Days left', '$days'),
+      _tile(Icons.layers_rounded, ar ? 'باقات' : 'Packages', '$packages'),
+      _tile(Icons.menu_book_rounded, ar ? 'كورسات' : 'Courses', '$courses'),
+      _tile(Icons.play_arrow_rounded, ar ? 'دروس' : 'Lessons', '$lessons'),
+      // A subscription has days left; a device without one has none to count.
+      if (me.open)
+        _tile(Icons.event_available_rounded, ar ? 'أيام متبقية' : 'Days left',
+            '$days'),
     ];
-    return LayoutBuilder(
-      builder: (context, box) {
-        final tight = box.maxWidth < 560;
-        return Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+    final greet = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 42,
+          height: 42,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [Color(0xFF0A84FF), Color(0xFF0B4FD8)],
-            ),
-            borderRadius: BorderRadius.circular(18),
+            color: Colors.white.withValues(alpha: 0.20),
+            shape: BoxShape.circle,
           ),
-          // One row, the way he drew it: avatar at the reading end, then the
-          // name, then the tiles, then the one action, then sign out.
-          child: Row(
+          child: const Icon(Icons.person_rounded, size: 22, color: Colors.white),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 19,
-                backgroundColor: Colors.white.withValues(alpha: 0.18),
-                child: const Icon(Icons.person_rounded,
-                    size: 20, color: Colors.white),
+              Text(
+                ar ? 'أهلاً يا ${me.name}' : 'Welcome, ${me.name}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white),
               ),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Column(
+              const SizedBox(height: 3),
+              Text(
+                !me.open
+                    ? (ar ? 'مش مشترك في أي باقة' : 'Not subscribed to any package')
+                    : (me.until == null || me.until!.isEmpty
+                        ? (ar ? 'اشتراك شغال' : 'Subscription active')
+                        : (ar
+                            ? 'حسابك شغال لحد ${me.until}'
+                            : 'Active until ${me.until}')),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 11.5,
+                    color: Colors.white.withValues(alpha: 0.88)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final action = onSubscribe == null
+        ? null
+        : Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onSubscribe,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const Icon(Icons.lock_outline_rounded,
+                        size: 15, color: Color(0xFF0B4FD8)),
+                    const SizedBox(width: 6),
                     Text(
-                      ar ? 'أهلاً يا ${me.name}' : 'Welcome, ${me.name}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      ar ? 'اشترك دلوقتي' : 'Subscribe now',
                       style: const TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      !me.open
-                          ? (ar
-                              ? 'مش مشترك — دوس على أي كورس عشان تفتحه.'
-                              : 'No subscription - tap any course to open it.')
-                          : (me.until == null || me.until!.isEmpty
-                              ? (ar ? 'اشتراك شغال' : 'Subscription active')
-                              : (ar
-                                  ? 'حسابك شغال لحد ${me.until}'
-                                  : 'Active until ${me.until}')),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 10.5,
-                          color: Colors.white.withValues(alpha: 0.85)),
+                          color: Color(0xFF0B4FD8)),
                     ),
                   ],
                 ),
               ),
-              if (!tight) ...[
-                const SizedBox(width: 12),
-                for (final t in tiles) ...[
-                  SizedBox(width: 92, height: 62, child: t),
-                  const SizedBox(width: 8),
-                ],
-              ],
+            ),
+          );
+    final glass = <Widget>[
+      for (final t in tiles) ...[t, const SizedBox(width: 8)],
+      if (action != null) ...[action, const SizedBox(width: 8)],
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tight = box.maxWidth < 760;
+        return Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(0xFF0B3FAE), Color(0xFF1C6FE8)],
+            ),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Stack(
+            children: [
+              // The two soft curves the design puts behind the words.
+              Positioned(
+                left: -70,
+                top: -60,
+                child: _blob(240, Colors.white.withValues(alpha: 0.05)),
+              ),
+              Positioned(
+                right: -50,
+                bottom: -90,
+                child: _blob(230, Colors.black.withValues(alpha: 0.10)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                child: tight
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          greet,
+                          const SizedBox(height: 12),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(children: glass),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          greet,
+                          const Spacer(),
+                          ...glass,
+                        ],
+                      ),
+              ),
             ],
           ),
         );
@@ -2854,27 +2912,52 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  Widget _tile(AppColors c, String label, String value) {
+  Widget _blob(double size, Color color) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      );
+
+  /// One number on glass, with its icon at the reading end.
+  Widget _tile(IconData icon, String label, String value) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      width: 122,
+      height: 62,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.22),
+        color: Colors.white.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Text(
-            value,
-            style: const TextStyle(
-                fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 10.5,
+                      color: Colors.white.withValues(alpha: 0.90)),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-                fontSize: 10.5, color: Colors.white.withValues(alpha: 0.85)),
-          ),
+          Icon(icon, size: 18, color: Colors.white.withValues(alpha: 0.92)),
         ],
       ),
     );
@@ -3071,4 +3154,60 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
 
 
 
+}
+
+/// The picture's inner edge runs on a slant, the way the design draws it.
+class _SlantedEdge extends CustomClipper<Path> {
+  const _SlantedEdge();
+  @override
+  Path getClip(Size size) {
+    final dx = size.width * 0.16;
+    return Path()
+      ..moveTo(dx, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+/// A card that lifts a little under the mouse and settles back when it leaves.
+class _HoverLift extends StatefulWidget {
+  const _HoverLift({required this.builder, required this.onTap});
+  final Widget Function(bool hovered) builder;
+  final VoidCallback onTap;
+
+  @override
+  State<_HoverLift> createState() => _HoverLiftState();
+}
+
+class _HoverLiftState extends State<_HoverLift> {
+  bool _over = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _over = true),
+      onExit: (_) => setState(() => _over = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _over ? 1.015 : 1,
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            transform: Matrix4.translationValues(0, _over ? -4 : 0, 0),
+            child: widget.builder(_over),
+          ),
+        ),
+      ),
+    );
+  }
 }

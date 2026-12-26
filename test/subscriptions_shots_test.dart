@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m_shaban_app/subscriptions.dart';
@@ -63,57 +64,63 @@ Future<void> _fonts() async {
 }
 
 const _packages = <Package>[
-  Package(
-      id: 'fire',
-      title: 'fier',
-      description: '',
-      cover: '',
-      order: 1),
+  Package(id: 'fier', title: 'fire', description: '', cover: '', order: 3),
   Package(id: 'medo', title: 'medo', description: '', cover: '', order: 2),
-  Package(id: 'plu', title: 'سباكه', description: '', cover: '', order: 3),
+  Package(id: 'sya7a', title: 'سياحه', description: '', cover: '', order: 1),
 ];
 
+/// The six courses the design shows, in its order, with its numbers. The
+/// pictures are the photos the app already carries: the real covers live in
+/// Firestore, and a test has no network to fetch them from.
 const _courses = <Course>[
   Course(
       id: 'c1',
       title: 'fire',
       description: '',
-      cover: '',
+      cover: 'assets/photos/fire.jpg',
       lessons: 10,
       order: 0,
-      package: 'fire'),
+      package: 'fier'),
   Course(
       id: 'c2',
       title: 'كوره',
       description: '',
-      cover: '',
+      cover: 'assets/sections/utilities.jpg',
       lessons: 0,
       order: 1,
-      package: 'fire'),
+      package: 'fier'),
   Course(
       id: 'c3',
       title: 'ملعب',
       description: '',
-      cover: '',
+      cover: 'assets/photos/units.jpg',
       lessons: 0,
       order: 2,
-      package: 'fire'),
+      package: 'fier'),
   Course(
       id: 'c4',
-      title: 'سباكه',
+      title: 'medo',
       description: '',
-      cover: '',
+      cover: 'assets/photos/hvac.jpg',
       lessons: 0,
       order: 3,
-      package: 'plu'),
+      package: 'medo'),
   Course(
       id: 'c5',
-      title: 'مدو',
+      title: 'سياحه',
       description: '',
-      cover: '',
+      cover: 'assets/photos/hero.jpg',
       lessons: 0,
       order: 4,
-      package: 'medo'),
+      package: 'sya7a'),
+  Course(
+      id: 'c6',
+      title: 'سيبا',
+      description: '',
+      cover: 'assets/photos/pump.jpg',
+      lessons: 0,
+      order: 5,
+      package: 'sya7a'),
 ];
 
 Subscriber _sub({required List<String> packages}) => Subscriber(
@@ -162,7 +169,7 @@ Future<void> _render(WidgetTester tester, Subscriptions subs, String name,
 void main() {
   testWidgets('signed in, subscribed', (tester) async {
     final subs = _Seeded();
-    subs.seedForTest(_sub(packages: const ['fire', 'plu']), _courses,
+    subs.seedForTest(_sub(packages: const ['fier', 'sya7a']), _courses,
         packageList: _packages);
     await _render(tester, subs, 'subs_state_subscribed');
   });
@@ -171,6 +178,23 @@ void main() {
     final subs = _Seeded();
     subs.seedForTest(_sub(packages: const []), _courses, packageList: _packages);
     await _render(tester, subs, 'subs_state_nosub');
+  });
+
+  testWidgets('a card under the mouse', (tester) async {
+    final subs = _Seeded();
+    subs.seedForTest(_sub(packages: const []), _courses, packageList: _packages);
+    await _render(tester, subs, 'subs_state_nosub');
+    // The pointer over the second card: it lifts, grows a little and the
+    // shadow deepens, and it settles back when the pointer leaves.
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    // The tab and the card both say fire: the card is the later one.
+    final card = tester.getCenter(find.text('fire').last);
+    await mouse.moveTo(card);
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 250));
+    await _shot(tester, 'subs_state_hover');
   });
 
   testWidgets('signed out', (tester) async {
