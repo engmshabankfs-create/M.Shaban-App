@@ -804,6 +804,7 @@ jobs:
           echo "value=$v" >> "$GITHUB_OUTPUT"
 
       - name: Publish the APK
+        id: publish
         # Off again after 1.3.20: nothing publishes until he names the version.
         # The push below and the Windows upload are switched with it.
         if: false
@@ -836,7 +837,9 @@ jobs:
         #
         # The switch above is shared: this step goes off with it, or a build
         # that publishes nothing would announce a version nobody can download.
-        if: false
+        # It reads that step's outcome rather than a second switch, so one
+        # publish is one push and nobody has to remember two things.
+        if: steps.publish.outcome == 'success'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           PUSH_TITLE: 'تحديث مطلوب من M.Shaban'
