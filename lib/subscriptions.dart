@@ -1937,149 +1937,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   // line about what it holds, then the dark card with the two fields. No blue
   // panel behind it.
 
-  Widget _signIn(AppColors c, S s) {
-    final busy = _subs.busy;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 18),
-            Center(
-              child: Image.asset(
-                dark ? 'assets/logo_dark.png' : 'assets/logo.png',
-                width: 88,
-                height: 88,
-                filterQuality: FilterQuality.medium,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Center(
-              child: Text(
-                'M . S H A B A N',
-                style: TextStyle(
-                  fontSize: 10,
-                  letterSpacing: 3,
-                  fontWeight: FontWeight.w600,
-                  color: c.secondary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Center(
-              child: Text(
-                ar ? 'الاشتراكات' : 'Subscriptions',
-                style: TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.w800, color: c.text),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Center(
-              child: Text(
-                ar
-                    ? 'كورساتك وفيديوهاتك في مكان واحد'
-                    : 'Your courses and videos in one place',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: c.secondary),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-              decoration: BoxDecoration(
-                color: c.card,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: c.separator),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    ar ? 'الدخول' : 'Sign in',
-                    style: TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w800, color: c.text),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    ar
-                        ? 'اكتب اسم المستخدم والباسورد اللي خدمة العملاء بعتهملك.'
-                        : 'Enter the username and password customer support sent you.',
-                    style: TextStyle(fontSize: 11.5, height: 1.6, color: c.secondary),
-                  ),
-                  const SizedBox(height: 14),
-                  _field(
-                    c,
-                    controller: _user,
-                    enabled: !busy,
-                    label: ar ? 'اسم المستخدم' : 'Username',
-                    icon: Icons.person_outline_rounded,
-                    next: true,
-                  ),
-                  const SizedBox(height: 10),
-                  _field(
-                    c,
-                    controller: _pass,
-                    enabled: !busy,
-                    label: ar ? 'الباسورد' : 'Password',
-                    icon: Icons.lock_outline_rounded,
-                    obscure: _obscure,
-                    onToggle: () => setState(() => _obscure = !_obscure),
-                  ),
-                  if (_subs.errorAr != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      (ar ? _subs.errorAr : _subs.errorEn) ?? '',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 12, color: Color(0xFFFF453A), height: 1.5),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 46,
-                    child: FilledButton(
-                      onPressed: busy ? null : _submit,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF0A84FF),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: busy
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white),
-                            )
-                          : Text(
-                              ar ? 'دخول' : 'Sign in',
-                              style: const TextStyle(
-                                  fontSize: 14, fontWeight: FontWeight.w800),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Center(
-                    child: Text(
-                      ar
-                          ? 'الحساب والكلمة بيجوا من خدمة العملاء.'
-                          : 'The account and password come from customer support.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: c.secondary),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _field(
     AppColors c, {
     required TextEditingController controller,
@@ -2175,7 +2032,14 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             mine.fold<int>(0, (sum, x) => sum + x.lessons),
           )
         else
-          _noSubHeader(c, s),
+          _accountCard(
+            c,
+            me,
+            _subs.packages.length,
+            _subs.courses.length,
+            _subs.courses.fold<int>(0, (sum, x) => sum + x.lessons),
+            onSubscribe: () => _subscribeSheet(),
+          ),
         const SizedBox(height: 16),
         _filterRow(c, s, packages),
         const SizedBox(height: 14),
@@ -2334,62 +2198,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             child: Text(ar ? 'خروج' : 'Sign out'),
           ),
         ],
-      ),
-    ]);
-  }
-
-  /// The header of an account that is signed in without a subscription: the
-  /// one sentence and the one button.
-  Widget _noSubHeader(AppColors c, S s) {
-    return _cardBody(c, [
-      Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF2A93B).withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(Icons.lock_outline_rounded,
-                size: 18, color: Color(0xFFF2A93B)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  ar ? 'مش مشترك' : 'No subscription',
-                  style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: c.text),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  ar
-                      ? 'الكتالوج قدامك زي ما هو — اشترك عشان تفتح الدروس.'
-                      : 'The catalog is all here - subscribe to open the lessons.',
-                  style: TextStyle(fontSize: 11.5, color: c.secondary),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 14),
-      FilledButton.icon(
-        onPressed: () => _subscribeSheet(),
-        icon: const Icon(Icons.chat_bubble_rounded, size: 17),
-        label: Text(ar ? 'اشترك دلوقتي' : 'Subscribe now',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-        style: FilledButton.styleFrom(
-          backgroundColor: const Color(0xFF25D366),
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
       ),
     ]);
   }
@@ -2657,7 +2465,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   /// The blue card: who he is, that the account is live, until when, and the
   /// four numbers. Four in a row on a desktop window, two by two on a phone.
   Widget _accountCard(
-      AppColors c, Subscriber me, int packages, int courses, int lessons) {
+      AppColors c, Subscriber me, int packages, int courses, int lessons,
+      {VoidCallback? onSubscribe}) {
     final days = _daysLeft(me.until);
     final tiles = <Widget>[
       _tile(c, ar ? 'باكدجات' : 'Packages', '$packages'),
@@ -2705,11 +2514,15 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          me.until == null || me.until!.isEmpty
-                              ? (ar ? 'اشتراك شغال' : 'Subscription active')
-                              : (ar
-                                  ? 'حسابك شغال لحد ${me.until}'
-                                  : 'Active until ${me.until}'),
+                          onSubscribe != null
+                              ? (ar
+                                  ? 'مش مشترك — الكتالوج قدامك، اشترك عشان تفتح الدروس.'
+                                  : 'No subscription - the catalog is here; subscribe to open the lessons.')
+                              : (me.until == null || me.until!.isEmpty
+                                  ? (ar ? 'اشتراك شغال' : 'Subscription active')
+                                  : (ar
+                                      ? 'حسابك شغال لحد ${me.until}'
+                                      : 'Active until ${me.until}')),
                           style: TextStyle(
                               fontSize: 11,
                               color: Colors.white.withValues(alpha: 0.85)),
@@ -2717,33 +2530,64 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                       ],
                     ),
                   ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                              color: Color(0xFF30D158),
-                              shape: BoxShape.circle),
+                  if (onSubscribe != null)
+                    // The one action of this state, inside the hero and in the
+                    // app's own palette: white plate, blue words.
+                    Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(11),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(11),
+                        onTap: onSubscribe,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.chat_bubble_rounded,
+                                  size: 14, color: Color(0xFF0A84FF)),
+                              const SizedBox(width: 5),
+                              Text(
+                                ar ? 'اشترك دلوقتي' : 'Subscribe now',
+                                style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF0A84FF)),
+                              ),
+                            ],
+                          ),
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          ar ? 'نشط' : 'Active',
-                          style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white),
-                        ),
-                      ],
+                      ),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                                color: Color(0xFF30D158),
+                                shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            ar ? 'نشط' : 'Active',
+                            style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
                   IconButton(
                     tooltip: ar ? 'خروج' : 'Sign out',
                     icon: Icon(Icons.logout_rounded,
