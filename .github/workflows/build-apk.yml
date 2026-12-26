@@ -809,9 +809,9 @@ jobs:
 
       - name: Publish the APK
         id: publish
-        # Off again after 1.3.20: nothing publishes until he names the version.
-        # The push below and the Windows upload are switched with it.
-        if: false
+        # On for 1.3.35: he named the version and asked for it to go out, so
+        # the release, the push and the Windows upload all run together.
+        if: true
         # The in-app updater reads this release by tag and by the version line
         # in the notes, and picks its file by the asset names below, so those
         # names stay exactly as they are. Only the APKs are published from
@@ -2228,10 +2228,10 @@ jobs:
         # for a person to do after a release. --clobber replaces the file of the
         # same name, so the page's URLs always serve the newest build.
         #
-        # This is the third switch, and it belongs with the other two: off for
-        # a build that publishes nothing, or the release would carry a new
-        # installer under a body that still names the old version.
-        if: false
+        # This is the third switch, and it belongs with the other two: on with
+        # them for 1.3.35, so the release's files and its version line move
+        # together.
+        if: true
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

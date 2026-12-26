@@ -180,10 +180,23 @@ void main() {
     await _render(tester, subs, 'subs_state_subscribed');
   });
 
+  testWidgets('signed in, subscribed, dark', (tester) async {
+    final subs = _Seeded();
+    subs.seedForTest(_sub(packages: const ['fier', 'sya7a']), _courses,
+        packageList: _packages);
+    await _render(tester, subs, 'subs_state_subscribed_dark', darkTheme: true);
+  });
+
   testWidgets('signed in, no subscription', (tester) async {
     final subs = _Seeded();
     subs.seedForTest(_sub(packages: const []), _courses, packageList: _packages);
     await _render(tester, subs, 'subs_state_nosub');
+  });
+
+  testWidgets('signed in, no subscription, dark', (tester) async {
+    final subs = _Seeded();
+    subs.seedForTest(_sub(packages: const []), _courses, packageList: _packages);
+    await _render(tester, subs, 'subs_state_nosub_dark', darkTheme: true);
   });
 
   testWidgets('a card under the mouse', (tester) async {
@@ -201,6 +214,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump(const Duration(milliseconds: 250));
     await _shot(tester, 'subs_state_hover');
+  });
+
+  testWidgets('a card under the mouse, dark', (tester) async {
+    final subs = _Seeded();
+    subs.seedForTest(_sub(packages: const []), _courses, packageList: _packages);
+    await _render(tester, subs, 'subs_state_hover', darkTheme: true);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    final card = tester.getCenter(find.text('fire').last);
+    await mouse.moveTo(card);
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 250));
+    await _shot(tester, 'subs_state_hover_dark');
   });
 
   testWidgets('signed out', (tester) async {

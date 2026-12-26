@@ -1784,16 +1784,75 @@ class _CourseTile extends StatelessWidget {
 /// The section itself: sign in, then the subscriber's courses.
 /// The palette his design file carries, used as it stands: the page it draws
 /// is light, so these are the page's own colours rather than the app theme's.
+/// The page's own colours: his light design, and the dark counterpart of it.
+/// The dark set is the same page with every surface, word, border and badge
+/// turned over - nothing is moved, resized or reordered.
 class _P {
-  const _P._();
-  static const bg = Color(0xFFEEF4FE);
-  static const band = Color(0xFFDCE9FD);
-  static const card = Color(0xFFFFFFFF);
-  static const text = Color(0xFF0A1D4A);
-  static const muted = Color(0xFF54658A);
-  static const soft = Color(0xFFE3EBF8);
-  static const blue = Color(0xFF0660E0);
-  static const deep = Color(0xFF0A2F7A);
+  const _P({
+    required this.bg,
+    required this.band,
+    required this.card,
+    required this.text,
+    required this.muted,
+    required this.soft,
+    required this.blue,
+    required this.deep,
+    required this.hero,
+    required this.open,
+    required this.openText,
+    required this.field,
+  });
+
+  final Color bg;
+  final Color band;
+  final Color card;
+  final Color text;
+  final Color muted;
+  final Color soft;
+  final Color blue;
+  final Color deep;
+
+  /// The hero's three hard-banded blues, brightest first.
+  final List<Color> hero;
+
+  /// An open course's chip, and the words on it.
+  final Color open;
+  final Color openText;
+
+  /// The grey plate inside the login card's fields.
+  final Color field;
+
+  static const light = _P(
+    bg: Color(0xFFEEF4FE),
+    band: Color(0xFFDCE9FD),
+    card: Color(0xFFFFFFFF),
+    text: Color(0xFF0A1D4A),
+    muted: Color(0xFF54658A),
+    soft: Color(0xFFE3EBF8),
+    blue: Color(0xFF0660E0),
+    deep: Color(0xFF0A2F7A),
+    hero: [Color(0xFF0A6CF0), Color(0xFF0552CC), Color(0xFF03349A)],
+    open: Color(0xFFE3F7E8),
+    openText: Color(0xFF12823A),
+    field: Color(0xFFF2F2F7),
+  );
+
+  static const dark = _P(
+    bg: Color(0xFF0A1020),
+    band: Color(0xFF101A2E),
+    card: Color(0xFF121B2C),
+    text: Color(0xFFE9EEFB),
+    muted: Color(0xFF8F9FBE),
+    soft: Color(0xFF1D2840),
+    blue: Color(0xFF3B82F6),
+    deep: Color(0xFF0A1D4A),
+    hero: [Color(0xFF0A4FB5), Color(0xFF073A86), Color(0xFF052354)],
+    open: Color(0xFF123A24),
+    openText: Color(0xFF6EE7A0),
+    field: Color(0xFF0E1626),
+  );
+
+  static _P of(bool dark) => dark ? _P.dark : _P.light;
 }
 
 class SubscriptionsPage extends StatefulWidget {
@@ -1830,6 +1889,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   String _pkg = '';
 
   bool get ar => widget.ar;
+
+  /// The page's colours for the theme the app is in: his light design, or its
+  /// dark counterpart.
+  _P get pal => _P.of(Theme.of(context).brightness == Brightness.dark);
 
   @override
   void initState() {
@@ -1868,9 +1931,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     final c = AppColors(dark);
     final s = S(ar);
     return Scaffold(
-      backgroundColor: _P.bg,
+      backgroundColor: pal.bg,
       appBar: AppBar(
-        backgroundColor: _P.bg,
+        backgroundColor: pal.bg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         automaticallyImplyLeading: false,
@@ -1887,9 +1950,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           children: [
             _barChip(
               onTap: () => Navigator.of(context).maybePop(),
-              child: const Icon(Icons.arrow_forward_rounded,
+              child: Icon(Icons.arrow_forward_rounded,
                   size: 18,
-                  color: _P.text,
+                  color: pal.text,
                   // Right, in RTL: the way back, and a directional icon would
                   // be mirrored to point the other way.
                   textDirection: TextDirection.ltr),
@@ -1902,8 +1965,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 ar ? 'الاشتراكات' : 'Subscriptions',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.w800, color: _P.text),
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.w800, color: pal.text),
               ),
             ),
             // His order in the bar, read from the far end: the profile, then
@@ -1917,15 +1980,15 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.person_outline_rounded,
-                      size: 18, color: _P.text),
+                  Icon(Icons.person_outline_rounded,
+                      size: 18, color: pal.text),
                   if (!tight) ...[
                     const SizedBox(width: 6),
                     Text(ar ? 'ملف' : 'Profile',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: _P.text)),
+                            color: pal.text)),
                   ],
                 ],
               ),
@@ -1934,8 +1997,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             if (_subs.me != null)
               _barChip(
                 onTap: () => _subs.signOut(),
-                child: const Icon(Icons.logout_rounded,
-                    size: 18, color: _P.text),
+                child: Icon(Icons.logout_rounded,
+                    size: 18, color: pal.text),
               ),
           ],
           );
@@ -1946,13 +2009,13 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           // The page runs on a light diagonal, the way his file paints it.
           Positioned.fill(
             child: CustomPaint(
-              painter: const _CssGradient(135, [
-                _P.bg,
-                _P.bg,
-                _P.band,
-                _P.band,
-                _P.bg,
-                _P.bg,
+              painter: _CssGradient(135, [
+                pal.bg,
+                pal.bg,
+                pal.band,
+                pal.band,
+                pal.bg,
+                pal.bg,
               ], [
                 0,
                 0.62,
@@ -1988,7 +2051,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 8),
       child: Material(
-        color: _P.soft,
+        color: pal.soft,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
@@ -2013,7 +2076,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     final label = open
         ? (ar ? 'نشط' : 'Active')
         : (ar ? 'مش مشترك' : 'No subscription');
-    final fg = open ? const Color(0xFF12823A) : _P.text;
+    final fg = open ? pal.openText : pal.text;
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 8),
       child: Container(
@@ -2021,7 +2084,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: open ? const Color(0xFFE3F7E8) : _P.soft,
+          color: open ? pal.open : pal.soft,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
@@ -2055,9 +2118,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: pal.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _P.soft),
+        border: Border.all(color: pal.soft),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
     );
@@ -2082,12 +2145,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           SizedBox(
             width: 20,
             height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2, color: _P.blue),
+            child: CircularProgressIndicator(strokeWidth: 2, color: pal.blue),
           ),
           const SizedBox(height: 14),
           Text(
             ar ? 'بنتأكد من حسابك…' : 'Checking your account…',
-            style: TextStyle(fontSize: 12.5, color: _P.muted),
+            style: TextStyle(fontSize: 12.5, color: pal.muted),
           ),
         ],
       ),
@@ -2117,36 +2180,36 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       autocorrect: false,
       enableSuggestions: false,
       textInputAction: next ? TextInputAction.next : TextInputAction.done,
-      style: TextStyle(fontSize: 13.5, color: _P.text),
+      style: TextStyle(fontSize: 13.5, color: pal.text),
       decoration: InputDecoration(
         hintText: label,
-        hintStyle: TextStyle(fontSize: 13, color: _P.muted),
-        prefixIcon: Icon(icon, size: 18, color: _P.muted),
+        hintStyle: TextStyle(fontSize: 13, color: pal.muted),
+        prefixIcon: Icon(icon, size: 18, color: pal.muted),
         suffixIcon: onToggle == null
             ? null
             : IconButton(
                 icon: Icon(
                   obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded,
                   size: 19,
-                  color: _P.muted,
+                  color: pal.muted,
                 ),
                 onPressed: onToggle,
               ),
         filled: true,
-        fillColor: const Color(0xFFF2F2F7),
+        fillColor: pal.field,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _P.soft),
+          borderSide: BorderSide(color: pal.soft),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _P.soft),
+          borderSide: BorderSide(color: pal.soft),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _P.blue),
+          borderSide: BorderSide(color: pal.blue),
         ),
       ),
       onSubmitted: (_) => next ? null : _submit(),
@@ -2214,24 +2277,24 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         const SizedBox(height: 17),
         if (_subs.courses.isEmpty)
           _card(c, [
-            Icon(Icons.inventory_2_outlined, size: 36, color: _P.muted),
+            Icon(Icons.inventory_2_outlined, size: 36, color: pal.muted),
             const SizedBox(height: 10),
             Text(
               ar ? 'مفيش كورسات على السيرفر لسه' : 'No courses on the server yet',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w700, color: _P.text),
+                  fontSize: 14, fontWeight: FontWeight.w700, color: pal.text),
             ),
           ])
         else if (shown.isEmpty)
           _card(c, [
-            Icon(Icons.search_off_rounded, size: 34, color: _P.muted),
+            Icon(Icons.search_off_rounded, size: 34, color: pal.muted),
             const SizedBox(height: 10),
             Text(
               ar ? 'مفيش حاجة بالاسم ده' : 'Nothing matches that',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w700, color: _P.text),
+                  fontSize: 14, fontWeight: FontWeight.w700, color: pal.text),
             ),
           ])
         else
@@ -2257,9 +2320,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           width: 52,
           height: 52,
           decoration: BoxDecoration(
-            color: dark ? const Color(0xFF101828) : Colors.white,
+            color: dark ? const Color(0xFF0B1220) : pal.card,
             borderRadius: BorderRadius.circular(11),
-            border: dark ? null : Border.all(color: _P.soft),
+            border: dark ? null : Border.all(color: pal.soft),
           ),
           alignment: Alignment.center,
           child: Image.asset(
@@ -2289,7 +2352,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800, color: _P.text)),
+                    fontSize: 15, fontWeight: FontWeight.w800, color: pal.text)),
             const SizedBox(height: 4),
             Text(
               ar
@@ -2297,7 +2360,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   : 'Your courses and videos in one place',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: _P.muted),
+              style: TextStyle(fontSize: 12, color: pal.muted),
             ),
             const SizedBox(height: 3),
             Text('M . S H A B A N',
@@ -2307,7 +2370,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     fontSize: 9,
                     letterSpacing: 2,
                     fontWeight: FontWeight.w600,
-                    color: _P.muted)),
+                    color: pal.muted)),
           ],
           ),
         ),
@@ -2332,7 +2395,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ar
                 ? 'الحساب والكلمة بيجوا من خدمة العملاء.'
                 : 'The account and password come from customer support.',
-            style: TextStyle(fontSize: 12, color: _P.muted),
+            style: TextStyle(fontSize: 12, color: pal.muted),
           ),
         ),
         if (_subs.errorAr != null) ...[
@@ -2360,11 +2423,14 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       width: 85,
       height: 44,
       decoration: BoxDecoration(
-        color: const Color(0xFF0A7CF5),
+        color: pal.blue,
         borderRadius: BorderRadius.circular(12),
         // His ring: the button sits in a soft blue halo, not a shadow.
-        boxShadow: const [
-          BoxShadow(color: Color(0x660A7CF5), blurRadius: 0, spreadRadius: 5),
+        boxShadow: [
+          BoxShadow(
+              color: pal.blue.withValues(alpha: 0.4),
+              blurRadius: 0,
+              spreadRadius: 5),
         ],
       ),
       child: Material(
@@ -2393,9 +2459,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: pal.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _P.soft),
+        border: Border.all(color: pal.soft),
       ),
       child: LayoutBuilder(
         builder: (context, box) {
@@ -2448,7 +2514,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               Text(
                 ar ? 'الكتالوج' : 'Catalog',
                 style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800, color: _P.text),
+                    fontSize: 15, fontWeight: FontWeight.w800, color: pal.text),
               ),
               const SizedBox(height: 2),
               Text(
@@ -2461,7 +2527,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         : 'Pick a course below and start watching.'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: _P.muted),
+                style: TextStyle(fontSize: 11, color: pal.muted),
               ),
             ],
           ),
@@ -2480,19 +2546,19 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   /// way to fix it, without hiding the shelf.
   Widget _blockedHeader(AppColors c) {
     return _cardBody(c, [
-      Icon(Icons.devices_other_rounded, size: 36, color: _P.muted),
+      Icon(Icons.devices_other_rounded, size: 36, color: pal.muted),
       const SizedBox(height: 10),
       Text(
         ar ? 'الجهاز ده مش مسجّل' : 'This device is not registered',
         textAlign: TextAlign.center,
         style:
-            TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _P.text),
+            TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: pal.text),
       ),
       const SizedBox(height: 6),
       Text(
         ar ? _subs.deviceBlockedAr : _subs.deviceBlockedEn,
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12.5, height: 1.7, color: _P.muted),
+        style: TextStyle(fontSize: 12.5, height: 1.7, color: pal.muted),
       ),
       const SizedBox(height: 14),
       Wrap(
@@ -2561,15 +2627,15 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             controller: _search,
             onChanged: (v) => setState(() => _q = v),
             textInputAction: TextInputAction.search,
-            style: const TextStyle(fontSize: 13.5, color: _P.text),
+            style: TextStyle(fontSize: 13.5, color: pal.text),
             decoration: InputDecoration(
               isDense: true,
               hintText: ar
                   ? 'ابحث عن باقة أو كورس...'
                   : 'Search a package or a course...',
-              hintStyle: const TextStyle(fontSize: 13.5, color: _P.muted),
+              hintStyle: TextStyle(fontSize: 13.5, color: pal.muted),
               prefixIcon:
-                  const Icon(Icons.search_rounded, size: 18, color: _P.muted),
+                  Icon(Icons.search_rounded, size: 18, color: pal.muted),
               suffixIcon: _q.isEmpty
                   ? null
                   : GestureDetector(
@@ -2577,11 +2643,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         _search.clear();
                         setState(() => _q = '');
                       },
-                      child: const Icon(Icons.close_rounded,
-                          size: 16, color: _P.muted),
+                      child: Icon(Icons.close_rounded,
+                          size: 16, color: pal.muted),
                     ),
               filled: true,
-              fillColor: _P.card,
+              fillColor: pal.card,
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -2605,7 +2671,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   Widget _chip(String label, bool on, VoidCallback tap,
       {int? count, IconData? icon}) {
     return Material(
-      color: on ? _P.blue : _P.card,
+      color: on ? pal.blue : pal.card,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -2629,7 +2695,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 16, color: on ? Colors.white : _P.text),
+                Icon(icon, size: 16, color: on ? Colors.white : pal.text),
                 const SizedBox(width: 6),
               ],
               Text(
@@ -2638,7 +2704,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: on ? Colors.white : _P.text),
+                    color: on ? Colors.white : pal.text),
               ),
               if (count != null) ...[
                 const SizedBox(width: 6),
@@ -2647,7 +2713,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: on ? Colors.white : _P.muted),
+                      color: on ? Colors.white : pal.muted),
                 ),
               ],
             ],
@@ -2712,11 +2778,13 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       height: 186,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: _P.card,
+        color: pal.card,
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0A3A8A)
+            color: (Theme.of(context).brightness == Brightness.dark
+                    ? Colors.black
+                    : const Color(0xFF0A3A8A))
                 .withValues(alpha: hovered ? 0.18 : 0.12),
             blurRadius: hovered ? 26 : 16,
             offset: Offset(0, hovered ? 10 : 4),
@@ -2764,7 +2832,14 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     colors: [Colors.transparent, Colors.black, Colors.black],
                     stops: [0, 0.3, 1],
                   ).createShader(r),
-                  child: cover,
+                  // A photo is lit for a light page; on a dark one it is
+                  // taken down a step so it does not glow out of the card.
+                  child: Opacity(
+                    opacity: Theme.of(context).brightness == Brightness.dark
+                        ? 0.88
+                        : 1,
+                    child: cover,
+                  ),
                 ),
               ),
             ),
@@ -2794,10 +2869,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                                   : course.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w800,
-                                  color: _P.text),
+                                  color: pal.text),
                             ),
                             const SizedBox(height: 2),
                             Text(
@@ -2805,7 +2880,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style:
-                                  const TextStyle(fontSize: 13, color: _P.muted),
+                                  TextStyle(fontSize: 13, color: pal.muted),
                             ),
                           ],
                         ),
@@ -2817,7 +2892,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 4),
                         decoration: BoxDecoration(
-                          color: open ? const Color(0xFFE3F7E8) : _P.soft,
+                          color: open ? pal.open : pal.soft,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Row(
@@ -2828,9 +2903,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                                     ? Icons.check_rounded
                                     : Icons.lock_outline_rounded,
                                 size: 14,
-                                color: open
-                                    ? const Color(0xFF12823A)
-                                    : _P.muted),
+                                color: open ? pal.openText : pal.muted),
                             const SizedBox(width: 4),
                             Text(
                               open
@@ -2839,9 +2912,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                               style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: open
-                                      ? const Color(0xFF12823A)
-                                      : _P.muted),
+                                  color: open ? pal.openText : pal.muted),
                             ),
                           ],
                         ),
@@ -2850,18 +2921,18 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   ),
                   Container(
                     padding: const EdgeInsets.only(top: 12),
-                    decoration: const BoxDecoration(
-                      border: Border(top: BorderSide(color: _P.soft)),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: pal.soft)),
                     ),
                     child: Row(
                       children: [
                         Text(
                           '$lessons',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 30,
                               fontWeight: FontWeight.w800,
                               height: 1,
-                              color: _P.text),
+                              color: pal.text),
                         ),
                         Expanded(
                           child: Text(
@@ -2876,7 +2947,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.end,
                             style:
-                                const TextStyle(fontSize: 13, color: _P.muted),
+                                TextStyle(fontSize: 13, color: pal.muted),
                           ),
                         ),
                       ],
@@ -2891,7 +2962,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         Container(
                           height: 7,
                           decoration: BoxDecoration(
-                            color: _P.soft,
+                            color: pal.soft,
                             borderRadius: BorderRadius.circular(7),
                           ),
                         ),
@@ -2906,8 +2977,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                               // Numbers read left to right: without this the
                               // ratio comes out as "10 / 0" on an Arabic page.
                               textDirection: TextDirection.ltr,
-                              style: const TextStyle(
-                                  fontSize: 11, color: _P.muted),
+                              style: TextStyle(
+                                  fontSize: 11, color: pal.muted),
                             ),
                           ),
                         ],
@@ -3005,15 +3076,15 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.lock_outline_rounded,
-                        size: 14, color: _P.deep),
+                    Icon(Icons.lock_outline_rounded,
+                        size: 14, color: pal.deep),
                     const SizedBox(width: 6),
                     Text(
                       ar ? 'اشترك دلوقتي' : 'Subscribe now',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
-                          color: _P.deep),
+                          color: pal.deep),
                     ),
                   ],
                 ),
@@ -3030,21 +3101,21 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         return Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: const Color(0xFF03349A),
+            color: pal.hero[2],
             borderRadius: BorderRadius.circular(16),
           ),
           child: Stack(
             children: [
-              const Positioned.fill(
+              Positioned.fill(
                 // His 130deg: bright, a hard step to the middle blue at 30%,
                 // a hard step to the deep one at 52%, then a smooth run out.
                 child: CustomPaint(
                   painter: _CssGradient(130, [
-                    Color(0xFF0A6CF0),
-                    Color(0xFF0A6CF0),
-                    Color(0xFF0552CC),
-                    Color(0xFF0552CC),
-                    Color(0xFF03349A),
+                    pal.hero[0],
+                    pal.hero[0],
+                    pal.hero[1],
+                    pal.hero[1],
+                    pal.hero[2],
                   ], [
                     0,
                     0.30,
