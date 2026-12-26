@@ -72,6 +72,7 @@ jobs:
       - name: C++ compatibility
         # Same definition the student app's Windows job adds: the webview
         # plugin's C++/WinRT code includes the experimental coroutine header.
+        working-directory: staff-app
         shell: bash
         run: |
           set -euo pipefail
