@@ -302,6 +302,16 @@ Future<void> _rememberPush(RemoteMessage m) async {
   if (title.isEmpty && body.isEmpty) return;
   try {
     final prefs = await SharedPreferences.getInstance();
+    // The release itself sends the push, and Android draws it. This device has
+    // now been told about that version, so the app's own check must stay quiet
+    // about it - that second notification ten minutes later was this one.
+    final announced = m.data['version'];
+    if (m.data['route'] == 'update' &&
+        announced is String &&
+        announced.isNotEmpty) {
+      await prefs.setString('ms_news_version', announced);
+      DartLog.line('dart: push announced $announced, the local check stays quiet');
+    }
     final list = prefs.getStringList(kPushPendingKey) ?? <String>[];
     // The admin screen's message carries its own id, and the same message can
     // arrive twice when a run is retried: one id means one row in the bell.

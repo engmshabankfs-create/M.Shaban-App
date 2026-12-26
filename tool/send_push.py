@@ -74,6 +74,11 @@ def tokens(token):
 
 def send(token, device, title, body, route, notice_id=''):
     data = {'route': route, 'app': os.environ.get('PUSH_APP', 'student')}
+    # The version this push is about, so the app can remember it was told and
+    # not say the same thing again the next time it opens.
+    announced = os.environ.get('PUSH_VERSION', '').strip()
+    if announced:
+        data['version'] = announced
     if notice_id:
         data['notice_id'] = notice_id
     message = {

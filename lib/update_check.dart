@@ -67,10 +67,21 @@ class AppUpdate {
     // A release with no date is never made mandatory: trapping him on a guess
     // is worse than one more optional update.
     if (at == null) return true;
+    // Nor is a Windows build whose installer has not been seen to work.
+    if (_onWindows && !kWindowsInstallProven) return true;
     return DateTime.now().toUtc().difference(at.toUtc()) <
         const Duration(days: 2);
   }
 }
+
+/// Whether the Windows update has been seen to install on his own PC.
+///
+/// Until it has, a Windows build is never made mandatory: the window that
+/// cannot be closed has one button, and a door with one button that does not
+/// open is a locked door. Flip this in the release after he confirms an update
+/// installed by itself on Windows, and the two-day rule applies there like it
+/// does on a phone.
+const bool kWindowsInstallProven = false;
 
 // Flutter's own platform, not dart:io's: the same answer on a real phone and
 // on a real Windows machine, and one a widget test can stand in for.

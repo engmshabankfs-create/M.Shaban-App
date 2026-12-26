@@ -20,6 +20,10 @@ const String _taskName = 'msNewsCheck';
 const String _uniqueName = 'ms-news-check';
 const String _seenVersion = 'ms_news_version';
 const String _seenTools = 'ms_news_tools';
+/// The day the update was last announced. A version is announced once, and a
+/// day at most: two notifications ten minutes apart - one from here, one from
+/// the push the release sends - read as the app nagging him.
+const String _lastNewsDay = 'ms_news_day';
 const String _asked = 'ms_notify_asked';
 
 /// What the site's version.json says.
@@ -151,7 +155,10 @@ Future<void> checkForNews({bool foreground = false}) async {
     return;
   }
 
-  if (shouldAnnounce(latest: latest, seen: seenVersion, installed: kAppVersion)) {
+  final today = DateTime.now().toIso8601String().substring(0, 10);
+  final announcedToday = prefs.getString(_lastNewsDay) == today;
+  if (!announcedToday &&
+      shouldAnnounce(latest: latest, seen: seenVersion, installed: kAppVersion)) {
     // The moment there is real news is the moment to ask, if the phone has
     // never allowed notifications. Asked once per version, and only from the
     // open app - Android ignores the prompt from a background task.
@@ -161,12 +168,16 @@ Future<void> checkForNews({bool foreground = false}) async {
     if (foreground && !await notificationsAllowed()) {
       await askNotifications();
     }
+    // No threat in the words: the app works on the build it is on. «لازم
+    // يتثبّت عشان يشتغل» belongs to the window that cannot be closed, not to a
+    // notification on a lock screen.
     await showNews(
       id: 1001,
-      title: 'تحديث مطلوب من M.Shaban',
-      body: 'الإصدار $latest لازم يتثبّت عشان التطبيق يشتغل. دوس هنا.',
+      title: 'تحديث متاح من M.Shaban',
+      body: 'الإصدار $latest جاهز. دوس عشان تحدّث التطبيق.',
       payload: 'update',
     );
+    await prefs.setString(_lastNewsDay, today);
     await prefs.setString(_seenVersion, latest);
   }
 

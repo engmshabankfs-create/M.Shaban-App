@@ -983,12 +983,11 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
           id: 'update-${update.version}',
           kind: NoticeKind.update,
           title: state.ar
-              ? 'تحديث مطلوب من M.Shaban'
-              : 'Update required for M.Shaban',
+              ? 'تحديث متاح من M.Shaban'
+              : 'An update is available for M.Shaban',
           body: state.ar
-              ? 'الإصدار ${update.version} لازم يتثبّت عشان التطبيق يشتغل. دوس هنا.'
-              : 'Version ${update.version} has to be installed for the app to '
-                  'work. Tap here.',
+              ? 'الإصدار ${update.version} جاهز. دوس عشان تحدّث التطبيق.'
+              : 'Version ${update.version} is ready. Tap to update the app.',
           updateAvailable: true,
         ));
       },

@@ -923,9 +923,12 @@ jobs:
         if: steps.publish.outcome == 'success'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          PUSH_TITLE: 'تحديث مطلوب من M.Shaban'
-          PUSH_BODY: 'الإصدار ${{ steps.version.outputs.value }} لازم يتثبّت عشان التطبيق يشتغل. دوس هنا.'
+          # No threat: the app works on the build it is on, and the window that
+          # cannot be closed is the only place that says otherwise.
+          PUSH_TITLE: 'تحديث متاح من M.Shaban'
+          PUSH_BODY: 'الإصدار ${{ steps.version.outputs.value }} جاهز. دوس عشان تحدّث التطبيق.'
           PUSH_ROUTE: 'update'
+          PUSH_VERSION: ${{ steps.version.outputs.value }}
         run: |
           set -euo pipefail
           if [ -z "${FIREBASE_SERVICE_ACCOUNT// /}" ]; then
