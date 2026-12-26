@@ -300,6 +300,27 @@ class NotificationsPage extends StatelessWidget {
     );
   }
 
+  /// Whether this update notice is already history: the version it announced
+  /// is the one installed, or older. He is on 1.3.26 and the list still said
+  /// «تحديث جديد: M.Shaban 1.3.26» with «دلوقتي» under it.
+  static bool _alreadyInstalled(AppNotice notice, bool ar) {
+    if (notice.kind != NoticeKind.update) return false;
+    final m = RegExp(r'(\d+)\.(\d+)\.(\d+)').firstMatch(
+        '${notice.title} ${notice.body}');
+    if (m == null) return false;
+    int part(int i) => int.tryParse(m.group(i) ?? '') ?? 0;
+    final theirs = [part(1), part(2), part(3)];
+    final mine = kAppVersion.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    while (mine.length < 3) {
+      mine.add(0);
+    }
+    for (var i = 0; i < 3; i++) {
+      if (mine[i] > theirs[i]) return true;
+      if (mine[i] < theirs[i]) return false;
+    }
+    return true; // the same version: it is already here
+  }
+
   /// How old a notice is, in the words a person uses: now, minutes, the time
   /// today or yesterday, then the date.
   static String _stamp(int ms, bool ar) {
@@ -398,7 +419,9 @@ class NotificationsPage extends StatelessWidget {
                     if (notice.createdAt > 0) ...[
                       const SizedBox(height: 5),
                       Text(
-                        _stamp(notice.createdAt, s.ar),
+                        _alreadyInstalled(notice, s.ar)
+                            ? (s.ar ? 'مكتمل' : 'done')
+                            : _stamp(notice.createdAt, s.ar),
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,

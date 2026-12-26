@@ -388,6 +388,7 @@ jobs:
                   "import android.os.Bundle",
                   "import android.app.ActivityManager\n"
                   "import android.graphics.BitmapFactory\n"
+                  "import android.util.Log\n"
                   "import android.os.Bundle", 1)
               anchor = "        super.onCreate(savedInstanceState)\n"
               task = (anchor +
@@ -401,6 +402,9 @@ jobs:
                       "                setTaskDescription(\n"
                       "                    ActivityManager.TaskDescription(\"M.Shaban\", mark))\n"
                       "            }\n"
+                      "            // Says which branch ran: the next build's logcat then proves\n"
+                      "            // whether the mark decoded or the recents header fell back.\n"
+                      "            Log.i(\"MShaban\", \"task icon: mark=\" + (mark != null))\n"
                       "        } catch (e: Exception) {\n"
                       "            // A header icon is never worth failing the app over.\n"
                       "        }\n")
