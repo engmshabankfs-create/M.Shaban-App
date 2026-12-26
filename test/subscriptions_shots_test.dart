@@ -64,14 +64,14 @@ Future<void> _fonts() async {
 }
 
 const _packages = <Package>[
-  Package(id: 'fier', title: 'fire', description: '', cover: '', order: 3),
+  Package(id: 'fier', title: 'fier', description: '', cover: '', order: 3),
   Package(id: 'medo', title: 'medo', description: '', cover: '', order: 2),
   Package(id: 'sya7a', title: 'سياحه', description: '', cover: '', order: 1),
 ];
 
-/// The six courses the design shows, in its order, with its numbers. The
-/// pictures are the photos the app already carries: the real covers live in
-/// Firestore, and a test has no network to fetch them from.
+/// The six courses his file carries, in its order and with its numbers, and
+/// its own wording left alone. The pictures are the photos the app already
+/// ships: the real covers live in Firestore and a test has no network.
 const _courses = <Course>[
   Course(
       id: 'c1',
@@ -115,7 +115,7 @@ const _courses = <Course>[
       package: 'sya7a'),
   Course(
       id: 'c6',
-      title: 'سيبا',
+      title: 'سيدا',
       description: '',
       cover: 'assets/photos/pump.jpg',
       lessons: 0,

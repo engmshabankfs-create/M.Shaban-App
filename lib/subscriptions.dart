@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -1780,6 +1782,20 @@ class _CourseTile extends StatelessWidget {
 /// student data. A course row is a picture, a name, a description and a
 /// lesson count. The one button is the way to the sign-in screen.
 /// The section itself: sign in, then the subscriber's courses.
+/// The palette his design file carries, used as it stands: the page it draws
+/// is light, so these are the page's own colours rather than the app theme's.
+class _P {
+  const _P._();
+  static const bg = Color(0xFFEEF4FE);
+  static const band = Color(0xFFDCE9FD);
+  static const card = Color(0xFFFFFFFF);
+  static const text = Color(0xFF0A1D4A);
+  static const muted = Color(0xFF54658A);
+  static const soft = Color(0xFFE3EBF8);
+  static const blue = Color(0xFF0660E0);
+  static const deep = Color(0xFF0A2F7A);
+}
+
 class SubscriptionsPage extends StatefulWidget {
   const SubscriptionsPage({
     super.key,
@@ -1852,120 +1868,157 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     final c = AppColors(dark);
     final s = S(ar);
     return Scaffold(
-      backgroundColor: c.page,
-      // The bar the mock draws, in the page itself: «الاشتراكات» with its back
-      // arrow at the reading end, and at the other end the status pill, «ملف»
-      // and the collapse icon, in that order from the title outward.
+      backgroundColor: _P.bg,
       appBar: AppBar(
-        backgroundColor: c.page,
+        backgroundColor: _P.bg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         automaticallyImplyLeading: false,
-        titleSpacing: 4,
+        // His header is 34px tall inside an 11px page margin; 45 here puts
+        // the bar's chips at the same height and the hero 10px under them.
+        toolbarHeight: 45,
+        titleSpacing: 16,
         title: Row(
           children: [
-            IconButton(
-              tooltip: ar ? 'رجوع' : 'Back',
-              // Right, in RTL: this is the way back, and a directional icon
-              // would be mirrored to point the other way.
-              icon: Icon(Icons.arrow_forward_rounded,
-                  size: 20,
-                  color: c.text,
+            _barChip(
+              onTap: () => Navigator.of(context).maybePop(),
+              child: const Icon(Icons.arrow_forward_rounded,
+                  size: 18,
+                  color: _P.text,
+                  // Right, in RTL: the way back, and a directional icon would
+                  // be mirrored to point the other way.
                   textDirection: TextDirection.ltr),
-              onPressed: () => Navigator.of(context).maybePop(),
             ),
+            const SizedBox(width: 10),
             Text(
               ar ? 'الاشتراكات' : 'Subscriptions',
-              style: TextStyle(
-                  fontSize: 17, fontWeight: FontWeight.w800, color: c.text),
+              style: const TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.w800, color: _P.text),
             ),
             const Spacer(),
-            _statusPill(c),
-            // The way out of the account sits with the account's state, not in
-            // the hero with the numbers: the pill says what it is, this acts on
-            // it. Nothing to sign out of when nobody is signed in.
-            if (_subs.me != null)
-              IconButton(
-                tooltip: ar ? 'خروج' : 'Sign out',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.logout_rounded, size: 18, color: c.text),
-                onPressed: () => _subs.signOut(),
-              ),
-            const SizedBox(width: 4),
-            TextButton.icon(
-              onPressed: () {
+            _statusPill(),
+            _barChip(
+              onTap: () {
                 try {
                   Navigator.of(context).maybePop();
                 } catch (_) {}
               },
-              icon: Icon(Icons.person_outline_rounded, size: 17, color: c.text),
-              label: Text(ar ? 'ملف' : 'Profile',
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: c.text)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.person_outline_rounded,
+                      size: 18, color: _P.text),
+                  const SizedBox(width: 6),
+                  Text(ar ? 'ملف' : 'Profile',
+                      style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _P.text)),
+                ],
+              ),
             ),
-            Icon(Icons.unfold_less_rounded, size: 18, color: c.secondary),
-            const SizedBox(width: 10),
+            if (_subs.me != null)
+              _barChip(
+                onTap: () => _subs.signOut(),
+                child: const Icon(Icons.logout_rounded,
+                    size: 18, color: _P.text),
+              ),
           ],
         ),
       ),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
-            child: ConstrainedBox(
-              // Narrow enough to stay a comfortable column on a phone, wide
-              // enough that a desktop window shows three courses across.
-              constraints: const BoxConstraints(maxWidth: 1100),
-              // _inside answers for every state, signed out included: the
-              // catalog is on the page whatever the account is.
-              child: _subs.checking ? _checking(c) : _inside(c, s),
+      body: Stack(
+        children: [
+          // The page runs on a light diagonal, the way his file paints it.
+          Positioned.fill(
+            child: CustomPaint(
+              painter: const _CssGradient(135, [
+                _P.bg,
+                _P.bg,
+                _P.band,
+                _P.band,
+                _P.bg,
+                _P.bg,
+              ], [
+                0,
+                0.62,
+                0.62,
+                0.70,
+                0.70,
+                1,
+              ]),
             ),
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 30),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1182),
+                  // _inside answers for every state, signed out included: the
+                  // catalog is on the page whatever the account is.
+                  child: _subs.checking ? _checking(c) : _inside(c, s),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// One of the bar's chips: the pale plate the design puts every bar action
+  /// on, so the row reads as one thing.
+  Widget _barChip({required Widget child, VoidCallback? onTap}) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 8),
+      child: Material(
+        color: _P.soft,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Container(
+            height: 33,
+            constraints: const BoxConstraints(minWidth: 38),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.center,
+            child: child,
           ),
         ),
       ),
     );
   }
 
-  /// The account's state, the way the mock shows it: signed out, signed in
-  /// without a subscription, or active.
-  Widget _statusPill(AppColors c) {
+  /// The account's state, the way the design shows it: a dot and the state, on
+  /// the same pale plate as the rest of the bar.
+  Widget _statusPill() {
     final me = _subs.me;
     final String label;
     final Color dot;
     if (me == null) {
       label = ar ? 'مش مسجّل دخول' : 'Not signed in';
-      dot = c.secondary;
+      dot = const Color(0xFF98A6C4);
     } else if (!me.open) {
       label = ar ? 'مش مشترك' : 'No subscription';
       dot = const Color(0xFFF2A93B);
     } else {
-      label = ar ? 'نشط' : 'Active';
+      label = ar ? 'مشترك' : 'Subscribed';
       dot = const Color(0xFF34C759);
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.separator),
-      ),
+    return _barChip(
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 6,
-            height: 6,
+            width: 7,
+            height: 7,
             decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-                fontSize: 10.5, fontWeight: FontWeight.w700, color: c.text),
-          ),
+          const SizedBox(width: 6),
+          Text(label,
+              style: const TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w700, color: _P.text)),
         ],
       ),
     );
@@ -2132,7 +2185,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             _subs.courses.fold<int>(0, (sum, x) => sum + x.lessons),
             onSubscribe: () => _subscribeSheet(),
           ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 13),
         // The heading belongs to the signed-out screen alone: the two account
         // headers already say what the shelf is.
         if (me == null) ...[
@@ -2140,7 +2193,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           const SizedBox(height: 10),
         ],
         _filterRow(c, s, packages),
-        const SizedBox(height: 14),
+        const SizedBox(height: 17),
         if (_subs.courses.isEmpty)
           _card(c, [
             Icon(Icons.inventory_2_outlined, size: 36, color: c.secondary),
@@ -2175,7 +2228,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   /// its own at the other end.
   Widget _signInCard(AppColors c, S s) {
     final busy = _subs.busy;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return _cardBody(c, [
       LayoutBuilder(
         builder: (context, box) {
@@ -2434,9 +2486,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     // the highest order is the one added last. (That number is an editable
     // field, so a hand-set order wins over recency - there is no createdAt.)
     final ordered = [...packages]..sort((a, b) => b.order.compareTo(a.order));
-    final chips = <Widget>[
+    final tabs = <Widget>[
       _chip(
-        c,
         ar ? 'الكل' : 'All',
         _pkg.isEmpty,
         () => setState(() => _pkg = ''),
@@ -2445,7 +2496,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       ),
       for (final p in ordered)
         _chip(
-          c,
           p.title.isEmpty ? p.id : p.title,
           _pkg == p.id,
           () => setState(() => _pkg = _pkg == p.id ? '' : p.id),
@@ -2454,34 +2504,35 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     ];
     return Row(
       children: [
-        // The tabs at the reading end, the search field at the other, the way
-        // the design puts them.
-        Expanded(
+        Flexible(
           child: SizedBox(
-            height: 40,
+            height: 39,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               shrinkWrap: true,
-              itemCount: chips.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, i) => Center(child: chips[i]),
+              itemCount: tabs.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => Center(child: tabs[i]),
             ),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         SizedBox(
-          width: 300,
-          height: 40,
+          width: 365,
+          height: 39,
           child: TextField(
             controller: _search,
             onChanged: (v) => setState(() => _q = v),
             textInputAction: TextInputAction.search,
-            style: TextStyle(fontSize: 12.5, color: c.text),
+            style: const TextStyle(fontSize: 13.5, color: _P.text),
             decoration: InputDecoration(
               isDense: true,
-              hintText: ar ? 'ابحث عن باقة أو كورس...' : 'Search a package or a course...',
-              hintStyle: TextStyle(fontSize: 12, color: c.secondary),
-              prefixIcon: Icon(Icons.search_rounded, size: 18, color: c.secondary),
+              hintText: ar
+                  ? 'ابحث عن باقة أو كورس...'
+                  : 'Search a package or a course...',
+              hintStyle: const TextStyle(fontSize: 13.5, color: _P.muted),
+              prefixIcon:
+                  const Icon(Icons.search_rounded, size: 18, color: _P.muted),
               suffixIcon: _q.isEmpty
                   ? null
                   : GestureDetector(
@@ -2489,18 +2540,23 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         _search.clear();
                         setState(() => _q = '');
                       },
-                      child: Icon(Icons.close_rounded, size: 16, color: c.secondary),
+                      child: const Icon(Icons.close_rounded,
+                          size: 16, color: _P.muted),
                     ),
               filled: true,
-              fillColor: c.card,
+              fillColor: _P.card,
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: c.separator),
+                borderSide: BorderSide.none,
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: c.separator),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
               ),
             ),
           ),
@@ -2509,41 +2565,52 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  Widget _chip(AppColors c, String label, bool on, VoidCallback tap,
+  Widget _chip(String label, bool on, VoidCallback tap,
       {int? count, IconData? icon}) {
-    final fg = on ? Colors.white : c.text;
     return Material(
-      color: on ? const Color(0xFF0A84FF) : c.card,
+      color: on ? _P.blue : _P.card,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: tap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Container(
+          height: 39,
+          padding: const EdgeInsets.symmetric(horizontal: 17),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: on
+                ? null
+                : const [
+                    BoxShadow(
+                        color: Color(0x140A3A8A),
+                        blurRadius: 8,
+                        offset: Offset(0, 2)),
+                  ],
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 14, color: fg),
+                Icon(icon, size: 16, color: on ? Colors.white : _P.text),
                 const SizedBox(width: 6),
               ],
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w700, color: fg),
-                ),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: on ? Colors.white : _P.text),
               ),
               if (count != null) ...[
                 const SizedBox(width: 6),
                 Text(
                   '$count',
                   style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: on ? Colors.white : c.secondary),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: on ? Colors.white : _P.muted),
                 ),
               ],
             ],
@@ -2563,7 +2630,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         // The design lays them three across; a narrower window takes two, a
         // phone one.
         final columns = w >= 1000 ? 3 : (w >= 560 ? 2 : 1);
-        const gap = 14.0;
+        const gap = 17.0;
         final cardW = (w - gap * (columns - 1)) / columns;
         return Wrap(
           spacing: gap,
@@ -2586,17 +2653,13 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  /// One course, the way the design draws it: the picture on the card's edge,
-  /// the name and its one line, the lock, the number and the bar. The whole
-  /// card is the button - there is nothing else on it to press.
+  /// One course, the way his file draws it: the picture on the card's edge, the
+  /// name and its one line, the lock, the number, the bar and the ratio. The
+  /// whole card is the button - there is nothing else on it to press.
   Widget _catalogCard(AppColors c, Course course, bool open,
       {bool hovered = false}) {
     final lessons = course.lessons;
     final pkg = course.package.isEmpty ? '' : _packageName(course.package);
-    final meta = [
-      if (pkg.isNotEmpty) pkg,
-      ar ? '$lessons دروس' : '$lessons lessons',
-    ].join(' · ');
     final cover = course.cover.isEmpty
         ? const _PackageBand()
         : (course.cover.startsWith('assets/')
@@ -2612,57 +2675,111 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       height: 186,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(16),
+        color: _P.card,
+        borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: hovered ? 0.13 : 0.05),
-            blurRadius: hovered ? 24 : 10,
-            offset: Offset(0, hovered ? 10 : 3),
+            color: const Color(0xFF0A3A8A)
+                .withValues(alpha: hovered ? 0.18 : 0.12),
+            blurRadius: hovered ? 26 : 16,
+            offset: Offset(0, hovered ? 10 : 4),
           ),
         ],
       ),
-      child: LayoutBuilder(
-        builder: (context, box) => Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
         children: [
-          // The picture rides the card's own edge and runs in on a slant.
-          SizedBox(
-            width: box.maxWidth * 0.34,
-            child: ClipPath(clipper: const _SlantedEdge(), child: cover),
+          // The pale band that runs behind the picture's slanted edge.
+          Positioned(
+            top: 0,
+            bottom: 0,
+            right: 66,
+            width: 30,
+            child: Transform(
+              // Sheared about its own middle, the way the design's CSS does
+              // it: about the top corner it would lean the other way.
+              alignment: Alignment.center,
+              transform: Matrix4.skewX(-24 * 3.1415926535 / 180),
+              child: Container(color: const Color(0x332F86F0)),
+            ),
           ),
-          Expanded(
+          // The picture rides the card's own edge and runs in on a slant,
+          // softening into the card along its left and bottom edges.
+          Positioned(
+            top: 0,
+            bottom: 0,
+            right: 0,
+            width: 110,
+            child: ClipPath(
+              clipper: const _SlantedEdge(),
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (r) => const LinearGradient(
+                  begin: Alignment.centerRight,
+                  end: Alignment.centerLeft,
+                  colors: [Colors.black, Colors.black, Colors.transparent],
+                  stops: [0, 0.7, 1],
+                ).createShader(r),
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (r) => const LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [Colors.transparent, Colors.black, Colors.black],
+                    stops: [0, 0.3, 1],
+                  ).createShader(r),
+                  child: cover,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: 100,
             child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 14, 12),
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 12),
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: Text(
-                          course.title.isEmpty
-                              ? (ar ? 'كورس بدون اسم' : 'Untitled course')
-                              : course.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.start,
-                          style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: c.text),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              course.title.isEmpty
+                                  ? (ar ? 'كورس بدون اسم' : 'Untitled course')
+                                  : course.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  color: _P.text),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '$pkg • $lessons ${ar ? 'دروس' : 'lessons'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style:
+                                  const TextStyle(fontSize: 13, color: _P.muted),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                            horizontal: 12, vertical: 4),
                         decoration: BoxDecoration(
-                          color: (open
-                                  ? const Color(0xFF34C759)
-                                  : const Color(0xFF8A8A8E))
-                              .withValues(alpha: 0.13),
-                          borderRadius: BorderRadius.circular(8),
+                          color: _P.soft,
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -2671,85 +2788,92 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                                 open
                                     ? Icons.lock_open_rounded
                                     : Icons.lock_outline_rounded,
-                                size: 11,
-                                color: open
-                                    ? const Color(0xFF1E9E4A)
-                                    : const Color(0xFF6B6B70)),
+                                size: 14,
+                                color: _P.muted),
                             const SizedBox(width: 4),
                             Text(
                               open
                                   ? (ar ? 'مفتوح' : 'Open')
                                   : (ar ? 'مقفول' : 'Locked'),
-                              style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: open
-                                      ? const Color(0xFF1E9E4A)
-                                      : const Color(0xFF6B6B70)),
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: _P.muted),
                             ),
                           ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    meta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.start,
-                    style: TextStyle(fontSize: 11, color: c.secondary),
-                  ),
-                  const Spacer(),
-                  Container(height: 1, color: c.separator),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Text(
-                        '$lessons',
-                        style: TextStyle(
-                            fontSize: 25,
-                            fontWeight: FontWeight.w800,
-                            color: c.text),
-                      ),
-                      const Spacer(),
-                      if (lessons == 0)
+                  Container(
+                    padding: const EdgeInsets.only(top: 12),
+                    decoration: const BoxDecoration(
+                      border: Border(top: BorderSide(color: _P.soft)),
+                    ),
+                    child: Row(
+                      children: [
                         Text(
-                          ar ? 'لا توجد دروس' : 'No lessons yet',
-                          style: TextStyle(fontSize: 11, color: c.secondary),
+                          '$lessons',
+                          style: const TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.w800,
+                              height: 1,
+                              color: _P.text),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      // Nothing is tracked yet: a lesson opens, it is not
-                      // counted, so the bar starts where he is.
-                      value: 0,
-                      minHeight: 5,
-                      backgroundColor: c.separator,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFF0A84FF)),
+                        Expanded(
+                          child: Text(
+                            lessons > 0
+                                ? (ar
+                                    ? 'اشترك عشان تفتح الدروس'
+                                    : 'Subscribe to open the lessons')
+                                : (ar ? 'لا توجد دروس' : 'No lessons yet'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style:
+                                const TextStyle(fontSize: 13, color: _P.muted),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  if (lessons > 0) ...[
-                    const SizedBox(height: 5),
-                    Text(
-                      '0 / $lessons',
-                      // Numbers read left to right: without this the ratio
-                      // comes out as "10 / 0" on an Arabic page.
-                      textDirection: TextDirection.ltr,
-                      textAlign: TextAlign.start,
-                      style: TextStyle(fontSize: 10.5, color: c.secondary),
+                  SizedBox(
+                    height: 30,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      children: [
+                        Container(
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: _P.soft,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                        ),
+                        if (lessons > 0) ...[
+                          const SizedBox(height: 4),
+                          Align(
+                            // The design puts the ratio at the card's left
+                            // edge, whatever the page's direction.
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '0 / $lessons',
+                              // Numbers read left to right: without this the
+                              // ratio comes out as "10 / 0" on an Arabic page.
+                              textDirection: TextDirection.ltr,
+                              style: const TextStyle(
+                                  fontSize: 11, color: _P.muted),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
           ),
         ],
-      ),
       ),
     );
   }
@@ -2762,13 +2886,13 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return id;
   }
 
-  /// The blue hero, the way the design draws it: the greeting at the reading
-  /// end, then the one action, then the numbers on glass.
+  /// The hero, the way his file draws it: the greeting at the reading end, the
+  /// three numbers on glass, and the one action at the far end.
   Widget _accountCard(
       AppColors c, Subscriber me, int packages, int courses, int lessons,
       {VoidCallback? onSubscribe}) {
     final days = _daysLeft(me.until);
-    final tiles = <Widget>[
+    final stats = <Widget>[
       _tile(Icons.layers_rounded, ar ? 'باقات' : 'Packages', '$packages'),
       _tile(Icons.menu_book_rounded, ar ? 'كورسات' : 'Courses', '$courses'),
       _tile(Icons.play_arrow_rounded, ar ? 'دروس' : 'Lessons', '$lessons'),
@@ -2781,13 +2905,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.20),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.person_rounded, size: 22, color: Colors.white),
+          width: 54,
+          height: 54,
+          decoration: const BoxDecoration(
+              color: Color(0xFF1670F0), shape: BoxShape.circle),
+          child: const Icon(Icons.person_rounded, size: 28, color: Colors.white),
         ),
         const SizedBox(width: 10),
         Flexible(
@@ -2800,11 +2922,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800,
                     color: Colors.white),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
               Text(
                 !me.open
                     ? (ar ? 'مش مشترك في أي باقة' : 'Not subscribed to any package')
@@ -2815,9 +2937,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                             : 'Active until ${me.until}')),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 11.5,
-                    color: Colors.white.withValues(alpha: 0.88)),
+                style: const TextStyle(fontSize: 13, color: Colors.white),
               ),
             ],
           ),
@@ -2828,25 +2948,25 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         ? null
         : Material(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             child: InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               onTap: onSubscribe,
               child: Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(Icons.lock_outline_rounded,
-                        size: 15, color: Color(0xFF0B4FD8)),
+                        size: 14, color: _P.deep),
                     const SizedBox(width: 6),
                     Text(
                       ar ? 'اشترك دلوقتي' : 'Subscribe now',
                       style: const TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF0B4FD8)),
+                          color: _P.deep),
                     ),
                   ],
                 ),
@@ -2854,56 +2974,60 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ),
           );
     final glass = <Widget>[
-      for (final t in tiles) ...[t, const SizedBox(width: 8)],
-      if (action != null) ...[action, const SizedBox(width: 8)],
+      for (final t in stats) ...[t, const SizedBox(width: 10)],
+      if (action != null) action,
     ];
     return LayoutBuilder(
       builder: (context, box) {
-        final tight = box.maxWidth < 760;
+        final tight = box.maxWidth < 820;
         return Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [Color(0xFF0B3FAE), Color(0xFF1C6FE8)],
-            ),
-            borderRadius: BorderRadius.circular(18),
+            color: const Color(0xFF03349A),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Stack(
             children: [
-              // The two soft curves the design puts behind the words.
-              Positioned(
-                left: -70,
-                top: -60,
-                child: _blob(240, Colors.white.withValues(alpha: 0.05)),
-              ),
-              Positioned(
-                right: -50,
-                bottom: -90,
-                child: _blob(230, Colors.black.withValues(alpha: 0.10)),
+              const Positioned.fill(
+                // His 130deg: bright, a hard step to the middle blue at 30%,
+                // a hard step to the deep one at 52%, then a smooth run out.
+                child: CustomPaint(
+                  painter: _CssGradient(130, [
+                    Color(0xFF0A6CF0),
+                    Color(0xFF0A6CF0),
+                    Color(0xFF0552CC),
+                    Color(0xFF0552CC),
+                    Color(0xFF03349A),
+                  ], [
+                    0,
+                    0.30,
+                    0.30,
+                    0.52,
+                    1,
+                  ]),
+                ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                child: tight
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          greet,
-                          const SizedBox(height: 12),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(children: glass),
-                          ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          greet,
-                          const Spacer(),
-                          ...glass,
-                        ],
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+            child: tight
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      greet,
+                      const SizedBox(height: 12),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(children: glass),
                       ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      greet,
+                      const Spacer(),
+                      ...glass,
+                    ],
+                  ),
               ),
             ],
           ),
@@ -2912,29 +3036,25 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  Widget _blob(double size, Color color) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      );
-
-  /// One number on glass, with its icon at the reading end.
+  /// One number on glass: the icon at the reading end, the number over its
+  /// name at the other.
   Widget _tile(IconData icon, String label, String value) {
     return Container(
-      width: 122,
-      height: 62,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      width: 112,
+      height: 63,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
+        color: const Color(0x1CFFFFFF),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        border: Border.all(color: const Color(0x2EFFFFFF)),
       ),
       child: Row(
         children: [
+          Icon(icon, size: 22, color: Colors.white),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Text(
                   value,
@@ -2943,21 +3063,19 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   style: const TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w800,
+                      height: 1.3,
                       color: Colors.white),
                 ),
-                const SizedBox(height: 1),
                 Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 10.5,
-                      color: Colors.white.withValues(alpha: 0.90)),
+                  style: const TextStyle(
+                      fontSize: 12, height: 1.3, color: Colors.white),
                 ),
               ],
             ),
           ),
-          Icon(icon, size: 18, color: Colors.white.withValues(alpha: 0.92)),
         ],
       ),
     );
@@ -2967,7 +3085,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     if (until == null || until.isEmpty) return 0;
     try {
       final d = DateTime.parse(until);
-      final days = d.difference(DateTime.now()).inDays;
+      final now = DateTime.now();
+      // Whole days on the calendar, not 24-hour stretches: a subscription
+      // that runs to tomorrow is one day left all evening, not zero.
+      final days =
+          DateTime(d.year, d.month, d.day).difference(DateTime(now.year, now.month, now.day)).inDays;
       return days < 0 ? 0 : days;
     } catch (_) {
       return 0;
@@ -3161,12 +3283,12 @@ class _SlantedEdge extends CustomClipper<Path> {
   const _SlantedEdge();
   @override
   Path getClip(Size size) {
-    final dx = size.width * 0.16;
     return Path()
-      ..moveTo(dx, 0)
+      ..moveTo(size.width * 0.40, 0)
       ..lineTo(size.width, 0)
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
+      ..lineTo(0, size.height * 0.70)
       ..close();
   }
 
@@ -3210,4 +3332,37 @@ class _HoverLiftState extends State<_HoverLift> {
       ),
     );
   }
+}
+
+/// Paints a CSS `linear-gradient(<deg>, …)` the way a browser does: the line
+/// runs through the middle of the box, long enough for its ends to clear the
+/// corners, so the same degrees and stops come out the same.
+class _CssGradient extends CustomPainter {
+  const _CssGradient(this.deg, this.colors, this.stops);
+
+  final double deg;
+  final List<Color> colors;
+  final List<double> stops;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final t = deg * math.pi / 180;
+    // CSS measures from "up" and turns clockwise; the canvas' y runs down.
+    final dir = Offset(math.sin(t), -math.cos(t));
+    final len = (size.width * dir.dx).abs() + (size.height * dir.dy).abs();
+    final mid = Offset(size.width / 2, size.height / 2);
+    final from = mid - dir * (len / 2);
+    final to = mid + dir * (len / 2);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..shader = ui.Gradient.linear(from, to, colors, stops),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CssGradient old) =>
+      old.deg != deg ||
+      !listEquals(old.colors, colors) ||
+      !listEquals(old.stops, stops);
 }
