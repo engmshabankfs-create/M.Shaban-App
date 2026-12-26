@@ -2055,9 +2055,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
       decoration: BoxDecoration(
-        color: c.card,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.separator),
+        border: Border.all(color: _P.soft),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
     );
@@ -2082,12 +2082,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           SizedBox(
             width: 20,
             height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
+            child: CircularProgressIndicator(strokeWidth: 2, color: _P.blue),
           ),
           const SizedBox(height: 14),
           Text(
             ar ? 'بنتأكد من حسابك…' : 'Checking your account…',
-            style: TextStyle(fontSize: 12.5, color: c.secondary),
+            style: TextStyle(fontSize: 12.5, color: _P.muted),
           ),
         ],
       ),
@@ -2117,18 +2117,18 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       autocorrect: false,
       enableSuggestions: false,
       textInputAction: next ? TextInputAction.next : TextInputAction.done,
-      style: TextStyle(fontSize: 13.5, color: c.text),
+      style: TextStyle(fontSize: 13.5, color: _P.text),
       decoration: InputDecoration(
         hintText: label,
-        hintStyle: TextStyle(fontSize: 13, color: c.secondary),
-        prefixIcon: Icon(icon, size: 18, color: c.secondary),
+        hintStyle: TextStyle(fontSize: 13, color: _P.muted),
+        prefixIcon: Icon(icon, size: 18, color: _P.muted),
         suffixIcon: onToggle == null
             ? null
             : IconButton(
                 icon: Icon(
                   obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded,
                   size: 19,
-                  color: c.secondary,
+                  color: _P.muted,
                 ),
                 onPressed: onToggle,
               ),
@@ -2214,24 +2214,24 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         const SizedBox(height: 17),
         if (_subs.courses.isEmpty)
           _card(c, [
-            Icon(Icons.inventory_2_outlined, size: 36, color: c.secondary),
+            Icon(Icons.inventory_2_outlined, size: 36, color: _P.muted),
             const SizedBox(height: 10),
             Text(
               ar ? 'مفيش كورسات على السيرفر لسه' : 'No courses on the server yet',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w700, color: c.text),
+                  fontSize: 14, fontWeight: FontWeight.w700, color: _P.text),
             ),
           ])
         else if (shown.isEmpty)
           _card(c, [
-            Icon(Icons.search_off_rounded, size: 34, color: c.secondary),
+            Icon(Icons.search_off_rounded, size: 34, color: _P.muted),
             const SizedBox(height: 10),
             Text(
               ar ? 'مفيش حاجة بالاسم ده' : 'Nothing matches that',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w700, color: c.text),
+                  fontSize: 14, fontWeight: FontWeight.w700, color: _P.text),
             ),
           ])
         else
@@ -2246,6 +2246,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   /// middle under one line of help, and the one blue button at the far end.
   Widget _signInCard(AppColors c, S s) {
     final busy = _subs.busy;
+    // The app carries the mark twice: logo.png is the dark artwork on its own
+    // white page, logo_dark.png the light artwork on nothing. Each one goes on
+    // the plate it was drawn for, and the plate follows the app's theme.
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final mark = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -2253,14 +2257,13 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           width: 52,
           height: 52,
           decoration: BoxDecoration(
-            color: const Color(0xFF101828),
+            color: dark ? const Color(0xFF101828) : Colors.white,
             borderRadius: BorderRadius.circular(11),
+            border: dark ? null : Border.all(color: _P.soft),
           ),
           alignment: Alignment.center,
-          // The transparent artwork: logo.png carries a white page behind the
-          // mark, and on this plate that is a white square.
           child: Image.asset(
-            'assets/logo_dark.png',
+            dark ? 'assets/logo_dark.png' : 'assets/logo.png',
             width: 34,
             height: 34,
             filterQuality: FilterQuality.medium,
@@ -2286,7 +2289,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800, color: c.text)),
+                    fontSize: 15, fontWeight: FontWeight.w800, color: _P.text)),
             const SizedBox(height: 4),
             Text(
               ar
@@ -2294,7 +2297,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   : 'Your courses and videos in one place',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: c.secondary),
+              style: TextStyle(fontSize: 12, color: _P.muted),
             ),
             const SizedBox(height: 3),
             Text('M . S H A B A N',
@@ -2304,7 +2307,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     fontSize: 9,
                     letterSpacing: 2,
                     fontWeight: FontWeight.w600,
-                    color: c.secondary)),
+                    color: _P.muted)),
           ],
           ),
         ),
@@ -2329,7 +2332,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ar
                 ? 'الحساب والكلمة بيجوا من خدمة العملاء.'
                 : 'The account and password come from customer support.',
-            style: TextStyle(fontSize: 12, color: c.secondary),
+            style: TextStyle(fontSize: 12, color: _P.muted),
           ),
         ),
         if (_subs.errorAr != null) ...[
@@ -2445,7 +2448,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               Text(
                 ar ? 'الكتالوج' : 'Catalog',
                 style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+                    fontSize: 15, fontWeight: FontWeight.w800, color: _P.text),
               ),
               const SizedBox(height: 2),
               Text(
@@ -2458,7 +2461,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         : 'Pick a course below and start watching.'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: c.secondary),
+                style: TextStyle(fontSize: 11, color: _P.muted),
               ),
             ],
           ),
@@ -2477,19 +2480,19 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   /// way to fix it, without hiding the shelf.
   Widget _blockedHeader(AppColors c) {
     return _cardBody(c, [
-      Icon(Icons.devices_other_rounded, size: 36, color: c.secondary),
+      Icon(Icons.devices_other_rounded, size: 36, color: _P.muted),
       const SizedBox(height: 10),
       Text(
         ar ? 'الجهاز ده مش مسجّل' : 'This device is not registered',
         textAlign: TextAlign.center,
         style:
-            TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+            TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _P.text),
       ),
       const SizedBox(height: 6),
       Text(
         ar ? _subs.deviceBlockedAr : _subs.deviceBlockedEn,
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12.5, height: 1.7, color: c.secondary),
+        style: TextStyle(fontSize: 12.5, height: 1.7, color: _P.muted),
       ),
       const SizedBox(height: 14),
       Wrap(

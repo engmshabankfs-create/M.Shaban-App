@@ -134,7 +134,7 @@ Subscriber _sub({required List<String> packages}) => Subscriber(
     );
 
 Future<void> _render(WidgetTester tester, Subscriptions subs, String name,
-    {Size size = const Size(1180, 900)}) async {
+    {Size size = const Size(1180, 900), bool darkTheme = false}) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.runAsync(_fonts);
@@ -144,10 +144,16 @@ Future<void> _render(WidgetTester tester, Subscriptions subs, String name,
     // nothing that starts at the right ends up there.
     builder: (context, child) =>
         Directionality(textDirection: TextDirection.rtl, child: child!),
-    theme: ThemeData(
-      colorSchemeSeed: const Color(0xFF0A84FF),
-      useMaterial3: true,
-    ),
+    theme: darkTheme
+        ? ThemeData(
+            colorSchemeSeed: const Color(0xFF0A84FF),
+            useMaterial3: true,
+            brightness: Brightness.dark,
+          )
+        : ThemeData(
+            colorSchemeSeed: const Color(0xFF0A84FF),
+            useMaterial3: true,
+          ),
     home: RepaintBoundary(
       key: _shotKey,
       child: SubscriptionsPage(subscriptions: subs),
@@ -205,5 +211,15 @@ void main() {
     subs.courses = _courses;
     subs.packages = _packages;
     await _render(tester, subs, 'subs_state_signedout');
+  });
+
+  testWidgets('signed out, dark', (tester) async {
+    final subs = _Seeded();
+    subs.checking = false;
+    subs.restored = true;
+    subs.me = null;
+    subs.courses = _courses;
+    subs.packages = _packages;
+    await _render(tester, subs, 'subs_state_signedout_dark', darkTheme: true);
   });
 }
