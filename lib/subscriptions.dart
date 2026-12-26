@@ -1871,9 +1871,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               // Narrow enough to stay a comfortable column on a phone, wide
               // enough that a desktop window shows three courses across.
               constraints: const BoxConstraints(maxWidth: 1100),
-              child: _subs.checking
-                  ? _checking(c)
-                  : (_subs.me == null ? _signIn(c, s) : _inside(c, s)),
+              // _inside answers for every state, signed out included: the
+              // catalog is on the page whatever the account is.
+              child: _subs.checking ? _checking(c) : _inside(c, s),
             ),
           ),
         ),
@@ -2165,7 +2165,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         if (blocked)
           _blockedHeader(c)
         else if (me == null)
-          _signIn(c, s)
+          _signInCard(c, s)
         else if (subscribed)
           _accountCard(
             c,
@@ -2206,6 +2206,96 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         const SizedBox(height: 8),
       ],
     );
+  }
+
+  /// The sign-in card, the same fields as before, sized like the other
+  /// headers so the catalog stays under it on the same screen.
+  Widget _signInCard(AppColors c, S s) {
+    final busy = _subs.busy;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return _cardBody(c, [
+      Row(
+        children: [
+          Image.asset(
+            dark ? 'assets/logo_dark.png' : 'assets/logo.png',
+            width: 40,
+            height: 40,
+            filterQuality: FilterQuality.medium,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ar ? 'الدخول' : 'Sign in',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: c.text),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  ar
+                      ? 'الحساب والكلمة من خدمة العملاء — والكتالوج تحت قدامك.'
+                      : 'The account comes from customer support - the catalog is below.',
+                  style: TextStyle(fontSize: 11.5, color: c.secondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      _field(
+        c,
+        controller: _user,
+        enabled: !busy,
+        label: ar ? 'اسم المستخدم' : 'Username',
+        icon: Icons.person_outline_rounded,
+        next: true,
+      ),
+      const SizedBox(height: 10),
+      _field(
+        c,
+        controller: _pass,
+        enabled: !busy,
+        label: ar ? 'الباسورد' : 'Password',
+        icon: Icons.lock_outline_rounded,
+        obscure: _obscure,
+        onToggle: () => setState(() => _obscure = !_obscure),
+      ),
+      const SizedBox(height: 14),
+      SizedBox(
+        height: 46,
+        child: FilledButton(
+          onPressed: busy ? null : _submit,
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF0A84FF),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          child: busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white),
+                )
+              : Text(ar ? 'دخول' : 'Sign in',
+                  style: const TextStyle(
+                      fontSize: 13.5, fontWeight: FontWeight.w800)),
+        ),
+      ),
+      if (_subs.errorAr != null) ...[
+        const SizedBox(height: 10),
+        Text(
+          (ar ? _subs.errorAr : _subs.errorEn) ?? '',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, color: Color(0xFFE5484D)),
+        ),
+      ],
+    ]);
   }
 
   /// The device is not one the subscription knows: say so, and offer the one
