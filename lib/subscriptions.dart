@@ -2225,11 +2225,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     ];
     return Row(
       children: [
-        Expanded(
+        Flexible(
           child: SizedBox(
             height: 36,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
+              shrinkWrap: true,
               itemCount: chips.length,
               separatorBuilder: (_, __) => const SizedBox(width: 6),
               itemBuilder: (_, i) => Center(child: chips[i]),
@@ -2273,6 +2274,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ),
           ),
         ),
+        const SizedBox(width: 8),
+        // The group sits at the reading end; the rest of the row stays empty.
+        const Spacer(),
       ],
     );
   }
@@ -2428,7 +2432,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                       ),
                     ),
                   ),
-                if (open)
+                if (open && course.lessons > 0)
                   Positioned(
                     left: 10,
                     bottom: 10,
@@ -2466,7 +2470,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               children: [
                 Row(
               children: [
-                Expanded(
+                Flexible(
                   child: Text(
                     course.title.isEmpty
                         ? (ar ? 'كورس بدون اسم' : 'Untitled course')
@@ -2479,7 +2483,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         color: c.text),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
@@ -2506,6 +2510,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     ],
                   ),
                 ),
+                const Spacer(),
               ],
             ),
             // No progress bar and no lesson tracking: he does not want one.
@@ -2554,9 +2559,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     ];
     return LayoutBuilder(
       builder: (context, box) {
-        final wide = box.maxWidth >= 620;
+        final tight = box.maxWidth < 560;
         return Container(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               begin: Alignment.topRight,
@@ -2565,137 +2570,121 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ),
             borderRadius: BorderRadius.circular(18),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          // One row, the way he drew it: avatar at the reading end, then the
+          // name, then the tiles, then the one action, then sign out.
+          child: Row(
             children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 21,
-                    backgroundColor: Colors.white.withValues(alpha: 0.18),
-                    child: const Icon(Icons.person_rounded,
-                        size: 22, color: Colors.white),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          ar ? 'أهلاً يا ${me.name}' : 'Welcome, ${me.name}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          onSubscribe != null
-                              ? (ar
-                                  ? 'مش مشترك — الكتالوج قدامك، اشترك عشان تفتح الدروس.'
-                                  : 'No subscription - the catalog is here; subscribe to open the lessons.')
-                              : (me.until == null || me.until!.isEmpty
-                                  ? (ar ? 'اشتراك شغال' : 'Subscription active')
-                                  : (ar
-                                      ? 'حسابك شغال لحد ${me.until}'
-                                      : 'Active until ${me.until}')),
-                          style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.white.withValues(alpha: 0.85)),
-                        ),
-                      ],
+              CircleAvatar(
+                radius: 19,
+                backgroundColor: Colors.white.withValues(alpha: 0.18),
+                child: const Icon(Icons.person_rounded,
+                    size: 20, color: Colors.white),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      ar ? 'أهلاً يا ${me.name}' : 'Welcome, ${me.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white),
                     ),
-                  ),
-                  if (onSubscribe != null)
-                    // The one action of this state, inside the hero and in the
-                    // app's own palette: white plate, blue words.
-                    Material(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(11),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(11),
-                        onTap: onSubscribe,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 8),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.chat_bubble_rounded,
-                                  size: 14, color: Color(0xFF0A84FF)),
-                              const SizedBox(width: 5),
-                              Text(
-                                ar ? 'اشترك دلوقتي' : 'Subscribe now',
-                                style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF0A84FF)),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    Container(
+                    const SizedBox(height: 3),
+                    Text(
+                      onSubscribe != null
+                          ? (ar
+                              ? 'مش مشترك — الكتالوج قدامك، اشترك عشان تفتح الدروس.'
+                              : 'No subscription - the catalog is here; subscribe to open the lessons.')
+                          : (me.until == null || me.until!.isEmpty
+                              ? (ar ? 'اشتراك شغال' : 'Subscription active')
+                              : (ar
+                                  ? 'حسابك شغال لحد ${me.until}'
+                                  : 'Active until ${me.until}')),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          color: Colors.white.withValues(alpha: 0.85)),
+                    ),
+                  ],
+                ),
+              ),
+              if (!tight) ...[
+                const SizedBox(width: 12),
+                for (final t in tiles) ...[
+                  SizedBox(width: 92, height: 62, child: t),
+                  const SizedBox(width: 8),
+                ],
+              ],
+              const SizedBox(width: 4),
+              if (onSubscribe != null)
+                Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(11),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(11),
+                    onTap: onSubscribe,
+                    child: Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 9, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
+                          horizontal: 11, vertical: 8),
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                                color: Color(0xFF30D158),
-                                shape: BoxShape.circle),
-                          ),
-                          const SizedBox(width: 5),
+                          const Icon(Icons.chat_bubble_rounded,
+                              size: 13, color: Color(0xFF0A84FF)),
+                          const SizedBox(width: 4),
                           Text(
-                            ar ? 'نشط' : 'Active',
+                            ar ? 'اشترك دلوقتي' : 'Subscribe now',
                             style: const TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0A84FF)),
                           ),
                         ],
                       ),
                     ),
-                  IconButton(
-                    tooltip: ar ? 'خروج' : 'Sign out',
-                    icon: Icon(Icons.logout_rounded,
-                        size: 18, color: Colors.white.withValues(alpha: 0.9)),
-                    onPressed: () => _subs.signOut(),
                   ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              if (wide)
-                Row(children: [
-                  for (var i = 0; i < tiles.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    Expanded(child: tiles[i]),
-                  ],
-                ])
+                )
               else
-                Column(children: [
-                  Row(children: [
-                    Expanded(child: tiles[0]),
-                    const SizedBox(width: 10),
-                    Expanded(child: tiles[1]),
-                  ]),
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    Expanded(child: tiles[2]),
-                    const SizedBox(width: 10),
-                    Expanded(child: tiles[3]),
-                  ]),
-                ]),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                            color: Color(0xFF30D158), shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        ar ? 'نشط' : 'Active',
+                        style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+              IconButton(
+                tooltip: ar ? 'خروج' : 'Sign out',
+                icon: Icon(Icons.logout_rounded,
+                    size: 17, color: Colors.white.withValues(alpha: 0.9)),
+                onPressed: () => _subs.signOut(),
+              ),
             ],
           ),
         );
