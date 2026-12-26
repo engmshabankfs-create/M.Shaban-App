@@ -1439,10 +1439,11 @@ function fsFetch(path, opts) {
   });
 }
 
-async function fsList(collection) {
+async function fsList(collection, maxPages) {
   const out = [];
   let token = '';
-  for (let i = 0; i < 10; i++) {
+  const pages = Math.max(1, Number(maxPages) || 10);
+  for (let i = 0; i < pages; i++) {
     const q = '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : '');
     const b = await fsFetch('/' + encodeURIComponent(collection) + q);
     (b.documents || []).forEach((d) => out.push(fsDoc(d)));
@@ -1829,6 +1830,17 @@ function mayPackage(id) {
 function myPackages() {
   return state.pkgs.filter((p) => mayPackage(p._id));
 }
+/* A subscriber is his if he may see every package, or if one of the packages
+   the subscriber has is one this account may touch. The same rule the package
+   filter uses, applied to the subscriber's own list. */
+function maySub(s) {
+  if (!state.staff) return false;
+  if (state.staff.allPackages) return true;
+  const mine = myPackageIds();
+  const have = Array.isArray(s && s.packages) ? s.packages : [];
+  for (let i = 0; i < have.length; i++) if (mine.indexOf(have[i]) >= 0) return true;
+  return false;
+}
 function myPackageIds() {
   return myPackages().map((p) => p._id);
 }
@@ -2063,23 +2075,36 @@ async function loadAll() {
   } else {
     state.errs.pkgs = rawErr(pkgs.reason);
   }
-  // the list comes from the per-package mirror, so the server only ever hands over
-  // the packages this staff member is allowed to see
+  // The subscribers themselves: subscriptions is the source. The per-package
+  // mirrors under packages/*/members are a copy, and a copy can be missing -
+  // a write the rules refused leaves no trace - so the list no longer depends
+  // on it. fsList reads every page of the collection, so a subscriber after
+  // the hundredth is on the list too.
   const mine = myPackages().map((p) => p._id);
-  // the first page of every package, not the whole list: a staff account with
-  // thousands of subscribers should not wait for all of them to open
-  const pages = await Promise.allSettled(mine.map((p) => fsListPathPage('/packages/' + encodeURIComponent(p) + '/members', SUBS_PAGE)));
-  const byEmail = {};
-  let firstErr = null;
   state.subNext = {};
-  pages.forEach((r, i) => {
-    if (r.status !== 'fulfilled') { if (!firstErr) firstErr = r.reason; return; }
-    r.value.docs.forEach((m) => { byEmail[m.email || m._id] = Object.assign({ _id: m.email || m._id }, m); });
-    if (r.value.next) state.subNext[mine[i]] = r.value.next;
-  });
-  if (firstErr && !Object.keys(byEmail).length) state.errs.subs = rawErr(firstErr);
-  state.subs = Object.keys(byEmail).map((k) => byEmail[k])
-    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+  let rows = null;
+  let subsErr = null;
+  try {
+    const all = await fsList('subscriptions', 100);
+    rows = all.filter(maySub).map((d) => Object.assign({ _id: d._id }, d));
+  } catch (e) {
+    subsErr = e;
+  }
+  // The fallback: the mirrors, page by page, only when the source was refused.
+  if (rows === null) {
+    const pages = await Promise.allSettled(mine.map((p) => fsListPathPage('/packages/' + encodeURIComponent(p) + '/members', SUBS_PAGE)));
+    const byEmail = {};
+    let firstErr = null;
+    pages.forEach((r, i) => {
+      if (r.status !== 'fulfilled') { if (!firstErr) firstErr = r.reason; return; }
+      r.value.docs.forEach((m) => { byEmail[m.email || m._id] = Object.assign({ _id: m.email || m._id }, m); });
+      if (r.value.next) state.subNext[mine[i]] = r.value.next;
+    });
+    rows = Object.keys(byEmail).map((k) => byEmail[k]).filter(maySub);
+    if (firstErr && !rows.length) subsErr = firstErr;
+  }
+  if (subsErr && !rows.length) state.errs.subs = rawErr(subsErr);
+  state.subs = rows.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
   if (log.status === 'fulfilled') {
     state.log = log.value
       .filter((l) => l.by === byLine())
