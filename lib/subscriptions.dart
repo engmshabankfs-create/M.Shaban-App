@@ -3234,12 +3234,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               compact: tight),
           // A subscription has days left; a device without one has none.
           if (me?.open == true)
-            _tile(
-                Icons.event_available_rounded,
-                tight
-                    ? (ar ? 'أيام' : 'Days')
-                    : (ar ? 'أيام متبقية' : 'Days left'),
-                '$days',
+            _tile(Icons.event_available_rounded,
+                ar ? 'أيام متبقية' : 'Days left', '$days',
                 compact: tight),
         ];
         final glass = <Widget>[
@@ -3350,11 +3346,15 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 ),
                 Text(
                   label,
-                  maxLines: 1,
+                  // On a phone the four tiles share the width, so the words
+                  // get two lines rather than an ellipsis: «أيام متبقية» is
+                  // one phrase and reads wrong cut in half.
+                  maxLines: compact ? 2 : 1,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      fontSize: compact ? 9.5 : 12,
-                      height: 1.2,
+                      fontSize: compact ? 9 : 12,
+                      height: 1.15,
                       color: Colors.white),
                 ),
               ],
