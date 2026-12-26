@@ -277,7 +277,10 @@ jobs:
           fi
 
       - name: Publish the staff APK
-        if: steps.guard.outputs.publish == 'true'
+        # The version guard above is the usual reason nothing is published.
+        # [no-release] in the commit message stops it as well, for a build that
+        # is only meant to be tried on a phone.
+        if: ${{ steps.guard.outputs.publish == 'true' && !contains(github.event.head_commit.message, '[no-release]') }}
         # The phone's update check reads this tag and the version line in these
         # notes, and picks the file by its .apk name, so both stay exactly as
         # they are. staff-latest (Windows) and apk-latest (student app) are

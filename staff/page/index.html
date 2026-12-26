@@ -3729,7 +3729,7 @@ function meView() {
 /* ---------- the update notice ---------- */
 function updateModal() {
   const u = state.update || {};
-  return `<div class="modal center"><div class="sheet" style="max-width:440px">
+  return `<div class="modal center"><div class="sheet" style="max-width:440px;animation:none">
     <h2>${esc(t('upd.title'))}</h2>
     <p class="hint">${esc(t('upd.body', { v: u.version || '', cur: CFG.version }))}</p>
     ${state.updErr ? `<div class="msg err" style="margin-top:10px">${esc(state.updErr)}</div>
@@ -4168,13 +4168,13 @@ boot();
   // circle 1.078 of it, gap 0.11, badge 0.22 of the circle - on every window,
   // phone or desktop. These are those numbers, so this is the same drawing at
   // the same size rather than a scaled-up copy of it.
+  var dark = document.documentElement.getAttribute('data-theme') === 'dark';
   var NH = 84;
-  var C = NH * 1.078, G = NH * 0.11, NW = NH * 2.645, B = C * 0.22;
-  // The ring is 1.3 logical pixels in the app, which on a phone's 3x screen is
-  // four solid pixels of navy. A 1.3px border on a 1x or 1.25x desktop screen
-  // lands on one pixel and a bit, and the browser fades it to grey. Three
-  // device pixels either way: the same line on every screen.
-  circle.style.borderWidth = Math.max(1.3, 3 / (window.devicePixelRatio || 1)) + 'px';
+  var C = NH * 1.078, G = NH * 0.11, NW = NH * (dark ? 2.599 : 2.645), B = C * 0.22;
+  // The ring is 1.3 logical pixels in the app, on every screen and at every
+  // scale factor. This is the same 1.3 pixels rather than a thicker line that
+  // looks solid: the app's own opening is the reference, so the line is its.
+  circle.style.borderWidth = '1.3px';
   circle.style.width = C + 'px';
   circle.style.height = C + 'px';
   wrap.style.width = '0px';

@@ -71,6 +71,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Publish the staff release
+        # This step deletes staff-latest and creates it again, so a push that
+        # only wants the build - a trial APK, a page change nobody is shipping
+        # yet - has to be able to say so. [no-release] in the commit message
+        # keeps the release exactly as it is; without it nothing changes.
+        if: ${{ !contains(github.event.head_commit.message, '[no-release]') }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

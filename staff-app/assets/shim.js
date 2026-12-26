@@ -19,6 +19,22 @@
  * script is injected (lib/staff_web.dart).
  */
 (function () {
+  // The opening has already run in Dart, over this page. The page carries its
+  // own copy of the same opening for the Windows build, which has no app
+  // around it; here it must not run, or the logo appears twice and the two
+  // animations cut into each other. The page reads this flag at the end of its
+  // body and drops its own opening. This script is injected at document start,
+  // so the flag is set before that.
+  window.__msAppIntro = 1;
+  // The page's opening is the first thing in its body, so hiding it only when
+  // the page's own script runs would let it paint for a frame on a slow phone.
+  // This rule is in place before the body is parsed.
+  try {
+    var kill = document.createElement('style');
+    kill.textContent = '#msIntro{display:none !important}';
+    (document.head || document.documentElement).appendChild(kill);
+  } catch (e) {}
+
   var API = '__RELEASE_API__';
   var APP = '__APP_VERSION__';
 
