@@ -1520,13 +1520,52 @@ class Subscriptions extends ChangeNotifier {
   }
 }
 
-/// The band a package shows when it has no cover picture yet: the app's navy,
-/// with a package mark on it. No words, because the name sits right below.
+/// The picture a card wears while its own cover is empty.
+///
+/// Every course and every package in the project has an empty `cover` field
+/// right now (checked against Firestore: nine documents, nine empty strings),
+/// so every card fell back to a bare navy band. The app already carries a photo
+/// for each package he sells, so a card shows the right one instead of nothing.
+/// His own cover - the «رابط الغلاف» in the admin page - takes over the moment
+/// it is filled in.
+String? packagePhotoFor(String packageId) {
+  switch (packageId.toLowerCase()) {
+    case 'fire':
+      return 'assets/photos/fire.jpg';
+    case 'plu':
+    case 'plumbing':
+    case 'سباكه':
+      return 'assets/photos/plumbing.jpg';
+    case 'hvac':
+    case 'cooling':
+      return 'assets/photos/hvac.jpg';
+    default:
+      return null;
+  }
+}
+
+/// The band a card shows when it has no picture at all: the app's navy, with
+/// the package's name on it, or the package mark when there is no name.
 class _PackageBand extends StatelessWidget {
-  const _PackageBand();
+  const _PackageBand({this.title = '', this.photo});
+
+  final String title;
+  final String? photo;
 
   @override
   Widget build(BuildContext context) {
+    final picture = photo;
+    if (picture != null && picture.isNotEmpty) {
+      return Image.asset(
+        picture,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _band(),
+      );
+    }
+    return _band();
+  }
+
+  Widget _band() {
     return Container(
       height: 84,
       decoration: const BoxDecoration(
@@ -1536,8 +1575,20 @@ class _PackageBand extends StatelessWidget {
           colors: [Color(0xFF0B3A66), Color(0xFF07203A)],
         ),
       ),
-      alignment: Alignment.center,
-      child: const Icon(Icons.inventory_2_outlined, size: 30, color: Colors.white70),
+      padding: const EdgeInsets.all(12),
+      alignment: AlignmentDirectional.bottomStart,
+      child: title.isEmpty
+          ? const Icon(Icons.inventory_2_outlined,
+              size: 30, color: Colors.white70)
+          : Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white),
+            ),
     );
   }
 }
@@ -1754,6 +1805,15 @@ class _CourseTile extends StatelessWidget {
   }
 
   Widget _fallback() {
+    final photo = packagePhotoFor(course.package);
+    if (photo != null) {
+      return Image.asset(photo,
+          fit: BoxFit.cover, errorBuilder: (_, __, ___) => _bandFallback());
+    }
+    return _bandFallback();
+  }
+
+  Widget _bandFallback() {
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -1908,6 +1968,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     _subs.accountId = widget.accountId;
     _subs.addListener(_changed);
     _subs.restore();
+    // The catalog is read straight away, before anyone signs in: a visitor
+    // must see the packages and the courses, not an empty shelf.
+    unawaited(_subs.loadCatalog());
   }
 
   @override
@@ -2002,7 +2065,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             _statusPill(compact: tiny),
             if (_subs.me != null)
               _barChip(
-                onTap: () => _subs.signOut(),
+                onTap: () {
+                  _subs.signOut();
+                  // Back to the catalog: the visitor's view is the read with
+                  // no token, and it is made again on the way out.
+                  unawaited(_subs.loadCatalog());
+                },
                 child: Icon(Icons.logout_rounded,
                     size: 18, color: pal.text),
               ),
@@ -2236,7 +2304,13 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     bool canOpen(Course course) =>
         openIds.contains('full') || openIds.contains(course.package);
 
-    final packages = _subs.packages;
+    // Signed out, the page shows the catalog it read with no token: the same
+    // two documents, the same order, the same cards. That is what the page
+    // promises a visitor - "look through the catalog before you subscribe" -
+    // and what it showed was nothing at all, because the read was never made.
+    final catalog = me == null;
+    final packages = catalog ? _subs.catalogPackages : _subs.packages;
+    final allCourses = catalog ? _subs.catalogCourses : _subs.courses;
     String packageTitle(String id) {
       for (final p in packages) {
         if (p.id == id) return p.title;
@@ -2245,14 +2319,14 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     }
 
     final q = _q.trim().toLowerCase();
-    final shown = _subs.courses.where((course) {
+    final shown = allCourses.where((course) {
       if (_pkg.isNotEmpty && course.package != _pkg) return false;
       if (q.isEmpty) return true;
       return course.title.toLowerCase().contains(q) ||
           packageTitle(course.package).toLowerCase().contains(q);
     }).toList();
 
-    final mine = _subs.courses.where(canOpen).toList();
+    final mine = allCourses.where(canOpen).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2268,20 +2342,63 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           _accountCard(
             c,
             me,
-            subscribed ? _subs.myPackages.length : _subs.packages.length,
-            subscribed ? mine.length : _subs.courses.length,
+            subscribed ? _subs.myPackages.length : packages.length,
+            subscribed ? mine.length : allCourses.length,
             subscribed
                 ? mine.fold<int>(0, (sum, x) => sum + x.lessons)
-                : _subs.courses.fold<int>(0, (sum, x) => sum + x.lessons),
+                : allCourses.fold<int>(0, (sum, x) => sum + x.lessons),
             onSubscribe: subscribed ? null : () => _subscribeSheet(),
           ),
         ],
         const SizedBox(height: 13),
-        _catalogHeading(c),
+        _catalogHeading(c, packages, allCourses),
         const SizedBox(height: 10),
-        _filterRow(c, s, packages),
+        _filterRow(c, s, packages, allCourses),
         const SizedBox(height: 17),
-        if (_subs.courses.isEmpty)
+        if (allCourses.isEmpty && catalog && _subs.catalogBusy)
+          _card(c, [
+            SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(strokeWidth: 2.4, color: pal.blue),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              ar ? 'بنجيب الكتالوج…' : 'Loading the catalog…',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w700, color: pal.text),
+            ),
+          ])
+        else if (allCourses.isEmpty && catalog && _subs.catalogClosed)
+          _card(c, [
+            Icon(Icons.lock_outline_rounded, size: 34, color: pal.muted),
+            const SizedBox(height: 10),
+            Text(
+              (ar ? _subs.catalogErrorAr : _subs.catalogErrorEn) ??
+                  (ar ? 'الكتالوج مش متاح للعرض دلوقتي' : 'The catalog is not open'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w700, color: pal.text),
+            ),
+          ])
+        else if (allCourses.isEmpty && catalog && _subs.catalogErrorAr != null)
+          _card(c, [
+            Icon(Icons.wifi_off_rounded, size: 34, color: pal.muted),
+            const SizedBox(height: 10),
+            Text(
+              (ar ? _subs.catalogErrorAr : _subs.catalogErrorEn) ?? '',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w700, color: pal.text),
+            ),
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: () => _subs.loadCatalog(),
+              child: Text(ar ? 'جرّب تاني' : 'Try again'),
+            ),
+          ])
+        else if (allCourses.isEmpty)
           _card(c, [
             Icon(Icons.inventory_2_outlined, size: 36, color: pal.muted),
             const SizedBox(height: 10),
@@ -2504,9 +2621,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  Widget _catalogHeading(AppColors c) {
-    final packages = _subs.packages.length;
-    final courses = _subs.courses.length;
+  Widget _catalogHeading(
+      AppColors c, List<Package> packageList, List<Course> courseList) {
+    final packages = packageList.length;
+    final courses = courseList.length;
     final blue = pal.blue;
     final label = ar
         ? '$courses كورسات في $packages باقات'
@@ -2588,9 +2706,14 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     ]);
   }
 
-  /// One row: the chips scroll in their own strip, and the search field sits at
-  /// the end of the row and never moves or shrinks.
-  Widget _filterRow(AppColors c, S s, List<Package> packages) {
+  /// The chips and the search field.
+  ///
+  /// On a wide page the field sits at the end of the row and never moves. On a
+  /// phone there is no room for both on one line: the field was a fixed 365 and
+  /// the row came out 17 pixels wider than the screen, which is the sideways
+  /// scroll he hit. There the field takes its own line above the chips.
+  Widget _filterRow(
+      AppColors c, S s, List<Package> packages, List<Course> courses) {
     // Newest first: the admin gives a new package max(order) + 1 by default, so
     // the highest order is the one added last. (That number is an editable
     // field, so a hand-set order wins over recency - there is no createdAt.)
@@ -2600,7 +2723,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         ar ? 'الكل' : 'All',
         _pkg.isEmpty,
         () => setState(() => _pkg = ''),
-        count: _subs.courses.length,
+        count: courses.length,
         icon: Icons.grid_view_rounded,
       ),
       for (final p in ordered)
@@ -2608,70 +2731,79 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           p.title.isEmpty ? p.id : p.title,
           _pkg == p.id,
           () => setState(() => _pkg = _pkg == p.id ? '' : p.id),
-          count: _subs.courses.where((x) => x.package == p.id).length,
+          count: courses.where((x) => x.package == p.id).length,
         ),
     ];
-    return Row(
-      children: [
-        Flexible(
-          child: SizedBox(
-            height: 39,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              shrinkWrap: true,
-              itemCount: tabs.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (_, i) => Center(child: tabs[i]),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        SizedBox(
-          width: 365,
-          height: 39,
-          child: TextField(
-            controller: _search,
-            onChanged: (v) => setState(() => _q = v),
-            textInputAction: TextInputAction.search,
-            style: TextStyle(fontSize: 13.5, color: pal.text),
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: ar
-                  ? 'ابحث عن باقة أو كورس...'
-                  : 'Search a package or a course...',
-              hintStyle: TextStyle(fontSize: 13.5, color: pal.muted),
-              prefixIcon:
-                  Icon(Icons.search_rounded, size: 18, color: pal.muted),
-              suffixIcon: _q.isEmpty
-                  ? null
-                  : GestureDetector(
-                      onTap: () {
-                        _search.clear();
-                        setState(() => _q = '');
-                      },
-                      child: Icon(Icons.close_rounded,
-                          size: 16, color: pal.muted),
-                    ),
-              filled: true,
-              fillColor: pal.card,
-              contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-        ),
-      ],
+    final strip = SizedBox(
+      height: 39,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        shrinkWrap: true,
+        itemCount: tabs.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (_, i) => Center(child: tabs[i]),
+      ),
     );
+    final field = SizedBox(
+      height: 39,
+      child: TextField(
+        controller: _search,
+        onChanged: (v) => setState(() => _q = v),
+        textInputAction: TextInputAction.search,
+        style: TextStyle(fontSize: 13.5, color: pal.text),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: ar
+              ? 'ابحث عن باقة أو كورس...'
+              : 'Search a package or a course...',
+          hintStyle: TextStyle(fontSize: 13.5, color: pal.muted),
+          prefixIcon: Icon(Icons.search_rounded, size: 18, color: pal.muted),
+          suffixIcon: _q.isEmpty
+              ? null
+              : GestureDetector(
+                  onTap: () {
+                    _search.clear();
+                    setState(() => _q = '');
+                  },
+                  child: Icon(Icons.close_rounded, size: 16, color: pal.muted),
+                ),
+          filled: true,
+          fillColor: pal.card,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+    );
+    return LayoutBuilder(builder: (context, box) {
+      if (box.maxWidth < 560) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            field,
+            const SizedBox(height: 8),
+            strip,
+          ],
+        );
+      }
+      return Row(
+        children: [
+          Flexible(child: strip),
+          const SizedBox(width: 10),
+          SizedBox(width: 365, child: field),
+        ],
+      );
+    });
   }
 
   Widget _chip(String label, bool on, VoidCallback tap,
@@ -2769,15 +2901,17 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       {bool hovered = false}) {
     final lessons = course.lessons;
     final pkg = course.package.isEmpty ? '' : _packageName(course.package);
+    final band = _PackageBand(
+      title: pkg,
+      photo: packagePhotoFor(course.package),
+    );
     final cover = course.cover.isEmpty
-        ? const _PackageBand()
+        ? band
         : (course.cover.startsWith('assets/')
             ? Image.asset(course.cover,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const _PackageBand())
+                fit: BoxFit.cover, errorBuilder: (_, __, ___) => band)
             : Image.network(course.cover,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const _PackageBand()));
+                fit: BoxFit.cover, errorBuilder: (_, __, ___) => band));
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       curve: Curves.easeOut,
@@ -3014,15 +3148,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       AppColors c, Subscriber? me, int packages, int courses, int lessons,
       {VoidCallback? onSubscribe}) {
     final days = _daysLeft(me?.until);
-    final stats = <Widget>[
-      _tile(Icons.layers_rounded, ar ? 'باقات' : 'Packages', '$packages'),
-      _tile(Icons.menu_book_rounded, ar ? 'كورسات' : 'Courses', '$courses'),
-      _tile(Icons.play_arrow_rounded, ar ? 'دروس' : 'Lessons', '$lessons'),
-      // A subscription has days left; a device without one has none to count.
-      if (me?.open == true)
-        _tile(Icons.event_available_rounded, ar ? 'أيام متبقية' : 'Days left',
-            '$days'),
-    ];
     final greet = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3097,13 +3222,30 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               ),
             ),
           );
-    final glass = <Widget>[
-      for (final t in stats) ...[t, const SizedBox(width: 10)],
-      if (action != null) action,
-    ];
     return LayoutBuilder(
       builder: (context, box) {
         final tight = box.maxWidth < 820;
+        final stats = <Widget>[
+          _tile(Icons.layers_rounded, ar ? 'باقات' : 'Packages', '$packages',
+              compact: tight),
+          _tile(Icons.menu_book_rounded, ar ? 'كورسات' : 'Courses', '$courses',
+              compact: tight),
+          _tile(Icons.play_arrow_rounded, ar ? 'دروس' : 'Lessons', '$lessons',
+              compact: tight),
+          // A subscription has days left; a device without one has none.
+          if (me?.open == true)
+            _tile(
+                Icons.event_available_rounded,
+                tight
+                    ? (ar ? 'أيام' : 'Days')
+                    : (ar ? 'أيام متبقية' : 'Days left'),
+                '$days',
+                compact: tight),
+        ];
+        final glass = <Widget>[
+          for (final t in stats) ...[t, const SizedBox(width: 10)],
+          if (action != null) action,
+        ];
         return Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
@@ -3139,10 +3281,24 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     children: [
                       greet,
                       const SizedBox(height: 12),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(children: glass),
+                      // Every number on the phone at once: the tiles share
+                      // the width instead of running past it, which is what
+                      // made the last one need a sideways scroll.
+                      Row(
+                        children: [
+                          for (var i = 0; i < stats.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 6),
+                            Expanded(child: stats[i]),
+                          ],
+                        ],
                       ),
+                      if (action != null) ...[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: action,
+                        ),
+                      ],
                     ],
                   )
                 : Row(
@@ -3162,11 +3318,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
 
   /// One number on glass: the icon at the reading end, the number over its
   /// name at the other.
-  Widget _tile(IconData icon, String label, String value) {
+  Widget _tile(IconData icon, String label, String value,
+      {bool compact = false}) {
     return Container(
-      width: 112,
-      height: 63,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      width: compact ? null : 112,
+      height: compact ? 56 : 63,
+      padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 14),
       decoration: BoxDecoration(
         color: const Color(0x1CFFFFFF),
         borderRadius: BorderRadius.circular(12),
@@ -3174,7 +3331,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       ),
       child: Row(
         children: [
-          Icon(icon, size: 22, color: Colors.white),
+          Icon(icon, size: compact ? 15 : 22, color: Colors.white),
+          if (compact) const SizedBox(width: 4),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -3184,18 +3342,20 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 19,
+                  style: TextStyle(
+                      fontSize: compact ? 15 : 19,
                       fontWeight: FontWeight.w800,
-                      height: 1.3,
+                      height: 1.2,
                       color: Colors.white),
                 ),
                 Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 12, height: 1.3, color: Colors.white),
+                  style: TextStyle(
+                      fontSize: compact ? 9.5 : 12,
+                      height: 1.2,
+                      color: Colors.white),
                 ),
               ],
             ),

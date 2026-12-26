@@ -42,3 +42,4 @@ tool/__pycache__/
 test/shots/
 staff-app/test/shots/
 staff-app/pubspec.lock
+assets/generated/

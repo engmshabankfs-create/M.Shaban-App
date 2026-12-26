@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -13,6 +14,7 @@ import 'lesson_sweep.dart';
 import 'mshv.dart';
 import 'subscriptions.dart';
 import 'theme.dart';
+import 'window_fullscreen.dart';
 
 /// The lesson player.
 ///
@@ -75,6 +77,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Timer? _expiry;
   WebViewEnvironment? _environment;
   InAppWebViewController? _web;
+
+  /// True while the lesson fills the screen: the app's own bar goes, and the
+  /// window (Windows) or the system bars (a phone) follow.
+  bool _fullscreen = false;
 
   /// Windows only: WebView2 is missing or unusable, so the lesson cannot play
   /// here at all. The screen says so, and offers the download only when the
@@ -162,6 +168,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _guard?.cancel();
     _probe?.cancel();
     VideoServer.stop();
+    // Whatever way he leaves the player, the screen and the window go back to
+    // how they were: a lesson that ends in a borderless window is a bug.
+    if (Platform.isAndroid) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
+    WindowFullscreen.restore();
     unawaited(_wipeWebView());
     unawaited(releaseCaptureAfterPlayer());
     super.dispose();
@@ -430,7 +442,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       body: SafeArea(
         child: Column(
           children: [
-            _topBar(c),
+            if (!_fullscreen) _topBar(c),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
@@ -454,6 +466,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+
+  /// Puts the lesson on the whole screen, or takes it back.
+  void _setFullscreen(bool on) {
+    if (!mounted || on == _fullscreen) return;
+    setState(() => _fullscreen = on);
+    // A phone: the status and navigation bars go, and the lesson keeps the
+    // screen to itself until the same button is pressed again.
+    if (Platform.isAndroid) {
+      SystemChrome.setEnabledSystemUIMode(
+        on ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+      );
+    }
+    // Windows: the window itself loses its frame and covers the screen.
+    WindowFullscreen.set(on);
   }
 
   Widget _topBar(AppColors c) {
@@ -522,6 +549,18 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       ),
       onWebViewCreated: (controller) {
         _web = controller;
+        // The page's fullscreen button asks the app, on both platforms: the
+        // window on Windows, the system bars on a phone. The webview's own
+        // requestFullscreen() is kept on the page only as the fallback for a
+        // host that answers nothing.
+        controller.addJavaScriptHandler(
+          handlerName: 'msFullscreen',
+          callback: (args) {
+            final on = args.isNotEmpty && (args.first == true || args.first == 'true');
+            _setFullscreen(on);
+            return true;
+          },
+        );
         _stageTo('اتعمل الـ WebView');
         _startProbe();
       },

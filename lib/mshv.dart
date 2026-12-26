@@ -7,6 +7,7 @@ import 'package:pointycastle/block/aes.dart';
 import 'package:pointycastle/api.dart' show AEADParameters, KeyParameter;
 import 'package:pointycastle/block/modes/gcm.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/services.dart' show rootBundle;
 
 /// The `.mshv` container and the `.mshpkg` package files, read-only.
 ///
@@ -333,6 +334,11 @@ class VideoServer {
 
   Uri get streamUri => Uri.parse('http://127.0.0.1:${_server.port}/v/$token');
 
+  /// The picture the video wears before its first frame: his own mark, so a
+  /// lesson reads as a branded video instead of a black rectangle.
+  Uri get posterUri =>
+      Uri.parse('http://127.0.0.1:${_server.port}/poster/$token');
+
   /// The page this server hands the player. Test only, so the controls on it
   /// can be checked without a device.
   @visibleForTesting
@@ -373,6 +379,8 @@ class VideoServer {
         await _servePage(request);
       } else if (path == '/v/$token') {
         await _serveVideo(request);
+      } else if (path == '/poster/$token') {
+        await _servePoster(request);
       } else {
         request.response.statusCode = HttpStatus.notFound;
         await request.response.close();
@@ -390,7 +398,26 @@ class VideoServer {
     request.response.headers.set('Cache-Control', 'no-store');
     request.response.write(_page
         .replaceAll('__WATERMARK__', _escapeHtml(watermark))
-        .replaceAll('__MARKSIZE__', markSize));
+        .replaceAll('__MARKSIZE__', markSize)
+        .replaceAll('__POSTER__', posterUri.toString()));
+    await request.response.close();
+  }
+
+  /// The poster, read once from the app's own assets and kept for the session:
+  /// it is one small picture and it never changes.
+  static Uint8List? _posterBytes;
+
+  Future<void> _servePoster(HttpRequest request) async {
+    var bytes = _posterBytes;
+    if (bytes == null) {
+      final data = await rootBundle.load('assets/lesson_poster.png');
+      bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      _posterBytes = bytes;
+    }
+    request.response.headers.contentType = ContentType('image', 'png');
+    request.response.headers.set('Cache-Control', 'max-age=86400');
+    request.response.contentLength = bytes.length;
+    request.response.add(bytes);
     await request.response.close();
   }
 
@@ -531,7 +558,7 @@ class VideoServer {
 </style>
 </head>
 <body>
-<video id="v" playsinline autoplay preload="metadata"></video>
+<video id="v" playsinline autoplay preload="metadata" poster="__POSTER__"></video>
 <div id="msg">جاري التحميل…</div>
 <div id="mark">__WATERMARK__</div>
 <div id="ui">
@@ -612,11 +639,30 @@ class VideoServer {
   pp.addEventListener('click', function(){ if(v.paused){ v.play(); } else { v.pause(); } show(); });
   document.getElementById('back').addEventListener('click', function(){ jump(-10); });
   document.getElementById('fwd').addEventListener('click', function(){ jump(10); });
-  document.getElementById('fs').addEventListener('click', function(){
-    try{
+  // Fullscreen is the app's to give, not the browser's. On Windows the
+  // webview has no fullscreen of its own - the plugin's native side has no
+  // handler for it at all - so requestFullscreen() there does nothing at all.
+  // The app is asked first, on both platforms, and it does the work the way
+  // each one can: the window goes borderless on Windows, the system bars go on
+  // a phone. The browser call is only the fallback when no app answers.
+  function toggleFull(){
+    var b = (window.flutter_inappwebview && window.flutter_inappwebview.callHandler)
+      ? window.flutter_inappwebview : null;
+    if (b) {
+      try {
+        var want = !document.fullscreenElement && !window.__msFullscreen;
+        b.callHandler('msFullscreen', want);
+        return true;
+      } catch (e) {}
+    }
+    try {
       if(document.fullscreenElement){ document.exitFullscreen(); }
       else { var el = document.documentElement; if(el.requestFullscreen){ el.requestFullscreen(); } }
-    }catch(e){}
+    } catch (e) {}
+    return false;
+  }
+  document.getElementById('fs').addEventListener('click', function(){
+    toggleFull();
     show();
   });
   var sps = document.querySelectorAll('.sp');

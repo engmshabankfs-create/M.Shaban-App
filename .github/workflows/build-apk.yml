@@ -765,6 +765,76 @@ jobs:
           cp "$d/app-release.apk" M.Shaban.apk
           ls -l M.Shaban.apk
 
+      - name: Check the launcher icon in the built APK
+        # What the launcher actually draws, read out of the APK and compared
+        # with the artwork this same build generated. A phone showing the stock
+        # Android robot is showing a default icon, which means the resource
+        # never made it into the file - worth failing the build over, not
+        # finding out from a screenshot after it ships.
+        run: |
+          set -uo pipefail
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 2>/dev/null | sort | tail -1)
+          if [ -z "$aapt2" ]; then echo "::warning::no aapt2 in the SDK, icon check skipped"; exit 0; fi
+          python3 - "$aapt2" <<'PYICON'
+          import os, re, subprocess, sys, tempfile, zipfile
+
+          apk = 'M.Shaban.apk'
+          aapt2 = sys.argv[1]
+          table = subprocess.run([aapt2, 'dump', 'resources', apk],
+                                 capture_output=True, text=True).stdout
+          wanted = {'mipmap/ic_launcher': 'assets/generated/icon_square.png',
+                    'drawable/ic_launcher_foreground': 'assets/generated/icon_fg.png'}
+          found = {}
+          cur = None
+          for line in table.splitlines():
+              m = re.match(r'\s+resource \S+ (\S+)$', line)
+              if m:
+                  cur = m.group(1) if m.group(1) in wanted else None
+                  continue
+              if cur:
+                  d = re.search(r'\((?:x{0,3}hdpi|anydpi-v26)\) \(file\) (\S+)', line)
+                  if d and cur not in found:
+                      found[cur] = d.group(1)
+          print('resolved from the resource table:', found)
+          missing = [k for k in wanted if k not in found]
+          if missing:
+              print('::error::no entry for ' + ', '.join(missing) + ' in the APK')
+              sys.exit(1)
+
+          tmp = tempfile.mkdtemp()
+          bad = []
+          with zipfile.ZipFile(apk) as z:
+              for name, ref in wanted.items():
+                  path = found[name]
+                  if not ref or not os.path.exists(ref):
+                      print('::warning::no reference artwork for ' + name)
+                      continue
+                  got = os.path.join(tmp, 'got.png')
+                  want = os.path.join(tmp, 'want.png')
+                  with open(got, 'wb') as f:
+                      f.write(z.read(path))
+                  for src, dst in ((got, got), (ref, want)):
+                      subprocess.run(['convert', src, '-resize', '64x64',
+                                      '-background', 'white', '-alpha', 'remove', dst],
+                                     check=True)
+                  out = subprocess.run(['compare', '-metric', 'RMSE', got, want, 'null:'],
+                                       capture_output=True, text=True)
+                  text = (out.stderr or '') + (out.stdout or '')
+                  m = re.search(r'\(([0-9.]+)\)', text)
+                  if not m:
+                      print('::warning::could not measure ' + name + ': ' + text.strip())
+                      continue
+                  value = float(m.group(1))
+                  print('%-34s %s vs %s -> RMSE %.4f' % (name, path, ref, value))
+                  if value > 0.12:
+                      bad.append((name, value))
+          if bad:
+              for name, value in bad:
+                  print('::error::%s in the APK is not the app artwork (RMSE %.3f)' % (name, value))
+              sys.exit(1)
+          print('the launcher icon in the APK is the app artwork')
+          PYICON
+
       - name: Keep the APK as a build artifact
         uses: actions/upload-artifact@v4
         with:

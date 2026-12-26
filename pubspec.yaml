@@ -1,9 +1,10 @@
 name: m_shaban_app
 description: M.Shaban engineering tools - native Android app
 publish_to: 'none'
-# 1.3.37: the update window he approved, the subscriptions page on the app's
-# own tokens in both themes, and the Windows silent update.
-version: 1.3.37+152
+# 1.3.38: the catalog read before sign-in, the covers filled from the app's
+# own photos, the numbers on a phone in one row, the branded poster, and the
+# player's fullscreen answered by the app instead of the browser.
+version: 1.3.38+153
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -47,6 +48,7 @@ flutter:
     - assets/app_icon.png
     - assets/app_icon.ico
     - assets/icon_whatsapp.png
+    - assets/lesson_poster.png
     - assets/icon_esp.png
     - assets/icon_sprinkler.png
     - assets/icon_unit.png
