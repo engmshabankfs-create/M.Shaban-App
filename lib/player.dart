@@ -481,6 +481,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     }
     // Windows: the window itself loses its frame and covers the screen.
     WindowFullscreen.set(on);
+    // The page holds the same state, so it has to hear when the app is the one
+    // that changed it - otherwise its next press asks for the state it is
+    // already in and nothing happens.
+    _web?.evaluateJavascript(source: 'window.__msFullscreen = $on;');
   }
 
   Widget _topBar(AppColors c) {

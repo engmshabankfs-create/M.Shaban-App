@@ -18,6 +18,7 @@ import 'auth_service.dart' show kFirebaseKey;
 import 'sub_session.dart';
 import 'strings.dart';
 import 'support.dart';
+import 'hover.dart';
 import 'theme.dart';
 
 /// The Subscriptions section: a subscriber signs in with the username and
@@ -1528,46 +1529,15 @@ class Subscriptions extends ChangeNotifier {
 /// for each package he sells, so a card shows the right one instead of nothing.
 /// His own cover - the «رابط الغلاف» in the admin page - takes over the moment
 /// it is filled in.
-String? packagePhotoFor(String packageId) {
-  switch (packageId.toLowerCase()) {
-    case 'fire':
-      return 'assets/photos/fire.jpg';
-    case 'plu':
-    case 'plumbing':
-    case 'سباكه':
-      return 'assets/photos/plumbing.jpg';
-    case 'hvac':
-    case 'cooling':
-      return 'assets/photos/hvac.jpg';
-    default:
-      return null;
-  }
-}
-
-/// The band a card shows when it has no picture at all: the app's navy, with
-/// the package's name on it, or the package mark when there is no name.
-class _PackageBand extends StatelessWidget {
-  const _PackageBand({this.title = '', this.photo});
-
-  final String title;
-  final String? photo;
+/// The band a card shows when a course has no picture at all: the app's own
+/// navy and its own mark. Nothing of the package's, and no invented photo -
+/// a course with no cover is the default, not a guess at what it looks like.
+class _NoCover extends StatelessWidget {
+  const _NoCover();
 
   @override
   Widget build(BuildContext context) {
-    final picture = photo;
-    if (picture != null && picture.isNotEmpty) {
-      return Image.asset(
-        picture,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _band(),
-      );
-    }
-    return _band();
-  }
-
-  Widget _band() {
     return Container(
-      height: 84,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topRight,
@@ -1575,20 +1545,21 @@ class _PackageBand extends StatelessWidget {
           colors: [Color(0xFF0B3A66), Color(0xFF07203A)],
         ),
       ),
-      padding: const EdgeInsets.all(12),
-      alignment: AlignmentDirectional.bottomStart,
-      child: title.isEmpty
-          ? const Icon(Icons.inventory_2_outlined,
-              size: 30, color: Colors.white70)
-          : Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white),
-            ),
+      alignment: Alignment.center,
+      child: Opacity(
+        opacity: 0.55,
+        child: Image.asset(
+          'assets/logo_dark.png',
+          width: 34,
+          height: 34,
+          // The test bundle has no pictures; the band is still the band.
+          errorBuilder: (_, __, ___) => const Icon(
+            Icons.inventory_2_outlined,
+            size: 28,
+            color: Colors.white70,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1804,14 +1775,9 @@ class _CourseTile extends StatelessWidget {
     );
   }
 
-  Widget _fallback() {
-    final photo = packagePhotoFor(course.package);
-    if (photo != null) {
-      return Image.asset(photo,
-          fit: BoxFit.cover, errorBuilder: (_, __, ___) => _bandFallback());
-    }
-    return _bandFallback();
-  }
+  /// No cover: the app's own navy with the course's name on it. The
+  /// package's photo is the package's, never every course inside it.
+  Widget _fallback() => _bandFallback();
 
   Widget _bandFallback() {
     return Container(
@@ -1953,6 +1919,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   final TextEditingController _search = TextEditingController();
   String _q = '';
   String _pkg = '';
+  /// Only the courses this account may open. Nothing to filter when nobody is
+  /// signed in, so the chip is not drawn at all.
+  bool _mine = false;
 
   bool get ar => widget.ar;
 
@@ -2300,7 +2269,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     // A device the subscription does not recognise opens nothing: that card
     // used to be its own screen, and it still is, above the same catalog.
     final blocked = me != null && _subs.deviceBlocked;
-    final openIds = <String>{if (me != null && !blocked) ...me.packages};
+    // A term that has run out opens nothing: the header says the subscription
+    // is over, the bar counts nothing, and the cards said «مفتوح» beside both.
+    final openIds = <String>{
+      if (me != null && !blocked && me.open) ...me.packages
+    };
     bool canOpen(Course course) =>
         openIds.contains('full') || openIds.contains(course.package);
 
@@ -2320,6 +2293,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
 
     final q = _q.trim().toLowerCase();
     final shown = allCourses.where((course) {
+      if (_mine && (_subs.me?.open ?? false) && !canOpen(course)) return false;
       if (_pkg.isNotEmpty && course.package != _pkg) return false;
       if (q.isEmpty) return true;
       return course.title.toLowerCase().contains(q) ||
@@ -2339,21 +2313,32 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             _signInCard(c, s),
             const SizedBox(height: 12),
           ],
+          // The bar counts his own shelf. Signed out it counts the catalog,
+          // because there is nothing of his to count; an account whose term
+          // has run out counts nothing - the header beside it already says the
+          // subscription is over, and three packages under that sentence was
+          // the page arguing with itself.
           _accountCard(
             c,
             me,
-            subscribed ? _subs.myPackages.length : packages.length,
-            subscribed ? mine.length : allCourses.length,
-            subscribed
-                ? mine.fold<int>(0, (sum, x) => sum + x.lessons)
-                : allCourses.fold<int>(0, (sum, x) => sum + x.lessons),
+            me == null
+                ? packages.length
+                : (subscribed ? _subs.myPackages.length : 0),
+            me == null
+                ? allCourses.length
+                : (subscribed ? mine.length : 0),
+            me == null
+                ? allCourses.fold<int>(0, (sum, x) => sum + x.lessons)
+                : (subscribed
+                    ? mine.fold<int>(0, (sum, x) => sum + x.lessons)
+                    : 0),
             onSubscribe: subscribed ? null : () => _subscribeSheet(),
           ),
         ],
         const SizedBox(height: 13),
         _catalogHeading(c, packages, allCourses),
         const SizedBox(height: 10),
-        _filterRow(c, s, packages, allCourses),
+        _filterRow(c, s, packages, allCourses, mine.length),
         const SizedBox(height: 17),
         if (allCourses.isEmpty && catalog && _subs.catalogBusy)
           _card(c, [
@@ -2712,8 +2697,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   /// phone there is no room for both on one line: the field was a fixed 365 and
   /// the row came out 17 pixels wider than the screen, which is the sideways
   /// scroll he hit. There the field takes its own line above the chips.
-  Widget _filterRow(
-      AppColors c, S s, List<Package> packages, List<Course> courses) {
+  Widget _filterRow(AppColors c, S s, List<Package> packages,
+      List<Course> courses, int mineCount) {
     // Newest first: the admin gives a new package max(order) + 1 by default, so
     // the highest order is the one added last. (That number is an editable
     // field, so a hand-set order wins over recency - there is no createdAt.)
@@ -2721,11 +2706,26 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     final tabs = <Widget>[
       _chip(
         ar ? 'الكل' : 'All',
-        _pkg.isEmpty,
-        () => setState(() => _pkg = ''),
+        _pkg.isEmpty && !_mine,
+        () => setState(() {
+          _pkg = '';
+          _mine = false;
+        }),
         count: courses.length,
         icon: Icons.grid_view_rounded,
       ),
+      // Beside «الكل», the courses he is subscribed to. It narrows the same
+      // shelf, so it stacks with a package and with the search field. Nothing
+      // of his is open without a session or once the term has run out, so the
+      // chip is not drawn then - a count there would argue with the bar above.
+      if (_subs.me?.open == true)
+        _chip(
+          ar ? 'كورساتي' : 'My courses',
+          _mine,
+          () => setState(() => _mine = !_mine),
+          count: mineCount,
+          icon: Icons.check_circle_rounded,
+        ),
       for (final p in ordered)
         _chip(
           p.title.isEmpty ? p.id : p.title,
@@ -2880,7 +2880,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             for (final course in courses)
               SizedBox(
                 width: cardW,
-                child: _HoverLift(
+                child: HoverLift(
                   onTap: () => canOpen(course)
                       ? _startCourse(course)
                       : _subscribeSheet(),
@@ -2901,10 +2901,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       {bool hovered = false}) {
     final lessons = course.lessons;
     final pkg = course.package.isEmpty ? '' : _packageName(course.package);
-    final band = _PackageBand(
-      title: pkg,
-      photo: packagePhotoFor(course.package),
-    );
+    // No cover, no picture: the card's edge keeps the app's own navy. The
+    // package's photo belongs to the package, not to every course in it.
+    const band = _NoCover();
     final cover = course.cover.isEmpty
         ? band
         : (course.cover.startsWith('assets/')
@@ -3147,7 +3146,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   Widget _accountCard(
       AppColors c, Subscriber? me, int packages, int courses, int lessons,
       {VoidCallback? onSubscribe}) {
-    final days = _daysLeft(me?.until);
+    final days = _daysLeft(me);
     final greet = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3179,11 +3178,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               Text(
                 (me == null || !me.open)
                     ? (ar ? 'مش مشترك في أي باقة' : 'Not subscribed to any package')
-                    : (me.until == null || me.until!.isEmpty
-                        ? (ar ? 'اشتراك شغال' : 'Subscription active')
-                        : (ar
-                            ? 'حسابك شغال لحد ${me.until}'
-                            : 'Active until ${me.until}')),
+                    : _untilText(me),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 13, color: Colors.white),
@@ -3225,17 +3220,58 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return LayoutBuilder(
       builder: (context, box) {
         final tight = box.maxWidth < 820;
+        // The number is the tile's value, so the word under it has to agree
+        // with it: «أيام متبقية ١» is not Arabic.
         final stats = <Widget>[
-          _tile(Icons.layers_rounded, ar ? 'باقات' : 'Packages', '$packages',
+          _tile(
+              Icons.layers_rounded,
+              _count(packages,
+                  arOne: 'باقة',
+                  arTwo: 'باقتين',
+                  arFew: 'باقات',
+                  arMany: 'باقة',
+                  enOne: 'Package',
+                  enMany: 'Packages'),
+              '$packages',
               compact: tight),
-          _tile(Icons.menu_book_rounded, ar ? 'كورسات' : 'Courses', '$courses',
+          _tile(
+              Icons.menu_book_rounded,
+              _count(courses,
+                  arOne: 'كورس',
+                  arTwo: 'كورسين',
+                  arFew: 'كورسات',
+                  arMany: 'كورس',
+                  enOne: 'Course',
+                  enMany: 'Courses'),
+              '$courses',
               compact: tight),
-          _tile(Icons.play_arrow_rounded, ar ? 'دروس' : 'Lessons', '$lessons',
+          _tile(
+              Icons.play_arrow_rounded,
+              _count(lessons,
+                  arOne: 'درس',
+                  arTwo: 'درسين',
+                  arFew: 'دروس',
+                  arMany: 'درس',
+                  enOne: 'Lesson',
+                  enMany: 'Lessons'),
+              '$lessons',
               compact: tight),
-          // A subscription has days left; a device without one has none.
+          // A subscription has days left; a device without one has none. No
+          // readable date is not "0 days" - it is a dash, because 0 reads as
+          // "it ends today".
           if (me?.open == true)
-            _tile(Icons.event_available_rounded,
-                ar ? 'أيام متبقية' : 'Days left', '$days',
+            _tile(
+                Icons.event_available_rounded,
+                days == null
+                    ? (ar ? 'أيام متبقية' : 'Days left')
+                    : _count(days,
+                        arOne: 'يوم متبقي',
+                        arTwo: 'يومين متبقيين',
+                        arFew: 'أيام متبقية',
+                        arMany: 'يوم متبقي',
+                        enOne: 'Day left',
+                        enMany: 'Days left'),
+                days == null ? '—' : '$days',
                 compact: tight),
         ];
         final glass = <Widget>[
@@ -3365,19 +3401,56 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  int _daysLeft(String? until) {
-    if (until == null || until.isEmpty) return 0;
-    try {
-      final d = DateTime.parse(until);
-      final now = DateTime.now();
-      // Whole days on the calendar, not 24-hour stretches: a subscription
-      // that runs to tomorrow is one day left all evening, not zero.
-      final days =
-          DateTime(d.year, d.month, d.day).difference(DateTime(now.year, now.month, now.day)).inDays;
-      return days < 0 ? 0 : days;
-    } catch (_) {
-      return 0;
+  /// Days left, counted from the same place the account itself is counted:
+  /// [Subscriber.expiry], which already treats a plain date as its last day.
+  /// Counting from the raw string was a second reader with its own rules, and
+  /// it said «0» on the last day the account was still open.
+  ///
+  /// Null when there is no date this app can read: the tile shows a dash
+  /// rather than 0, because 0 means "it ends today".
+  int? _daysLeft(Subscriber? me) {
+    final e = me?.expiry;
+    if (e == null) return null;
+    final now = DateTime.now();
+    // Whole days on the calendar, not 24-hour stretches: a subscription that
+    // runs to tomorrow is one day left all evening, not zero.
+    final days = DateTime(e.year, e.month, e.day)
+        .difference(DateTime(now.year, now.month, now.day))
+        .inDays;
+    return days < 0 ? 0 : days;
+  }
+
+  /// The last day of the term, as he typed it - and nothing at all when the
+  /// app cannot read it. «حسابك شغال لحد not-a-date» is worse than saying the
+  /// subscription is on: a broken field is his to fix in the admin, not a word
+  /// the page repeats to the student.
+  String _untilText(Subscriber me) {
+    final raw = me.until?.trim() ?? '';
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw);
+    if (m == null || me.expiry == null) {
+      return ar ? 'اشتراك شغال' : 'Subscription active';
     }
+    // The date is wrapped in an isolate (LRI…PDI) so an Arabic line does not
+    // reverse it: in an RTL paragraph "2026-12-26" came out as "26-12-2026",
+    // which reads as the wrong day. The isolate keeps the number left to
+    // right and the sentence right to left, and the line stays one line.
+    final date = '\u2066${m.group(0)}\u2069';
+    return ar ? 'حسابك شغال لحد $date' : 'Active until $date';
+  }
+
+  /// The word that goes with a count: one, two, a few, many.
+  String _count(int n,
+      {required String arOne,
+      required String arTwo,
+      required String arFew,
+      required String arMany,
+      required String enOne,
+      required String enMany}) {
+    if (!ar) return n == 1 ? enOne : enMany;
+    if (n == 1) return arOne;
+    if (n == 2) return arTwo;
+    if (n >= 3 && n <= 10) return arFew;
+    return arMany;
   }
 
 
@@ -3581,43 +3654,6 @@ class _SlantedEdge extends CustomClipper<Path> {
 }
 
 /// A card that lifts a little under the mouse and settles back when it leaves.
-class _HoverLift extends StatefulWidget {
-  const _HoverLift({required this.builder, required this.onTap});
-  final Widget Function(bool hovered) builder;
-  final VoidCallback onTap;
-
-  @override
-  State<_HoverLift> createState() => _HoverLiftState();
-}
-
-class _HoverLiftState extends State<_HoverLift> {
-  bool _over = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _over = true),
-      onExit: (_) => setState(() => _over = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _over ? 1.015 : 1,
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOut,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
-            transform: Matrix4.translationValues(0, _over ? -4 : 0, 0),
-            child: widget.builder(_over),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Paints a CSS `linear-gradient(<deg>, …)` the way a browser does: the line
 /// runs through the middle of the box, long enough for its ends to clear the
 /// corners, so the same degrees and stops come out the same.

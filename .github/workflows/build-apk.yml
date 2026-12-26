@@ -885,9 +885,10 @@ jobs:
 
       - name: Publish the APK
         id: publish
-        # Off again after 1.3.39: nothing publishes until he says so himself.
-        # The push below and the Windows upload are switched with it.
-        if: false
+        # On for 1.3.40 only: he said «ممتاز نفذ وانشر» (2026-12-26 23:42).
+        # The push below and the Windows upload are switched with it, and it
+        # goes off again in the commit that follows this release.
+        if: true
         # The in-app updater reads this release by tag and by the version line
         # in the notes, and picks its file by the asset names below, so those
         # names stay exactly as they are. Only the APKs are published from
@@ -2322,8 +2323,9 @@ jobs:
         #
         # This is the third switch, and it belongs with the other two: off for
         # a build that publishes nothing, or the release would carry a new
-        # installer under a body that still names the old version.
-        if: false
+        # installer under a body that still names the old version. On for
+        # 1.3.40 with the other two.
+        if: true
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -69,3 +69,46 @@ class _HoverState extends State<Hover> {
     );
   }
 }
+
+/// The lift the course cards use, for any card that should feel like them: it
+/// comes up four pixels and grows a little under the pointer, on one 160ms
+/// curve. [builder] receives the pointer's state so the card can deepen its
+/// own shadow with it, and nothing here changes layout - a scale and a
+/// translation are drawn, not laid out, so a grid never shifts.
+class HoverLift extends StatefulWidget {
+  const HoverLift({super.key, required this.builder, this.onTap});
+
+  final Widget Function(bool hovered) builder;
+  final VoidCallback? onTap;
+
+  @override
+  State<HoverLift> createState() => _HoverLiftState();
+}
+
+class _HoverLiftState extends State<HoverLift> {
+  bool _over = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _over = true),
+      onExit: (_) => setState(() => _over = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _over ? 1.015 : 1,
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            transform: Matrix4.translationValues(0, _over ? -4 : 0, 0),
+            child: widget.builder(_over),
+          ),
+        ),
+      ),
+    );
+  }
+}

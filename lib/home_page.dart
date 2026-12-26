@@ -933,23 +933,24 @@ class ToolCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors(dark);
-    return Hover(
-      radius: 14,
-      highlight: Colors.transparent,
-      child: Container(
+    // The same lift the course cards use: it comes up four pixels and grows a
+    // little under the pointer, and its shadow deepens with it.
+    return HoverLift(
+      onTap: onTap,
+      builder: (hovered) => Container(
       decoration: BoxDecoration(
         color: c.card,
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
+            color: Colors.black.withValues(alpha: hovered ? 0.10 : 0.06),
             blurRadius: 3,
             offset: const Offset(0, 1),
           ),
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
+            color: Colors.black.withValues(alpha: hovered ? 0.09 : 0.05),
+            blurRadius: hovered ? 28 : 24,
+            offset: Offset(0, hovered ? 11 : 8),
           ),
         ],
       ),
@@ -958,7 +959,6 @@ class ToolCard extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: onTap,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

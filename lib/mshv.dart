@@ -650,7 +650,12 @@ class VideoServer {
       ? window.flutter_inappwebview : null;
     if (b) {
       try {
-        var want = !document.fullscreenElement && !window.__msFullscreen;
+        // The page keeps the state and the app echoes back what it did with
+        // it. Reading document.fullscreenElement here was reading a window
+        // that never enters DOM fullscreen, so every press asked for
+        // fullscreen again and the second press could not leave.
+        var want = !window.__msFullscreen;
+        window.__msFullscreen = want;
         b.callHandler('msFullscreen', want);
         return true;
       } catch (e) {}
@@ -664,6 +669,18 @@ class VideoServer {
   document.getElementById('fs').addEventListener('click', function(){
     toggleFull();
     show();
+  });
+  // Esc leaves fullscreen. The webview holds the keyboard while a lesson
+  // plays, so the page is where the key arrives - a handler in the app would
+  // never see it.
+  document.addEventListener('keydown', function(e){
+    if((e.key === 'Escape' || e.key === 'Esc') && window.__msFullscreen){
+      window.__msFullscreen = false;
+      var b = (window.flutter_inappwebview && window.flutter_inappwebview.callHandler)
+        ? window.flutter_inappwebview : null;
+      if(b){ try { b.callHandler('msFullscreen', false); } catch (err) {} }
+      show();
+    }
   });
   var sps = document.querySelectorAll('.sp');
   for(var i = 0; i < sps.length; i++){
