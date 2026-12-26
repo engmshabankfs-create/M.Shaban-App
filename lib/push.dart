@@ -277,8 +277,26 @@ Future<int?> deleteTokenDoc(String token, String? idToken) async {
   }
 }
 
+/// Whether this message is the student app's at all.
+///
+/// Both apps share one Firebase project and one sender. On 26 Dec a staff
+/// release (staff-latest) was published and the sender pushed it to every
+/// student device: the student app listed «M.Shaban Staff 1.8.3 / staff-latest»
+/// in its notifications. The sender now stamps every message with the app it
+/// is for, and anything stamped otherwise is dropped here, whatever the sender
+/// does next.
+bool _forStudentApp(RemoteMessage m) {
+  final app = m.data['app'];
+  if (app is! String || app.isEmpty) return true;
+  return app == 'student';
+}
+
 /// Leaves one line for the bell, for the next start to collect.
 Future<void> _rememberPush(RemoteMessage m) async {
+  if (!_forStudentApp(m)) {
+    DartLog.line('dart: push for another app ignored (${m.data['app']})');
+    return;
+  }
   final title = m.notification?.title ?? (m.data['title'] as String? ?? '');
   final body = m.notification?.body ?? (m.data['body'] as String? ?? '');
   if (title.isEmpty && body.isEmpty) return;
@@ -307,6 +325,10 @@ Future<void> _rememberPush(RemoteMessage m) async {
 
 /// What the app does with a message in any state.
 void _handle(RemoteMessage m, {required bool fromTap}) {
+  if (!_forStudentApp(m)) {
+    DartLog.line('dart: push for another app ignored (${m.data['app']})');
+    return;
+  }
   final payload = pushPayload(m.data);
   final noticeId = m.data['notice_id'] is String
       ? m.data['notice_id'] as String

@@ -48,7 +48,14 @@ permissions:
 
 jobs:
   send:
-    if: github.event_name != 'push'
+    # A release notification is for the STUDENT app only. Without this filter
+    # the `release: published` trigger also fired for staff-latest, and the
+    # staff app's release went out as a push to every student device (26 Dec,
+    # 13:33): the student app listed «M.Shaban Staff 1.8.3 / staff-latest» in
+    # its notifications. Only apk-latest, or a hand-written run, sends.
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'release' && github.event.release.tag_name == 'apk-latest')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'dart_log.dart';
 import 'main.dart' show AppScope, AppState;
 import 'notices.dart';
 import 'notify.dart';
@@ -484,6 +486,15 @@ class _PushRowState extends State<_PushRow> {
   PushRecord? _rec;
   bool _busy = false;
 
+  /// Why the last attempt did not finish. The row used to sit on «بيتسجل...»
+  /// for ever: the registration call had no timeout and no error path, so a
+  /// request that never answered left the screen saying "registering" with
+  /// nothing to press.
+  String _fail = '';
+
+  /// How long one registration attempt may take before it is called failed.
+  static const Duration _limit = Duration(seconds: 20);
+
   @override
   void initState() {
     super.initState();
@@ -498,13 +509,39 @@ class _PushRowState extends State<_PushRow> {
   Future<bool> _retry() async {
     if (_busy) return false;
     final app = AppScope.of(context);
-    setState(() => _busy = true);
+    final ar = widget.s.ar;
+    setState(() {
+      _busy = true;
+      _fail = '';
+    });
     try {
+      // The phone's own switch first: retrying a registration the system will
+      // refuse anyway is the loop he was stuck in.
+      if (!await notificationsAllowed()) {
+        if (mounted) {
+          setState(() => _fail = ar
+              ? 'التليفون رافض إشعارات التطبيق. سامحها من إعدادات الجهاز الأول.'
+              : 'The phone is refusing this app\'s notifications. Allow them in the phone settings first.');
+        }
+        return false;
+      }
       await startPush(
         uid: app.auth.user?.id,
         email: app.auth.user?.email,
         idToken: app.auth.token,
-      );
+      ).timeout(_limit);
+    } on TimeoutException {
+      DartLog.line('dart: push registration timed out after ${_limit.inSeconds}s');
+      if (mounted) {
+        setState(() => _fail = ar
+            ? 'التسجيل ما خلصش في ${_limit.inSeconds} ثانية. اتأكد من النت وجرب تاني.'
+            : 'Registration did not finish in ${_limit.inSeconds} seconds. Check the connection and try again.');
+      }
+    } catch (e) {
+      DartLog.line('dart: push registration failed: $e');
+      if (mounted) {
+        setState(() => _fail = ar ? 'التسجيل فشل: $e' : 'Registration failed: $e');
+      }
     } finally {
       if (mounted) {
         await _load();
@@ -536,7 +573,8 @@ class _PushRowState extends State<_PushRow> {
     // The reason, when the app has one, under the plain sentence: without it
     // the row says only that nothing works, which is the symptom the student
     // already knows.
-    final body = rec.detail.isEmpty ? s.pushOffBody : '${s.pushOffBody}\n${rec.detail}';
+    var body = rec.detail.isEmpty ? s.pushOffBody : '${s.pushOffBody}\n${rec.detail}';
+    if (_fail.isNotEmpty) body = '$_fail\n$body';
     return widget.row(
       c,
       icon: Icons.notifications_off_outlined,

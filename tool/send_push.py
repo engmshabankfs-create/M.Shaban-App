@@ -73,7 +73,7 @@ def tokens(token):
 
 
 def send(token, device, title, body, route, notice_id=''):
-    data = {'route': route}
+    data = {'route': route, 'app': os.environ.get('PUSH_APP', 'student')}
     if notice_id:
         data['notice_id'] = notice_id
     message = {
