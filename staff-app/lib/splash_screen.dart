@@ -4,9 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 /// The opening screen: the mark, then his photo inside the same circle, then
-/// the name wiping in, then the small badge. The staff app's copy of the
-/// student app's opening (lib/splash_screen.dart there): the same images, the
-/// same 3 seconds, the same phases - it sits over the page while it loads.
+/// the name wiping in, then the small badge.
 ///
 /// Everything is decoded once into `ui.Image` objects before the first frame,
 /// and the whole opening is painted by one painter that repaints with the
@@ -63,27 +61,22 @@ class _SplashScreenState extends State<SplashScreen>
     _prepare();
   }
 
-  /// Decodes everything the opening draws, once, at the size the phone draws
-  /// it. A fixed 256 was a guess: on a 3x phone the circle is 272 device
-  /// pixels, so the mark and the photo were both resampled up on every frame,
-  /// which is a blur and a cost at once.
+  /// Decodes everything the opening draws, once, at the size it is drawn.
   Future<void> _prepare() async {
     try {
-      final logoPath = _dark ? 'assets/intro/logo_dark.png' : 'assets/intro/logo.png';
+      final logoPath = _dark ? 'assets/logo_dark.png' : 'assets/logo.png';
       final namePath =
-          _dark ? 'assets/intro/intro_name_dark.png' : 'assets/intro/intro_name.png';
-      final dpr = MediaQuery.of(context).devicePixelRatio;
-      // The circle is drawn at its largest just after the mark fades out, so
-      // that is the size the picture has to have.
-      final side = (_circle * dpr).ceil().clamp(96, 1024).toInt();
-      final badgeSide = (_badge * dpr).ceil().clamp(48, 512).toInt();
+          _dark ? 'assets/intro_name_dark.png' : 'assets/intro_name.png';
+      // Two pixels for every logical one: the circle is about ninety logical
+      // pixels across.
+      const side = 256;
       final logoRaw = await _decode(logoPath, side);
-      final photoRaw = await _decode('assets/intro/portrait.jpg', side);
-      final badgeRaw = await _decode(logoPath, badgeSide);
-      final nameRaw = await _decode(namePath, (_nameWidth * dpr).ceil().clamp(200, 2048).toInt());
+      final photoRaw = await _decode('assets/portrait.jpg', side);
+      final badgeRaw = await _decode(logoPath, 96);
+      final nameRaw = await _decode(namePath, 900);
       _mark = await _round(logoRaw, side);
       _photo = await _round(photoRaw, side);
-      _badgeArt = await _round(badgeRaw, badgeSide);
+      _badgeArt = await _round(badgeRaw, 96);
       _name = nameRaw;
       logoRaw.dispose();
       photoRaw.dispose();
@@ -93,13 +86,7 @@ class _SplashScreenState extends State<SplashScreen>
     }
     if (!mounted) return;
     setState(() => _ready = true);
-    // The controller used to start in the same breath as the setState, so the
-    // first painted frame was already a frame or two into the opening: the
-    // mark appeared mid-fade and the first move was a jump. It starts after
-    // the frame that first draws it.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _c.forward();
-    });
+    _c.forward();
   }
 
   static Future<ui.Image> _decode(String asset, int target) async {
@@ -166,10 +153,6 @@ class _SplashScreenState extends State<SplashScreen>
           ? const SizedBox.expand()
           : RepaintBoundary(
               child: CustomPaint(
-                // The picture changes on every frame, so the raster cache
-                // would spend the opening rebuilding a layer it can never
-                // reuse.
-                willChange: true,
                 painter: _IntroPainter(
                   controller: _c,
                   mark: _mark,
@@ -218,12 +201,8 @@ class _IntroPainter extends CustomPainter {
     return x < 0.5 ? 2 * x * x : 1 - ((-2 * x + 2) * (-2 * x + 2)) / 2;
   }
 
-  // One paint for every image in the opening. It was made per draw, five times
-  // a frame, with a medium filter: the images are decoded at the size they are
-  // drawn now, so bilinear is the same picture at a fraction of the cost.
-  final Paint _ink = Paint()..filterQuality = FilterQuality.low;
-
-  Paint _image(double opacity) => _ink
+  static Paint _image(double opacity) => Paint()
+    ..filterQuality = FilterQuality.medium
     ..color = Color.fromRGBO(255, 255, 255, opacity.clamp(0.0, 1.0));
 
   @override

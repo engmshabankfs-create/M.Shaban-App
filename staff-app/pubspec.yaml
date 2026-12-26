@@ -35,8 +35,13 @@ flutter:
     # The launcher icon's adaptive foreground: the drawing alone, kept inside
     # Android's safe zone so the mask does not cut it a second time.
     - assets/icon-adaptive.png
-    # The opening: the mark, his photo, the name and the small badge.
-    - assets/intro/
+    # The opening's pictures: the same files, at the same paths, as the
+    # student app's opening reads (assets/logo.png, assets/portrait.jpg, ...).
+    - assets/logo.png
+    - assets/logo_dark.png
+    - assets/intro_name.png
+    - assets/intro_name_dark.png
+    - assets/portrait.jpg
     - assets/playprotect_step1.jpg
     - assets/playprotect_step2.jpg
     # What the app adds to that page (see assets/shim.js).
