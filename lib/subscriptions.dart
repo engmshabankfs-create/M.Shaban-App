@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'mshv.dart';
 import 'player.dart';
@@ -2143,6 +2144,20 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           style: TextStyle(fontSize: 12.5, height: 1.6, color: c.secondary),
         ),
         const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: () => _subscribeSheet(),
+          icon: const Icon(Icons.chat_bubble_rounded, size: 17),
+          label: Text(ar ? 'اشترك دلوقتي' : 'Subscribe now',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF25D366),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        const SizedBox(height: 10),
         OutlinedButton(
           onPressed: () => _subs.signOut(),
           child: Text(ar ? 'خروج' : 'Sign out'),
@@ -2448,6 +2463,157 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return out;
   }
 
+  /// One sheet, WhatsApp first, and nothing else: no form, no payment, no
+  /// email, no Telegram - his words on 26 Dec.
+  void _subscribeSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+        return SafeArea(
+          child: Container(
+            margin: const EdgeInsets.all(10),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: c.separator),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: c.separator,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  ar ? 'تواصل مع خدمة العملاء' : 'Talk to customer service',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  ar ? 'على واتساب أو كلّمنا' : 'On WhatsApp, or give us a call',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11.5, color: c.secondary),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: c.page,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: c.separator),
+                  ),
+                  child: Text(
+                    '01094517814',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                        color: c.text),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => launchUrl(
+                            Uri.parse('https://wa.me/201094517814'),
+                            mode: LaunchMode.externalApplication),
+                        icon: const Icon(Icons.chat_bubble_rounded, size: 17),
+                        label: Text(ar ? 'واتساب' : 'WhatsApp'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF25D366),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => launchUrl(Uri.parse('tel:+201094517814'),
+                            mode: LaunchMode.externalApplication),
+                        icon: const Icon(Icons.call_rounded, size: 17),
+                        label: Text(ar ? 'اتصل' : 'Call'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// «ابدأ»: the lesson file picker, for this course's package, straight away.
+  ///
+  /// There is no per-course lesson list to show - Firestore holds a lesson
+  /// count on the course and the sealed materials at package level - so this
+  /// is the flow he described: tap, the machine's file dialog opens, he picks
+  /// the video, and it plays.
+  Future<void> _startCourse(Course course) async {
+    List<PlatformFile> picked;
+    try {
+      picked = await FilePicker.pickFiles(
+        dialogTitle: ar ? 'اختار ملف الدرس' : 'Choose the lesson file',
+        type: FileType.custom,
+        allowedExtensions: const ['mshv'],
+      );
+    } catch (_) {
+      picked = const <PlatformFile>[];
+    }
+    final path = picked.isEmpty ? null : picked.first.path;
+    if (path == null || !mounted) return;
+    if (!path.toLowerCase().endsWith('.mshv')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ar
+              ? 'الملف ده مش فيديو كورس (.mshv)'
+              : 'That is not a course video (.mshv)'),
+        ),
+      );
+      return;
+    }
+    final packageId = course.package.isEmpty ? '' : course.package;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PlayerPage(
+          subs: _subs,
+          title: course.title,
+          ar: ar,
+          open: () => openLesson(
+            subs: _subs,
+            packageId: packageId,
+            file: File(path),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _packageHeader(AppColors c, Package pkg, int courses, int lessons) {
     return Row(
       children: [
@@ -2548,7 +2714,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             for (final course in courses)
               SizedBox(
                 width: cardW,
-                child: _courseCard(c, course, packageId),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _startCourse(course),
+                  child: _courseCard(c, course, packageId),
+                ),
               ),
           ],
         );
@@ -2593,6 +2763,38 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         size: 26, color: Colors.white),
                   ),
                 ),
+                // «ابدأ»: the one thing to press on a course he can open.
+                // It does what the card does - the file dialog, then the
+                // video - so the label is the promise, not a second path.
+                if (_subs.myPackages.any((p) => p.id == course.package) ||
+                    (_subs.me?.packages ?? const <String>[]).contains('full'))
+                  Positioned(
+                    left: 10,
+                    bottom: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.play_arrow_rounded,
+                              size: 15, color: Color(0xFF0A84FF)),
+                          const SizedBox(width: 2),
+                          Text(
+                            ar ? 'ابدأ' : 'Start',
+                            style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0A84FF)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
