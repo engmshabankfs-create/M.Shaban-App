@@ -1946,9 +1946,10 @@ jobs:
           Get-Item "M.Shaban-Windows.zip" | Select-Object Name, Length
 
       - name: Build the Windows installer
-        # A real installer beside the portable zip: Program Files, Start menu
-        # shortcut, optional desktop shortcut, an entry in Add or remove
-        # programs and Inno's own uninstaller. Unsigned, as he accepted.
+        # A real installer beside the portable zip: per-user (no administrator,
+        # so an update needs no permission window), Start menu shortcut,
+        # optional desktop shortcut, an entry in Add or remove programs and
+        # Inno's own uninstaller. Unsigned, as he accepted.
         shell: bash
         run: |
           # No -e here: every step that can fail says why, so a failure never
@@ -1988,7 +1989,7 @@ jobs:
           AppPublisher=Mohamed Shaban
           AppPublisherURL=https://engmshabankfs-create.github.io/M.Shaban/
           SetupIconFile=app_icon.ico
-          DefaultDirName={autopf}\\M.Shaban
+          DefaultDirName={localappdata}\\Programs\\M.Shaban
           DefaultGroupName=M.Shaban
           DisableProgramGroupPage=yes
           UninstallDisplayName=M.Shaban
@@ -1999,7 +2000,7 @@ jobs:
           SolidCompression=yes
           ArchitecturesAllowed=x64
           ArchitecturesInstallIn64BitMode=x64
-          PrivilegesRequired=admin
+          PrivilegesRequired=lowest
           WizardStyle=modern
 
           [Languages]
@@ -2015,12 +2016,14 @@ jobs:
           ; The lesson files are a type of their own on this machine: a name, a
           ; video nature, and the icon above. Without this Windows shows them
           ; as the blank page, because it has never heard of the extension.
+          ; Per-user, so the association needs no administrator: HKCU\Software\
+          ; Classes is this account's own copy of the machine-wide HKCR.
           [Registry]
-          Root: HKCR; Subkey: ".mshv"; ValueType: string; ValueName: ""; ValueData: "MShaban.CourseVideo"; Flags: uninsdeletevalue
-          Root: HKCR; Subkey: "MShaban.CourseVideo"; ValueType: string; ValueName: ""; ValueData: "M.Shaban course video"; Flags: uninsdeletekey
-          Root: HKCR; Subkey: "MShaban.CourseVideo"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "M.Shaban course video"
-          Root: HKCR; Subkey: "MShaban.CourseVideo"; ValueType: string; ValueName: "PerceivedType"; ValueData: "video"
-          Root: HKCR; Subkey: "MShaban.CourseVideo\\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\\course_video.ico"
+          Root: HKCU; Subkey: "Software\\Classes\\.mshv"; ValueType: string; ValueName: ""; ValueData: "MShaban.CourseVideo"; Flags: uninsdeletevalue
+          Root: HKCU; Subkey: "Software\\Classes\\MShaban.CourseVideo"; ValueType: string; ValueName: ""; ValueData: "M.Shaban course video"; Flags: uninsdeletekey
+          Root: HKCU; Subkey: "Software\\Classes\\MShaban.CourseVideo"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "M.Shaban course video"
+          Root: HKCU; Subkey: "Software\\Classes\\MShaban.CourseVideo"; ValueType: string; ValueName: "PerceivedType"; ValueData: "video"
+          Root: HKCU; Subkey: "Software\\Classes\\MShaban.CourseVideo\\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\\course_video.ico"
 
           [Icons]
           Name: "{group}\\M.Shaban"; Filename: "{app}\\m_shaban_app.exe"; WorkingDir: "{app}"; AppUserModelID: "com.mshaban.m_shaban_app"
@@ -2028,7 +2031,9 @@ jobs:
           Name: "{autodesktop}\\M.Shaban"; Filename: "{app}\\m_shaban_app.exe"; WorkingDir: "{app}"; Tasks: desktopicon; AppUserModelID: "com.mshaban.m_shaban_app"
 
           [Run]
-          Filename: "{app}\\m_shaban_app.exe"; Description: "{cm:LaunchProgram,M.Shaban}"; Flags: nowait postinstall skipifsilent
+          ; No postinstall and no skipifsilent: a silent update has to bring the
+          ; new build up by itself, and both of those flags would skip it.
+          Filename: "{app}\\m_shaban_app.exe"; Description: "{cm:LaunchProgram,M.Shaban}"; Flags: nowait
           ISS
           # The heredoc above is indented to sit inside the YAML block, and
           # What was actually handed to Inno: the registry entries that give a

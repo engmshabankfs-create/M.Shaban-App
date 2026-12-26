@@ -123,7 +123,7 @@ void main() {
 
     // The download fails against this server, which is the card that matters
     // most: the reason, the retry, and the way to the download page.
-    await tester.tap(find.text('تحديث'));
+    await tester.tap(find.text('تحديث من التطبيق'));
     await _letItRun(tester);
     await _save(tester, key, 'update_retry_${tag}_${dark ? 'dark' : 'light'}');
 

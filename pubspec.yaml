@@ -1,8 +1,9 @@
 name: m_shaban_app
 description: M.Shaban engineering tools - native Android app
 publish_to: 'none'
-# 1.3.35: the subscriptions page in dark, on top of his light design.
-version: 1.3.36+151
+# 1.3.37: the update window he approved, the subscriptions page on the app's
+# own tokens in both themes, and the Windows silent update.
+version: 1.3.37+152
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -45,6 +46,7 @@ flutter:
     - assets/logo_dark.png
     - assets/app_icon.png
     - assets/app_icon.ico
+    - assets/icon_whatsapp.png
     - assets/icon_esp.png
     - assets/icon_sprinkler.png
     - assets/icon_unit.png

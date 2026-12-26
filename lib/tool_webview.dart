@@ -71,10 +71,11 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
   Timer? _stuck;
 
   /// WebView2 keeps its data in a folder. Left to itself it picks one beside
-  /// the exe, and an installed app lives in Program Files, where it cannot
-  /// write: the environment then never finishes, no controller is ever
-  /// created, and the page sits there until the twenty-second timeout. This
-  /// folder is his own, under LOCALAPPDATA, so the same install works.
+  /// the exe, and an installed app can live somewhere it cannot write (the old
+  /// Program Files install did): the environment then never finishes, no
+  /// controller is ever created, and the page sits there until the
+  /// twenty-second timeout. This folder is his own, under LOCALAPPDATA, so the
+  /// same install works wherever it is.
   WebViewEnvironment? _environment;
   String _dataFolder = '';
 

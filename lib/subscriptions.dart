@@ -1784,9 +1784,11 @@ class _CourseTile extends StatelessWidget {
 /// The section itself: sign in, then the subscriber's courses.
 /// The palette his design file carries, used as it stands: the page it draws
 /// is light, so these are the page's own colours rather than the app theme's.
-/// The page's own colours: his light design, and the dark counterpart of it.
-/// The dark set is the same page with every surface, word, border and badge
-/// turned over - nothing is moved, resized or reordered.
+/// The page's colours, taken from the app's own tokens (AppColors) in both
+/// themes: his light design keeps its layout, but every surface, word, border
+/// and accent is the app's own - so the page, the dialog and the rest of the
+/// app are one palette in light and one in dark. Nothing is moved, resized or
+/// reordered.
 class _P {
   const _P({
     required this.bg,
@@ -1822,34 +1824,38 @@ class _P {
   /// The grey plate inside the login card's fields.
   final Color field;
 
+  // Light: AppColors(false) - page #F2F2F7, card #FFFFFF, text #1C1C1E,
+  // secondary #8A8A8E, separator #E5E5EA, blue #007AFF.
   static const light = _P(
-    bg: Color(0xFFEEF4FE),
-    band: Color(0xFFDCE9FD),
+    bg: Color(0xFFF2F2F7),
+    band: Color(0xFFF2F2F7),
     card: Color(0xFFFFFFFF),
-    text: Color(0xFF0A1D4A),
-    muted: Color(0xFF54658A),
-    soft: Color(0xFFE3EBF8),
-    blue: Color(0xFF0660E0),
-    deep: Color(0xFF0A2F7A),
-    hero: [Color(0xFF0A6CF0), Color(0xFF0552CC), Color(0xFF03349A)],
+    text: Color(0xFF1C1C1E),
+    muted: Color(0xFF8A8A8E),
+    soft: Color(0xFFE5E5EA),
+    blue: Color(0xFF007AFF),
+    deep: Color(0xFF0B2D5B),
+    hero: [Color(0xFF0A2A57), Color(0xFF14498A), Color(0xFF1B6FC4)],
     open: Color(0xFFE3F7E8),
     openText: Color(0xFF12823A),
     field: Color(0xFFF2F2F7),
   );
 
+  // Dark: AppColors(true) - page #000000, card #1C1C1E, text #F2F2F7,
+  // secondary #98989D, separator #38383A, blue #0A84FF.
   static const dark = _P(
-    bg: Color(0xFF0A1020),
-    band: Color(0xFF101A2E),
-    card: Color(0xFF121B2C),
-    text: Color(0xFFE9EEFB),
-    muted: Color(0xFF8F9FBE),
-    soft: Color(0xFF1D2840),
-    blue: Color(0xFF3B82F6),
-    deep: Color(0xFF0A1D4A),
-    hero: [Color(0xFF0A4FB5), Color(0xFF073A86), Color(0xFF052354)],
+    bg: Color(0xFF000000),
+    band: Color(0xFF000000),
+    card: Color(0xFF1C1C1E),
+    text: Color(0xFFF2F2F7),
+    muted: Color(0xFF98989D),
+    soft: Color(0xFF38383A),
+    blue: Color(0xFF0A84FF),
+    deep: Color(0xFF0B2D5B),
+    hero: [Color(0xFF0A2A57), Color(0xFF14498A), Color(0xFF1B6FC4)],
     open: Color(0xFF123A24),
     openText: Color(0xFF6EE7A0),
-    field: Color(0xFF0E1626),
+    field: Color(0xFF000000),
   );
 
   static _P of(bool dark) => dark ? _P.dark : _P.light;
@@ -2320,7 +2326,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           width: 52,
           height: 52,
           decoration: BoxDecoration(
-            color: dark ? const Color(0xFF0B1220) : pal.card,
+            color: dark ? pal.bg : pal.card,
             borderRadius: BorderRadius.circular(11),
             border: dark ? null : Border.all(color: pal.soft),
           ),
@@ -2404,7 +2410,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             alignment: AlignmentDirectional.centerStart,
             child: Text(
               (ar ? _subs.errorAr : _subs.errorEn) ?? '',
-              style: const TextStyle(fontSize: 11.5, color: Color(0xFFE5484D)),
+              style: const TextStyle(fontSize: 11.5, color: kRed),
             ),
           ),
         ],
@@ -2501,7 +2507,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   Widget _catalogHeading(AppColors c) {
     final packages = _subs.packages.length;
     final courses = _subs.courses.length;
-    const blue = Color(0xFF0A84FF);
+    final blue = pal.blue;
     final label = ar
         ? '$courses كورسات في $packages باقات'
         : '$courses courses in $packages packages';
@@ -2535,7 +2541,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         const SizedBox(width: 10),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
               fontSize: 11.5, fontWeight: FontWeight.w700, color: blue),
         ),
       ],

@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'play_protect_guide.dart';
 
 import 'installed_package.dart';
+import 'support.dart';
 import 'theme.dart';
 
 /// The download page, the one place a failed update can always fall back to:
@@ -42,6 +43,7 @@ class AppUpdate {
     required this.url,
     required this.size,
     this.digest,
+    this.published,
   });
 
   final String version;
@@ -51,6 +53,22 @@ class AppUpdate {
   /// GitHub's own sha256 of the asset ("sha256:abc..."), when it publishes
   /// one. Used to check the file before anything is launched.
   final String? digest;
+
+  /// When the release went out, from GitHub's own published_at. The two-day
+  /// rule is counted from here, not from the phone's own clock.
+  final DateTime? published;
+
+  /// True while the release is still inside its first two days: the window
+  /// then offers «تحديث لاحقاً» and can be closed. After that the update is
+  /// mandatory - no later button, no dismissal, no back.
+  bool get optional {
+    final at = published;
+    // A release with no date is never made mandatory: trapping him on a guess
+    // is worse than one more optional update.
+    if (at == null) return true;
+    return DateTime.now().toUtc().difference(at.toUtc()) <
+        const Duration(days: 2);
+  }
 }
 
 // Flutter's own platform, not dart:io's: the same answer on a real phone and
@@ -91,6 +109,7 @@ Future<AppUpdate?> findAppUpdate() async {
       url: url,
       size: (chosen['size'] as num?)?.toInt() ?? 0,
       digest: chosen['digest'] as String?,
+      published: DateTime.tryParse(json['published_at'] as String? ?? ''),
     );
   } catch (_) {
     return null;
@@ -236,9 +255,11 @@ int _compare(String a, String b) {
 }
 
 /// Where the new build is put: the phone's own cache on Android, his
-/// Downloads folder on Windows so he can find it after closing the app.
-Directory _targetDir() {
-  if (_onWindows) {
+/// Downloads folder on Windows so he can find it after closing the app, and
+/// Windows' own temp folder for a silent update, which installs itself at once
+/// and has no reason to leave a file behind in his Downloads.
+Directory _targetDir({bool silent = false}) {
+  if (_onWindows && !silent) {
     final home =
         Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
     if (home != null && home.isNotEmpty) return Directory('$home/Downloads');
@@ -250,6 +271,7 @@ Directory _targetDir() {
 Future<File> downloadAppUpdate(
   AppUpdate update, {
   required void Function(int percent) onProgress,
+  bool silent = false,
 }) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
   try {
@@ -261,7 +283,7 @@ Future<File> downloadAppUpdate(
     }
     final total =
         response.contentLength > 0 ? response.contentLength : update.size;
-    final dir = _targetDir();
+    final dir = _targetDir(silent: silent);
     if (!await dir.exists()) await dir.create(recursive: true);
     final name = _onWindows
         ? 'M.Shaban-Setup-${update.version}.exe'
@@ -299,21 +321,43 @@ class _Words {
   final bool ar;
   final bool windows;
 
-  String get title => ar ? 'تحديث جديد' : 'Update available';
-  String body(String v) {
+  /// «تحديث متاح» inside the first two days of a release, «تحديث مطلوب»
+  /// after them.
+  String title({required bool optional}) => optional
+      ? (ar ? 'تحديث متاح' : 'Update available')
+      : (ar ? 'تحديث مطلوب' : 'Update required');
+
+  String body(String v, {required bool optional}) {
     if (windows) {
-      return ar
-          ? 'فيه نسخة أحدث من البرنامج ($v). هنزّلها وأفتح المثبت على طول، '
-              'كمّل خطوات التثبيت والبرنامج هيرجع يفتح لوحده.'
-          : 'A newer version ($v) is available. It downloads and the installer '
-              'opens by itself; finish the steps and the app reopens.';
+      final tail = ar
+          ? 'التحديث بينزل ويتفتح المثبّت، وبعد ما تكمّل خطوات التثبيت '
+              'البرنامج يرجع يفتح لوحده.'
+          : 'It downloads and the installer opens; the app comes back when the '
+              'steps are done.';
+      return optional
+          ? (ar
+              ? 'فيه نسخة أحدث من البرنامج ($v). $tail'
+              : 'A newer version ($v) is available. $tail')
+          : (ar
+              ? 'الإصدار $v لازم يتثبّت عشان البرنامج يشتغل. $tail'
+              : 'Version $v has to be installed for the app to run. $tail');
     }
-    return ar
-        ? 'يوجد إصدار أحدث ($v). هل تريد التحديث الآن؟'
-        : 'A newer version ($v) is available. Update now?';
+    return optional
+        ? (ar
+            ? 'الإصدار $v متاح. التحديث بيتم من داخل التطبيق في ثواني.'
+            : 'Version $v is available. The update happens inside the app in '
+                'seconds.')
+        : (ar
+            ? 'الإصدار $v لازم يتثبّت عشان التطبيق يشتغل. التحديث بيتم من '
+                'داخل التطبيق في ثواني.'
+            : 'Version $v has to be installed for the app to run. The update '
+                'happens inside the app in seconds.');
   }
 
-  String get update => ar ? 'تحديث' : 'Update';
+  String get updateInApp => ar ? 'تحديث من التطبيق' : 'Update in the app';
+  String get downloadExternal => ar ? 'تحميل خارجي' : 'Download externally';
+  String get updateLater => ar ? 'تحديث لاحقاً' : 'Update later';
+  String get contactSupport => ar ? 'تواصل مع الدعم' : 'Contact support';
   String get retry => ar ? 'حاول تاني' : 'Try again';
   String get closeForNow => ar ? 'بعد كده' : 'Not now';
   String get stillOld => ar
@@ -392,21 +436,39 @@ Future<void> maybeShowAppUpdate(BuildContext context,
   // The bell keeps it too, so an update he closed the card on is still waiting
   // for him where every other piece of news waits.
   onFound?.call(update);
+  // Windows on the per-user install needs nothing from him: no card, no tap,
+  // no wizard. It downloads, checks the file, installs silently and comes back
+  // on the new build. Every other case keeps the card - a phone, and a Windows
+  // copy still sitting in Program Files, which cannot replace its own files.
+  if (_onWindows && _perUserWindowsInstall) {
+    _promptOpen = true;
+    try {
+      await _silentWindowsUpdate(update);
+    } finally {
+      _promptOpen = false;
+    }
+    return;
+  }
   _promptOpen = true;
   try {
     final w = _Words(ar, _onWindows);
-    // There is no "later" any more: the app is on the old build until this is
-    // done, and the one tap that starts it is the only choice offered.
-    await showDialog<void>(
+    // The first two days after a release the window offers «تحديث لاحقاً» and
+    // closes with it or with the back gesture. After that it is mandatory: no
+    // later button, no dismissal, no back.
+    final optional = update.optional;
+    final choice = await showDialog<String>(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: optional,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (context) => PopScope(
-        canPop: false,
-        child: _UpdateCard(update: update, w: w),
+        canPop: optional,
+        child: _UpdateCard(update: update, w: w, optional: optional),
       ),
     );
     if (!context.mounted) return;
+    // «تحميل خارجي» opened the download page and «تحديث لاحقاً» closed the
+    // card: only the in-app button goes on to the download.
+    if (choice != 'install') return;
     await _downloadAndInstall(context, update, w);
   } finally {
     _promptOpen = false;
@@ -577,11 +639,18 @@ Future<bool> _looksLikeTheRelease(File file, AppUpdate update) async {
 /// portable folder is updated in place too, by pointing the installer at the
 /// folder the app is running from. The installer brings the app back after it
 /// finishes (its own post-install step).
-Future<bool> _launchInstaller(File file) async {
+///
+/// [silent] is the per-user copy's own path: no wizard, no questions, and the
+/// installer starts the new build itself. It is only ever used where the app
+/// can write its own folder, so Windows shows no permission prompt either.
+Future<bool> _launchInstaller(File file, {bool silent = false}) async {
   try {
     final dir = File(Platform.resolvedExecutable).parent.path;
     final installed = File('$dir\\unins000.exe').existsSync();
     final args = installed ? <String>[] : <String>['/DIR=$dir'];
+    if (silent) {
+      args.addAll(const ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']);
+    }
     await Process.start(file.path, args, mode: ProcessStartMode.detached);
     return true;
   } catch (_) {
@@ -589,52 +658,239 @@ Future<bool> _launchInstaller(File file) async {
   }
 }
 
+/// True when this Windows copy is the per-user install, the one under
+/// %LOCALAPPDATA%\Programs: that folder is the app's own, so it can replace its
+/// files without an administrator and without a word on screen. The Program
+/// Files copy cannot, so it keeps the visible card.
+bool get _perUserWindowsInstall {
+  if (!_onWindows) return false;
+  try {
+    final exe = Platform.resolvedExecutable.replaceAll('/', r'\').toLowerCase();
+    return exe.contains(r'\appdata\local\programs\');
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The folder the Windows runner already keeps its state in, so the update log
+/// sits beside the startup log he reads.
+Directory? _windowsStateDir() {
+  if (!_onWindows) return null;
+  final local = Platform.environment['LOCALAPPDATA'];
+  if (local == null || local.isEmpty) return null;
+  return Directory('$local\\M.Shaban');
+}
+
+/// One line, written where the app's own log lives. A silent update that fails
+/// says nothing on screen, so this is the only place the reason survives. Both
+/// files are tried: the startup log is the one he already reads, and a file of
+/// its own is kept in case the runner still holds that one open.
+void _updateLog(String line) {
+  final dir = _windowsStateDir();
+  if (dir == null) return;
+  final now = DateTime.now();
+  final stamp = '${now.hour.toString().padLeft(2, '0')}:'
+      '${now.minute.toString().padLeft(2, '0')}:'
+      '${now.second.toString().padLeft(2, '0')}';
+  final text = '$stamp  update: $line\n';
+  try {
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+  } catch (_) {}
+  for (final name in const ['startup.log', 'update.log']) {
+    try {
+      File('${dir.path}\\$name')
+          .writeAsStringSync(text, mode: FileMode.append, flush: true);
+    } catch (_) {}
+  }
+}
+
+/// The silent update: what the per-user Windows copy does on its own. Nothing
+/// is shown, so every step and every failure is written down instead, and a
+/// failure leaves the app exactly as it was - the next check tries again.
+Future<void> _silentWindowsUpdate(AppUpdate update) async {
+  _updateLog('silent $kAppVersion -> ${update.version}: starting');
+  try {
+    final file =
+        await downloadAppUpdate(update, onProgress: (_) {}, silent: true);
+    _updateLog(
+        'silent: downloaded ${await file.length()} bytes to ${file.path}');
+    if (!await _looksLikeTheRelease(file, update)) {
+      try {
+        await file.delete();
+      } catch (_) {}
+      _updateLog('silent: failed - the file did not match the release, deleted');
+      return;
+    }
+    _updateLog('silent: the file matches the release');
+    if (!await _launchInstaller(file, silent: true)) {
+      _updateLog('silent: failed - the setup did not start');
+      return;
+    }
+    _updateLog('silent: setup started, closing the app for it');
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    exit(0);
+  } catch (e) {
+    _updateLog('silent: failed - $e');
+  }
+}
+
 /// The update prompt, in the app's own language: a rounded card with the
 /// icon, the version in a small pill, two lines about it, and one clear button
 /// beside a quiet way out.
+/// The update window he approved: the app's own colours, «تحديث من التطبيق»
+/// as the one strong button, «تحميل خارجي» quiet under it, «تحديث لاحقاً» only
+/// while the release is inside its first two days, and the WhatsApp button at
+/// the bottom in its own green.
 class _UpdateCard extends StatelessWidget {
-  const _UpdateCard({required this.update, required this.w});
+  const _UpdateCard({
+    required this.update,
+    required this.w,
+    required this.optional,
+  });
 
   final AppUpdate update;
   final _Words w;
 
+  /// True inside the first two days: the card can be closed and «تحديث
+  /// لاحقاً» is there. False after them: nothing closes it but the update.
+  final bool optional;
+
   @override
   Widget build(BuildContext context) {
+    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // WhatsApp's own green, lifted a step in dark so it stays readable on the
+    // card.
+    final wa = dark ? const Color(0xFF3DDC84) : const Color(0xFF25D366);
     return _Card(
       children: [
         const _CardIcon(icon: Icons.system_update_alt_rounded),
-        const SizedBox(height: 14),
-        _CardTitle(text: w.title),
+        const SizedBox(height: 12),
+        _CardTitle(text: w.title(optional: optional)),
         const SizedBox(height: 8),
         Center(child: _VersionPill(version: update.version)),
         const SizedBox(height: 12),
         Text(
-          w.body(update.version),
+          w.body(update.version, optional: optional),
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 12.5,
-            height: 1.6,
-            color: AppColors(Theme.of(context).brightness == Brightness.dark)
-                .secondary,
-          ),
+          style: TextStyle(fontSize: 12.5, height: 1.7, color: c.secondary),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         SizedBox(
           height: 46,
           child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(context).pop('install'),
             style: FilledButton.styleFrom(
-              backgroundColor: kBlue,
+              backgroundColor: c.accent,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
             ),
-            child: Text(
-              w.update,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.system_update_alt_rounded,
+                    size: 18, color: Colors.white),
+                const SizedBox(width: 8),
+                Text(
+                  w.updateInApp,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 44,
+          child: OutlinedButton(
+            onPressed: () {
+              launchUrl(
+                Uri.parse(kDownloadPageUrl),
+                mode: LaunchMode.externalApplication,
+              ).catchError((_) => false);
+              Navigator.of(context).pop('external');
+            },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: c.secondary,
+              side: BorderSide(color: c.separator),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.open_in_new_rounded, size: 17, color: c.secondary),
+                const SizedBox(width: 8),
+                Text(
+                  w.downloadExternal,
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (optional)
+          SizedBox(
+            height: 40,
+            child: TextButton(
+              onPressed: () => Navigator.of(context).pop('later'),
+              child: Text(
+                w.updateLater,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: c.secondary.withValues(alpha: 0.85),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 44,
+          child: Material(
+            color: wa.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                launchUrl(
+                  Uri.parse(Support.whatsapp),
+                  mode: LaunchMode.externalApplication,
+                ).catchError((_) => false);
+              },
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: wa.withValues(alpha: 0.20)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Image.asset(
+                      'assets/icon_whatsapp.png',
+                      width: 18,
+                      height: 18,
+                      color: wa,
+                      colorBlendMode: BlendMode.srcIn,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      w.contactSupport,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: wa,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -673,7 +929,7 @@ class _RetryCard extends StatelessWidget {
           child: FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: FilledButton.styleFrom(
-              backgroundColor: kBlue,
+              backgroundColor: c.accent,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -699,8 +955,8 @@ class _RetryCard extends StatelessWidget {
               ).catchError((_) => false);
             },
             style: OutlinedButton.styleFrom(
-              foregroundColor: kBlue,
-              side: BorderSide(color: kBlue.withValues(alpha: 0.5)),
+              foregroundColor: c.accent,
+              side: BorderSide(color: c.accent.withValues(alpha: 0.5)),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -775,15 +1031,16 @@ class _CardIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
     return Center(
       child: Container(
         width: 54,
         height: 54,
         decoration: BoxDecoration(
-          color: kBlue.withValues(alpha: 0.12),
-          shape: BoxShape.circle,
+          color: c.accent.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: Icon(icon, color: kBlue, size: 27),
+        child: Icon(icon, color: c.accent, size: 27),
       ),
     );
   }
@@ -801,8 +1058,8 @@ class _CardTitle extends StatelessWidget {
       text,
       textAlign: TextAlign.center,
       style: TextStyle(
-        fontSize: 16.5,
-        fontWeight: FontWeight.w700,
+        fontSize: 17,
+        fontWeight: FontWeight.w800,
         color: c.text,
       ),
     );
@@ -817,17 +1074,18 @@ class _VersionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+    // The version on a tint of the accent, the way his own mock draws it:
+    // no outline, just the accent and a wash of it.
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
-        color: c.page,
+        color: c.accent.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.separator),
       ),
       child: Text(
         version,
         style: TextStyle(
-          fontSize: 11.5,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
           color: c.accent,
         ),
