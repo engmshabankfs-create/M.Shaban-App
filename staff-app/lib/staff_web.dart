@@ -10,6 +10,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'biometrics.dart';
+import 'failure_view.dart';
 import 'installer.dart';
 import 'splash_screen.dart';
 import 'staff_server.dart';
@@ -67,6 +68,30 @@ class _StaffWebPageState extends State<StaffWebPage>
   bool _failed = false;
   Timer? _stuck;
 
+  /// The WebView2 environment this app makes for itself, and the folder it
+  /// keeps its data in.
+  ///
+  /// Left to itself WebView2 puts that folder beside the exe, and this app
+  /// installs into Program Files, where a normal account cannot write: the
+  /// environment then never comes up, no webview is ever created, and the
+  /// page sits behind a spinner until the timeout. The student app hit exactly
+  /// this ("Access is denied" killed the player) and sets the folder itself;
+  /// the staff app never did, which is why its page never opened.
+  WebViewEnvironment? _env;
+  String _envFolder = '';
+
+  /// The proxy posture of the environment that is up now. The page is served
+  /// from the app's own loopback, so it needs no proxy at all; the second
+  /// attempt drops the proxy entirely in case one is intercepting the loopback.
+  bool _noProxy = false;
+  bool _autoRetried = false;
+  Key _webviewKey = UniqueKey();
+
+  /// What the webview did, in order: created, load start, load stop, an error
+  /// with its type and description, an http status, a console line. This is
+  /// the part the last build did not have, which is why its log named nothing.
+  final List<String> _nav = <String>[];
+
   /// The script the app adds to the page, with this build's version and its
   /// own release tag filled in. Null until the asset is read: the webview is
   /// not created before it, because a user script cannot be added afterwards.
@@ -84,17 +109,60 @@ class _StaffWebPageState extends State<StaffWebPage>
     // still waking up can miss it for half an hour.
     unawaited(_watchForUpdate());
     // A page that never reports back must not leave a spinner for ever.
+    _armStuck();
+  }
+
+  /// The watchdog: twenty-five seconds, then a real message that says which
+  /// step never finished instead of a spinner that never ends.
+  void _armStuck() {
+    _stuck?.cancel();
     _stuck = Timer(const Duration(seconds: 25), () {
       if (!mounted || !_loading) return;
       if (_controller != null) {
         setState(() => _loading = false);
         return;
       }
-      setState(() {
-        _loading = false;
-        _failed = true;
-      });
+      _failWith('the webview was never created (25 s). '
+          'webview2 data: ${_envFolder.isEmpty ? 'none' : _envFolder}');
     });
+  }
+
+  /// One line about the webview, into the log beside the app and into what
+  /// «نسخ التفاصيل» copies.
+  void _event(String line) {
+    if (line.isEmpty) return;
+    _nav.add(line);
+    if (_nav.length > 240) _nav.removeRange(0, _nav.length - 240);
+    _writeLog([line]);
+  }
+
+  /// The one failure screen, from every path that can fail.
+  void _failWith(String reason) {
+    _event('failure: $reason');
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _failed = false;
+      _winError = reason;
+    });
+  }
+
+  /// Everything a person (or I) needs to name the cause, in one block.
+  String _details() {
+    return [
+      'M.Shaban Staff $kAppVersion',
+      'reason: ${_winError ?? 'the page did not open'}',
+      'url: ${StaffWebPage.startUri}',
+      'webview2 runtime: ${_webView2Dir() ?? 'not found'}',
+      'webview2 data: ${_envFolder.isEmpty ? 'not created' : _envFolder}',
+      'proxy: ${_noProxy ? 'off (--no-proxy-server)' : 'bypassed for 127.0.0.1'}',
+      '',
+      '--- startup ---',
+      _winDetail,
+      '',
+      '--- webview ---',
+      if (_nav.isEmpty) '(nothing recorded)' else _nav.join('\n'),
+    ].join('\n');
   }
 
   /// Starts the loopback server, asks it for the page, and checks that the
@@ -118,9 +186,26 @@ class _StaffWebPageState extends State<StaffWebPage>
         if (error.isEmpty) error = 'the staff page is not inside the app ($e)';
       }
       final wv = _webView2Dir();
-      lines.add('webview2: ${wv ?? 'NOT FOUND'}');
-      if (wv == null && error.isEmpty) {
-        error = 'WebView2 runtime is not installed. Install "Microsoft Edge WebView2 Runtime" and open the app again.';
+      lines.add('webview2 folder: ${wv ?? 'NOT FOUND'}');
+      String? version;
+      try {
+        version = await WebViewEnvironment.getAvailableVersion();
+      } catch (e) {
+        lines.add('webview2 version: unreadable ($e)');
+      }
+      final hasRuntime = version != null && version.isNotEmpty;
+      lines.add('webview2 version: ${hasRuntime ? version : 'NOT AVAILABLE'}');
+      if (!hasRuntime) {
+        if (error.isEmpty) {
+          error = 'WebView2 is not installed on this machine. Install "Microsoft Edge WebView2 Runtime" and open the app again.';
+        }
+      } else if (error.isEmpty) {
+        // The environment is this app's own, with a data folder it can write.
+        _env = await _createEnvironment('webview', _argsBypassLoopback, lines);
+        if (_env == null) {
+          error = 'WebView2 is on the machine, but it cannot create its data folder. '
+              'The details name the folders it tried and why each one failed.';
+        }
       }
       if (error.isEmpty && !StaffServer.ready) error = 'the page server did not start';
     } catch (e) {
@@ -132,8 +217,101 @@ class _StaffWebPageState extends State<StaffWebPage>
     setState(() {
       _winDetail = lines.join('\n');
       _winError = error.isEmpty ? null : error;
-      _winReady = error.isEmpty;
+      _winReady = error.isEmpty && _env != null;
     });
+  }
+
+  /// The proxy postures the two attempts use.
+  ///
+  /// Chromium bypasses a proxy for the loopback by default; naming 127.0.0.1
+  /// in the bypass list keeps that true even when the machine's proxy settings
+  /// say otherwise. The second attempt takes the proxy out of the picture
+  /// entirely, which is the one switch that cannot be overridden by a proxy
+  /// configuration.
+  static const String _argsBypassLoopback =
+      '--proxy-bypass-list=127.0.0.1;localhost';
+  static const String _argsNoProxy = '--no-proxy-server';
+
+  /// Builds the WebView2 environment in a folder the user can write.
+  ///
+  /// LOCALAPPDATA first, then the temp directory; every failure is written
+  /// down with the folder and the reason, so the screen and the log name it.
+  Future<WebViewEnvironment?> _createEnvironment(
+      String name, String args, List<String> lines) async {
+    final base = Platform.environment['LOCALAPPDATA'] ??
+        Platform.environment['USERPROFILE'] ??
+        Directory.systemTemp.path;
+    final folders = <String>[
+      '$base\\M.Shaban Staff\\$name',
+      '${Directory.systemTemp.path}\\M.Shaban Staff $name',
+    ];
+    Object? last;
+    for (final folder in folders) {
+      try {
+        final dir = Directory(folder);
+        if (!await dir.exists()) await dir.create(recursive: true);
+        final env = await WebViewEnvironment.create(
+          settings: WebViewEnvironmentSettings(
+            userDataFolder: folder,
+            additionalBrowserArguments: args,
+          ),
+        );
+        _envFolder = folder;
+        lines.add('webview2 data: $folder');
+        lines.add('webview2 args: $args');
+        return env;
+      } catch (e) {
+        last = e;
+        lines.add('webview2 data failed: $folder ($e)');
+      }
+    }
+    lines.add('webview2 data: no writable folder ($last)');
+    return null;
+  }
+
+  /// Opens the webview again, on a fresh environment.
+  ///
+  /// The automatic retry after a failed navigation drops the proxy entirely;
+  /// «حاول تاني» does the same thing by hand. A second environment has to have
+  /// its own data folder: WebView2 ignores new browser arguments for a folder
+  /// whose browser process is already running, which would make the retry a
+  /// no-op that only looked like a retry.
+  Future<void> _restart({required bool noProxy}) async {
+    _noProxy = noProxy;
+    _stuck?.cancel();
+    _loadWatch?.cancel();
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _winError = null;
+        _failed = false;
+      });
+    }
+    _event('restart: ${noProxy ? 'no proxy at all' : 'loopback kept off the proxy'}');
+    try {
+      await _env?.dispose();
+    } catch (_) {}
+    _env = null;
+    final lines = <String>[];
+    final env = await _createEnvironment(
+      noProxy ? 'webview-noproxy' : 'webview',
+      noProxy ? _argsNoProxy : _argsBypassLoopback,
+      lines,
+    );
+    for (final line in lines) {
+      _event(line);
+    }
+    if (!mounted) return;
+    setState(() {
+      _env = env;
+      _webviewKey = UniqueKey();
+      _winReady = env != null;
+      if (env == null) {
+        _loading = false;
+        _winError = 'WebView2 cannot create its data folder for this attempt.';
+      }
+    });
+    _armStuck();
   }
 
   /// The folder WebView2 installs into, when it is there.
@@ -405,6 +583,12 @@ class _StaffWebPageState extends State<StaffWebPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _stuck?.cancel();
+    _loadWatch?.cancel();
+    final env = _env;
+    _env = null;
+    if (env != null) {
+      unawaited(env.dispose().catchError((_) {}));
+    }
     super.dispose();
   }
 
@@ -470,19 +654,17 @@ class _StaffWebPageState extends State<StaffWebPage>
   }
 
   void _retry() {
+    if (StaffWebPage.onWindows) {
+      // A fresh environment, a fresh webview, and the same proxy posture as
+      // the attempt that just failed.
+      unawaited(_restart(noProxy: _noProxy));
+      return;
+    }
     setState(() {
       _failed = false;
       _loading = true;
     });
-    _stuck?.cancel();
-    _stuck = Timer(const Duration(seconds: 25), () {
-      if (mounted && _loading) {
-        setState(() {
-          _loading = false;
-          _failed = true;
-        });
-      }
-    });
+    _armStuck();
     final controller = _controller;
     if (controller != null) {
       controller.reload();
@@ -513,8 +695,14 @@ class _StaffWebPageState extends State<StaffWebPage>
             // app's opening draws alone, which is why the same file was smooth
             // there and not here. Nothing about the page is lost by waiting
             // three seconds for it - it is not on screen until then anyway.
-            if (shim != null && _introDone && (!StaffWebPage.onWindows || _winReady))
+            if (shim != null &&
+                _introDone &&
+                (!StaffWebPage.onWindows || (_winReady && _env != null)))
               InAppWebView(
+                key: _webviewKey,
+                // This app's own environment, in a folder it can write (see
+                // _createEnvironment).
+                webViewEnvironment: _env,
                 initialUrlRequest:
                     URLRequest(url: WebUri(StaffWebPage.startUri.toString())),
                 initialSettings: InAppWebViewSettings(
@@ -557,14 +745,13 @@ class _StaffWebPageState extends State<StaffWebPage>
                   return NavigationActionPolicy.CANCEL;
                 },
                 onWebViewCreated: (controller) {
+                  _event('webview created');
                   _controller = controller;
                   _loadWatch?.cancel();
-                  _loadWatch = Timer(const Duration(seconds: 15), () {
+                  _loadWatch = Timer(const Duration(seconds: 20), () {
                     if (!mounted || !_loading) return;
-                    setState(() {
-                      _winError = 'the page did not finish loading from ${StaffWebPage.startUri}';
-                      _winDetail = 'page fetch before the webview: ok\nurl: ${StaffWebPage.startUri}';
-                    });
+                    _failWith('the page did not finish loading in 20 s from '
+                        '${StaffWebPage.startUri}');
                   });
                   controller.addJavaScriptHandler(
                     handlerName: 'msCopy',
@@ -631,7 +818,11 @@ class _StaffWebPageState extends State<StaffWebPage>
                     },
                   );
                 },
+                onLoadStart: (controller, url) {
+                  _event('load start: $url');
+                },
                 onLoadStop: (controller, url) async {
+                  _event('load stop: $url');
                   _stuck?.cancel();
                   if (mounted && _loading) setState(() => _loading = false);
                   // A page that has just loaded is the first moment the card
@@ -652,12 +843,32 @@ class _StaffWebPageState extends State<StaffWebPage>
                   }
                 },
                 onReceivedError: (controller, request, error) {
-                  if (request.isForMainFrame == true && mounted) {
-                    setState(() {
-                      _loading = false;
-                      _failed = true;
-                    });
+                  final line = 'navigation error: type=${error.type} '
+                      'description="${error.description}" url=${request.url} '
+                      'mainFrame=${request.isForMainFrame}';
+                  _event(line);
+                  if (request.isForMainFrame != true) return;
+                  // One automatic second attempt with the proxy left out, then
+                  // the screen says what the second attempt said.
+                  if (StaffWebPage.onWindows && !_autoRetried) {
+                    _autoRetried = true;
+                    unawaited(_restart(noProxy: true));
+                    return;
                   }
+                  _failWith(line);
+                },
+                onReceivedHttpError: (controller, request, errorResponse) {
+                  final line = 'http error: status=${errorResponse.statusCode} '
+                      'url=${request.url} mainFrame=${request.isForMainFrame}';
+                  _event(line);
+                  final code = errorResponse.statusCode ?? 0;
+                  if (request.isForMainFrame == true && code >= 400) {
+                    _failWith('the page server answered HTTP $code for '
+                        '${request.url}');
+                  }
+                },
+                onConsoleMessage: (controller, message) {
+                  _event('console ${message.messageLevel}: ${message.message}');
                 },
               ),
             if (!_introDone)
@@ -668,58 +879,7 @@ class _StaffWebPageState extends State<StaffWebPage>
                   },
                 ),
               ),
-            if (_winError != null && _introDone)
-              Positioned.fill(
-                child: ColoredBox(
-                  color: dark ? const Color(0xFF101014) : Colors.white,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 460),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.error_outline_rounded, size: 32),
-                          const SizedBox(height: 12),
-                          Text(
-                            'الصفحة ما فتحتش. / The page did not open.',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 8),
-                          SelectableText(_winError!, textAlign: TextAlign.center),
-                          const SizedBox(height: 14),
-                          Wrap(
-                            spacing: 10,
-                            children: [
-                              FilledButton.tonal(
-                                onPressed: () {
-                                  Clipboard.setData(ClipboardData(text:
-                                      '$_winError\n\n$_winDetail\n\n'
-                                      'url: ${StaffWebPage.startUri}\n'
-                                      'webview2: ${_webView2Dir() ?? 'not found'}'));
-                                },
-                                child: const Text('نسخ التفاصيل / Copy details'),
-                              ),
-                              FilledButton.tonal(
-                                onPressed: () {
-                                  setState(() {
-                                    _winError = null;
-                                    _winReady = false;
-                                    _winDetail = '';
-                                  });
-                                  unawaited(_startWindows());
-                                },
-                                child: const Text('حاول تاني / Retry'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (_loading && _introDone && _winError == null)
+            if (_loading && _introDone && _winError == null && !_failed)
               Positioned.fill(
                 child: ColoredBox(
                   color: dark ? const Color(0xFF101014) : Colors.white,
@@ -732,30 +892,16 @@ class _StaffWebPageState extends State<StaffWebPage>
                   ),
                 ),
               ),
-            if (_failed)
+            if ((_winError != null || _failed) && _introDone)
               Positioned.fill(
-                child: ColoredBox(
-                  color: dark ? const Color(0xFF101014) : Colors.white,
-                  child: Center(
-                    child: Builder(
-                      builder: (context) {
-                        const w = ShellWords(true);
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.error_outline_rounded, size: 30),
-                            const SizedBox(height: 10),
-                            Text(w.pageError),
-                            const SizedBox(height: 12),
-                            FilledButton.tonal(
-                              onPressed: _retry,
-                              child: Text(w.retry),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
+                child: PageFailureView(
+                  dark: dark,
+                  reason: _winError ?? const ShellWords(true).pageError,
+                  onCopy: () {
+                    Clipboard.setData(ClipboardData(text: _details()));
+                    _toast('اتنسخ / Copied');
+                  },
+                  onRetry: _retry,
                 ),
               ),
           ],
@@ -764,4 +910,5 @@ class _StaffWebPageState extends State<StaffWebPage>
       ),
     );
   }
+
 }

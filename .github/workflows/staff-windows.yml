@@ -91,6 +91,27 @@ jobs:
           Set-Content -Path $f -Value $s -NoNewline
           Select-String -Path $f -Pattern 'window.Create' | Select-Object -First 1
 
+      - name: His own icon
+        # The window icon, the taskbar icon, the exe icon and both shortcut
+        # icons are his M.Shaban mark - the same .ico the student app's Windows
+        # build carries - and not the staff variant with the headset that this
+        # build had. flutter create has just written Flutter's own icon into
+        # the runner, so it is replaced here, before anything is built.
+        shell: pwsh
+        run: |
+          $ico = "assets\app_icon.ico"
+          if (-not (Test-Path $ico)) { Write-Host "::error::no $ico"; exit 1 }
+          Copy-Item $ico staff-app\assets\app_icon.ico -Force
+          Copy-Item $ico staff-app\windows\runner\resources\app_icon.ico -Force
+          Copy-Item $ico staff\packaging\staff.ico -Force
+          $h = (Get-FileHash $ico -Algorithm SHA256).Hash.ToLower()
+          Write-Host ("icon source : {0}  {1} bytes  {2}" -f $ico, (Get-Item $ico).Length, $h)
+          foreach ($p in @("staff-app\windows\runner\resources\app_icon.ico", "staff\packaging\staff.ico")) {
+            $q = (Get-FileHash $p -Algorithm SHA256).Hash.ToLower()
+            Write-Host ("icon placed : {0}  {1}" -f $p, $q)
+            if ($q -ne $h) { Write-Host "::error::$p is not his icon"; exit 1 }
+          }
+
       - name: Dependencies
         working-directory: staff-app
         run: flutter pub get
@@ -101,6 +122,39 @@ jobs:
           flutter build windows --release --build-number=${{ steps.ver.outputs.code }} --dart-define=APP_VERSION=${{ steps.ver.outputs.value }}
           if ($LASTEXITCODE -ne 0) { exit 1 }
         shell: pwsh
+
+      - name: Prove the icon in the exe
+        # The exe carries the icon as a resource, so the proof is the bytes: an
+        # image inside his .ico has to be inside the built exe. The icon that
+        # Windows itself reports is saved beside it as a picture.
+        shell: pwsh
+        run: |
+          $exe = "staff-app\build\windows\x64\runner\Release\staff.exe"
+          $icoPath = "staff-app\windows\runner\resources\app_icon.ico"
+          if (-not (Test-Path $exe)) { Write-Host "::error::no exe at $exe"; exit 1 }
+          $ico = [System.IO.File]::ReadAllBytes((Resolve-Path $icoPath).Path)
+          $count = [BitConverter]::ToUInt16($ico, 4)
+          $exeText = [System.Text.Encoding]::Latin1.GetString([System.IO.File]::ReadAllBytes((Resolve-Path $exe).Path))
+          $hit = 0
+          for ($i = 0; $i -lt $count; $i++) {
+            $off = 6 + 16 * $i
+            $w = $ico[$off]; if ($w -eq 0) { $w = 256 }
+            $size = [BitConverter]::ToInt32($ico, $off + 8)
+            $pos = [BitConverter]::ToInt32($ico, $off + 12)
+            if ($size -lt 512) { continue }
+            $needle = [System.Text.Encoding]::Latin1.GetString($ico, $pos, 512)
+            if ($exeText.IndexOf($needle) -ge 0) {
+              $hit++
+              Write-Host ("icon {0}x{0} image is inside the exe ({1} bytes)" -f $w, $size)
+            }
+          }
+          if ($hit -lt 1) { Write-Host "::error::his icon is not inside the built exe"; exit 1 }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $exe).Path)
+          $bmp = $icon.ToBitmap()
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          $bmp.Save("out\exe-icon.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          Write-Host ("exe icon as Windows reports it: {0}x{1} -> out\exe-icon.png" -f $bmp.Width, $bmp.Height)
 
       - name: Package the build
         shell: pwsh
@@ -147,5 +201,6 @@ jobs:
           name: M.Shaban-Staff-Windows
           path: |
             out/M.Shaban-Staff-Setup-*.exe
+            out/exe-icon.png
             staff/dist/M.Shaban/index.html
           if-no-files-found: error
