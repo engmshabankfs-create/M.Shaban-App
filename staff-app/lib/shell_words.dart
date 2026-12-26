@@ -15,6 +15,11 @@ class ShellWords {
       ? 'بينزّل الإصدار $v. بعد ما ينزل هيفتح المثبّت، وهو اللي هيطلب إذن الجهاز ويثبّت ويفتح التطبيق تاني.'
       : 'Downloading version $v. When it is done the installer opens, asks Windows for permission, installs, and opens the app again.';
 
+  /// The Windows shell could not open the page: what the screen says.
+  String get pageDidNotOpen => ar
+      ? 'الصفحة ما فتحتش. / The page did not open.'
+      : 'The page did not open.';
+
   String get updateFailed => ar
       ? 'التحديث ما كملش. اتأكد من النت وجرب تاني.'
       : 'The update did not finish. Check the connection and try again.';

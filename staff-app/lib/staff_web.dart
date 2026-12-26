@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:collection';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, File, FileMode, Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -76,7 +76,7 @@ class _StaffWebPageState extends State<StaffWebPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (StaffWebPage.onWindows) unawaited(StaffServer.ensure());
+    if (StaffWebPage.onWindows) unawaited(_startWindows());
     _loadShim();
     // The app asks about a new build itself, from the moment it opens, instead
     // of leaving that to a timer inside the page: the page's own check is one
@@ -95,6 +95,74 @@ class _StaffWebPageState extends State<StaffWebPage>
         _failed = true;
       });
     });
+  }
+
+  /// Starts the loopback server, asks it for the page, and checks that the
+  /// thing the webview needs to draw it is on the machine. Everything it finds
+  /// goes into a log beside the app and, when it fails, onto the screen.
+  Future<void> _startWindows() async {
+    final lines = <String>['--- ${DateTime.now().toIso8601String()} ---'];
+    var error = '';
+    try {
+      await StaffServer.ensure();
+      lines.add('server: ${StaffServer.ready ? 'listening on ${StaffServer.startUri}' : 'NOT RUNNING'}');
+      if (StaffServer.lastError.isNotEmpty) lines.add('server note: ${StaffServer.lastError}');
+      final test = await StaffServer.selfTest();
+      lines.add('page fetch: ${test == null ? 'HTTP 200' : test}');
+      if (test != null) error = test;
+      try {
+        final asset = await rootBundle.load('assets/staff/index.html');
+        lines.add('page asset: ${asset.lengthInBytes} bytes');
+      } catch (e) {
+        lines.add('page asset: MISSING ($e)');
+        if (error.isEmpty) error = 'the staff page is not inside the app ($e)';
+      }
+      final wv = _webView2Dir();
+      lines.add('webview2: ${wv ?? 'NOT FOUND'}');
+      if (wv == null && error.isEmpty) {
+        error = 'WebView2 runtime is not installed. Install "Microsoft Edge WebView2 Runtime" and open the app again.';
+      }
+      if (error.isEmpty && !StaffServer.ready) error = 'the page server did not start';
+    } catch (e) {
+      error = '$e';
+      lines.add('startup threw: $e');
+    }
+    _writeLog(lines);
+    if (!mounted) return;
+    setState(() {
+      _winDetail = lines.join('\n');
+      _winError = error.isEmpty ? null : error;
+      _winReady = error.isEmpty;
+    });
+  }
+
+  /// The folder WebView2 installs into, when it is there.
+  static String? _webView2Dir() {
+    const candidates = [
+      r'C:\Program Files (x86)\Microsoft\EdgeWebView\Application',
+      r'C:\Program Files\Microsoft\EdgeWebView\Application',
+    ];
+    for (final c in candidates) {
+      try {
+        if (Directory(c).existsSync()) return c;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  static void _writeLog(List<String> lines) {
+    try {
+      final base = Platform.environment['LOCALAPPDATA'] ??
+          Platform.environment['USERPROFILE'] ??
+          Directory.systemTemp.path;
+      final dir = Directory('$base\\M.Shaban Staff');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      File('${dir.path}\\startup.log').writeAsStringSync(
+        '${lines.join('\n')}\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+    } catch (_) {}
   }
 
   Future<void> _loadShim() async {
@@ -164,6 +232,14 @@ class _StaffWebPageState extends State<StaffWebPage>
   }
 
   bool _installing = false;
+
+  /// Windows only: what the startup wrote down, and what went wrong when it
+  /// went wrong. The page cannot open without the loopback server, so a
+  /// failure has to be a sentence on the screen, not a spinner.
+  bool _winReady = false;
+  String? _winError;
+  String _winDetail = '';
+  Timer? _loadWatch;
 
   void _toast(String text) {
     try {
@@ -437,7 +513,7 @@ class _StaffWebPageState extends State<StaffWebPage>
             // app's opening draws alone, which is why the same file was smooth
             // there and not here. Nothing about the page is lost by waiting
             // three seconds for it - it is not on screen until then anyway.
-            if (shim != null && _introDone)
+            if (shim != null && _introDone && (!StaffWebPage.onWindows || _winReady))
               InAppWebView(
                 initialUrlRequest:
                     URLRequest(url: WebUri(StaffWebPage.startUri.toString())),
@@ -482,6 +558,14 @@ class _StaffWebPageState extends State<StaffWebPage>
                 },
                 onWebViewCreated: (controller) {
                   _controller = controller;
+                  _loadWatch?.cancel();
+                  _loadWatch = Timer(const Duration(seconds: 15), () {
+                    if (!mounted || !_loading) return;
+                    setState(() {
+                      _winError = 'the page did not finish loading from ${StaffWebPage.startUri}';
+                      _winDetail = 'page fetch before the webview: ok\nurl: ${StaffWebPage.startUri}';
+                    });
+                  });
                   controller.addJavaScriptHandler(
                     handlerName: 'msCopy',
                     callback: (args) async {
@@ -584,7 +668,58 @@ class _StaffWebPageState extends State<StaffWebPage>
                   },
                 ),
               ),
-            if (_loading && _introDone)
+            if (_winError != null && _introDone)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: dark ? const Color(0xFF101014) : Colors.white,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 460),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.error_outline_rounded, size: 32),
+                          const SizedBox(height: 12),
+                          Text(
+                            'الصفحة ما فتحتش. / The page did not open.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 8),
+                          SelectableText(_winError!, textAlign: TextAlign.center),
+                          const SizedBox(height: 14),
+                          Wrap(
+                            spacing: 10,
+                            children: [
+                              FilledButton.tonal(
+                                onPressed: () {
+                                  Clipboard.setData(ClipboardData(text:
+                                      '$_winError\n\n$_winDetail\n\n'
+                                      'url: ${StaffWebPage.startUri}\n'
+                                      'webview2: ${_webView2Dir() ?? 'not found'}'));
+                                },
+                                child: const Text('نسخ التفاصيل / Copy details'),
+                              ),
+                              FilledButton.tonal(
+                                onPressed: () {
+                                  setState(() {
+                                    _winError = null;
+                                    _winReady = false;
+                                    _winDetail = '';
+                                  });
+                                  unawaited(_startWindows());
+                                },
+                                child: const Text('حاول تاني / Retry'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_loading && _introDone && _winError == null)
               Positioned.fill(
                 child: ColoredBox(
                   color: dark ? const Color(0xFF101014) : Colors.white,

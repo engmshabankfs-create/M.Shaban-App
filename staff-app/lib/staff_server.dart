@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart' show rootBundle;
@@ -31,16 +32,50 @@ class StaffServer {
     return _starting ??= _start();
   }
 
+  /// Why the last start failed, when it did: the page cannot be served
+  /// without this, so the reason has to reach the screen.
+  static String lastError = '';
+
   static Future<void> _start() async {
     HttpServer server;
     try {
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, preferredPort);
-    } catch (_) {
-      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    } catch (e) {
+      lastError = 'port $preferredPort: $e';
+      try {
+        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        lastError = 'port $preferredPort was taken ($e); serving on a random port instead';
+      } catch (e2) {
+        lastError = 'no port could be opened: $e / $e2';
+        _starting = null;
+        return;
+      }
     }
     _server = server;
     _port = server.port;
     server.listen(_handle);
+  }
+
+  /// Asks the server for the page before the webview does, so a failure is a
+  /// sentence with a reason instead of a spinner that never ends. The student
+  /// app does exactly this for its tools on Windows.
+  static Future<String?> selfTest() async {
+    if (!ready) return lastError.isEmpty ? 'the server did not start' : lastError;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final request = await client.getUrl(startUri);
+      final response = await request.close();
+      if (response.statusCode != 200) {
+        final body = await response.transform(utf8.decoder).join();
+        return 'HTTP ${response.statusCode}${body.trim().isEmpty ? '' : ' — ${body.trim()}'}';
+      }
+      await response.drain<void>();
+      return null;
+    } catch (e) {
+      return '$e';
+    } finally {
+      client.close(force: true);
+    }
   }
 
   static void _stop() {
