@@ -1853,15 +1853,47 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     final s = S(ar);
     return Scaffold(
       backgroundColor: c.page,
+      // The bar the mock draws, in the page itself: «الاشتراكات» with its back
+      // arrow at the reading end, and at the other end the status pill, «ملف»
+      // and the collapse icon, in that order from the title outward.
       appBar: AppBar(
         backgroundColor: c.page,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        title: Text(
-          ar ? 'الاشتراكات' : 'Subscriptions',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.text),
+        automaticallyImplyLeading: false,
+        titleSpacing: 4,
+        title: Row(
+          children: [
+            IconButton(
+              tooltip: ar ? 'رجوع' : 'Back',
+              icon: Icon(Icons.arrow_forward_rounded, size: 20, color: c.text),
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+            Text(
+              ar ? 'الاشتراكات' : 'Subscriptions',
+              style: TextStyle(
+                  fontSize: 17, fontWeight: FontWeight.w800, color: c.text),
+            ),
+            const Spacer(),
+            _statusPill(c),
+            const SizedBox(width: 4),
+            TextButton.icon(
+              onPressed: () {
+                try {
+                  Navigator.of(context).maybePop();
+                } catch (_) {}
+              },
+              icon: Icon(Icons.person_outline_rounded, size: 17, color: c.text),
+              label: Text(ar ? 'ملف' : 'Profile',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: c.text)),
+            ),
+            Icon(Icons.unfold_less_rounded, size: 18, color: c.secondary),
+            const SizedBox(width: 10),
+          ],
         ),
-        iconTheme: IconThemeData(color: c.text),
       ),
       body: SafeArea(
         child: Center(
@@ -1877,6 +1909,48 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// The account's state, the way the mock shows it: signed out, signed in
+  /// without a subscription, or active.
+  Widget _statusPill(AppColors c) {
+    final me = _subs.me;
+    final String label;
+    final Color dot;
+    if (me == null) {
+      label = ar ? 'مش مسجّل دخول' : 'Not signed in';
+      dot = c.secondary;
+    } else if (!me.open) {
+      label = ar ? 'مش مشترك' : 'No subscription';
+      dot = const Color(0xFFF2A93B);
+    } else {
+      label = ar ? 'نشط' : 'Active';
+      dot = const Color(0xFF34C759);
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.separator),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+                fontSize: 10.5, fontWeight: FontWeight.w700, color: c.text),
+          ),
+        ],
       ),
     );
   }
@@ -2041,6 +2115,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             onSubscribe: () => _subscribeSheet(),
           ),
         const SizedBox(height: 16),
+        _catalogHeading(c),
+        const SizedBox(height: 10),
         _filterRow(c, s, packages),
         const SizedBox(height: 14),
         if (_subs.courses.isEmpty)
@@ -2072,94 +2148,215 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  /// The sign-in card, the same fields as before, sized like the other
-  /// headers so the catalog stays under it on the same screen.
+  /// The sign-in card as the mock draws it: one horizontal card - the mark and
+  /// the words at the reading end, the two fields in the middle, the button on
+  /// its own at the other end.
   Widget _signInCard(AppColors c, S s) {
     final busy = _subs.busy;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return _cardBody(c, [
-      Row(
-        children: [
-          Image.asset(
-            dark ? 'assets/logo_dark.png' : 'assets/logo.png',
-            width: 40,
-            height: 40,
-            filterQuality: FilterQuality.medium,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  ar ? 'الدخول' : 'Sign in',
-                  style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: c.text),
+      LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= 720;
+          final mark = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF101828),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                const SizedBox(height: 2),
-                Text(
+                alignment: Alignment.center,
+                // The light mark on the dark plate: the dark artwork on a dark
+                // plate is a picture of nothing.
+                child: Image.asset(
+                  'assets/logo.png',
+                  width: 34,
+                  height: 34,
+                  filterQuality: FilterQuality.medium,
+                  // The app always has the picture; the test bundle does not,
+                  // and a plate of nothing is not what the screen looks like.
+                  errorBuilder: (_, __, ___) => const Text(
+                    'MS',
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.5,
+                        color: Colors.white),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    ar ? 'الاشتراكات' : 'Subscriptions',
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: c.text),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    ar
+                        ? 'كورسات وفيديوهاتك في مكان واحد'
+                        : 'Your courses and videos in one place',
+                    style: TextStyle(fontSize: 11, color: c.secondary),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'M . S H A B A N',
+                    style: TextStyle(
+                        fontSize: 8.5,
+                        letterSpacing: 2,
+                        fontWeight: FontWeight.w600,
+                        color: c.secondary),
+                  ),
+                ],
+              ),
+            ],
+          );
+          final fields = Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _field(
+                      c,
+                      controller: _user,
+                      enabled: !busy,
+                      label: ar ? 'اسم المستخدم' : 'Username',
+                      icon: Icons.person_outline_rounded,
+                      next: true,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _field(
+                      c,
+                      controller: _pass,
+                      enabled: !busy,
+                      label: ar ? 'الباسورد' : 'Password',
+                      icon: Icons.lock_outline_rounded,
+                      obscure: _obscure,
+                      onToggle: () => setState(() => _obscure = !_obscure),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 7),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
                   ar
-                      ? 'الحساب والكلمة من خدمة العملاء — والكتالوج تحت قدامك.'
-                      : 'The account comes from customer support - the catalog is below.',
-                  style: TextStyle(fontSize: 11.5, color: c.secondary),
+                      ? 'الحساب والكلمة بيجوا من خدمة العملاء.'
+                      : 'The account and password come from customer support.',
+                  style: TextStyle(fontSize: 10.5, color: c.secondary),
+                ),
+              ),
+              if (_subs.errorAr != null) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    (ar ? _subs.errorAr : _subs.errorEn) ?? '',
+                    style: const TextStyle(
+                        fontSize: 11.5, color: Color(0xFFE5484D)),
+                  ),
                 ),
               ],
+            ],
+          );
+          final button = SizedBox(
+            height: 44,
+            child: FilledButton(
+              onPressed: busy ? null : _submit,
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0A84FF),
+                padding: const EdgeInsets.symmetric(horizontal: 26),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                elevation: 6,
+                shadowColor: const Color(0xFF0A84FF).withValues(alpha: 0.45),
+              ),
+              child: busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : Text(ar ? 'دخول' : 'Sign in',
+                      style: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w800)),
             ),
-          ),
-        ],
+          );
+          if (!wide) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                mark,
+                const SizedBox(height: 14),
+                fields,
+                const SizedBox(height: 14),
+                button,
+              ],
+            );
+          }
+          return Row(
+            children: [
+              mark,
+              const SizedBox(width: 18),
+              Expanded(child: fields),
+              const SizedBox(width: 18),
+              button,
+            ],
+          );
+        },
       ),
-      const SizedBox(height: 14),
-      _field(
-        c,
-        controller: _user,
-        enabled: !busy,
-        label: ar ? 'اسم المستخدم' : 'Username',
-        icon: Icons.person_outline_rounded,
-        next: true,
-      ),
-      const SizedBox(height: 10),
-      _field(
-        c,
-        controller: _pass,
-        enabled: !busy,
-        label: ar ? 'الباسورد' : 'Password',
-        icon: Icons.lock_outline_rounded,
-        obscure: _obscure,
-        onToggle: () => setState(() => _obscure = !_obscure),
-      ),
-      const SizedBox(height: 14),
-      SizedBox(
-        height: 46,
-        child: FilledButton(
-          onPressed: busy ? null : _submit,
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF0A84FF),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          child: busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                      strokeWidth: 2, color: Colors.white),
-                )
-              : Text(ar ? 'دخول' : 'Sign in',
-                  style: const TextStyle(
-                      fontSize: 13.5, fontWeight: FontWeight.w800)),
+    ]);
+  }
+
+  /// The «الكتالوج» line the mock puts above the chips.
+  Widget _catalogHeading(AppColors c) {
+    final packages = _subs.packages.length;
+    final courses = _subs.courses.length;
+    const blue = Color(0xFF0A84FF);
+    final label = ar
+        ? '$courses كورسات في $packages باقات'
+        : '$courses courses in $packages packages';
+    return Row(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              ar ? 'الكتالوج' : 'Catalog',
+              style: TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              ar
+                  ? 'اتفرج على الكتالوج وشوف الكورسات قبل ما تشترك.'
+                  : 'Look through the catalog before you subscribe.',
+              style: TextStyle(fontSize: 11, color: c.secondary),
+            ),
+          ],
         ),
-      ),
-      if (_subs.errorAr != null) ...[
-        const SizedBox(height: 10),
+        const Spacer(),
         Text(
-          (ar ? _subs.errorAr : _subs.errorEn) ?? '',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12, color: Color(0xFFE5484D)),
+          label,
+          style: const TextStyle(
+              fontSize: 11.5, fontWeight: FontWeight.w700, color: blue),
         ),
       ],
-    ]);
+    );
   }
 
   /// The device is not one the subscription knows: say so, and offer the one
@@ -2752,6 +2949,29 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // The bubble the mock draws above the card: why the sheet is
+                // here at all.
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF101828),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      ar
+                          ? 'ليوصل كورس وهو مش مسجل'
+                          : 'To open a course without signing up',
+                      style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white),
+                    ),
+                  ),
+                ),
                 Center(
                   child: Container(
                     width: 36,
@@ -2771,7 +2991,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  ar ? 'على واتساب أو كلّمنا' : 'On WhatsApp, or give us a call',
+                  ar
+                      ? 'ابعتلنا واتساب أو كلمنا وبنعملك حسابك'
+                      : 'Message us on WhatsApp or call, and we make your account',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11.5, color: c.secondary),
                 ),
