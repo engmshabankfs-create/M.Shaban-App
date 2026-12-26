@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:collection';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'biometrics.dart';
 import 'installer.dart';
 import 'splash_screen.dart';
+import 'staff_server.dart';
+import 'update_check.dart';
 import 'shell_words.dart';
 import 'update_watch.dart';
 import 'version.dart';
@@ -30,7 +33,14 @@ class StaffWebPage extends StatefulWidget {
   static const String host = 'staff.appassets.androidplatform.net';
   static const String assetRoot = 'assets/staff';
 
-  static Uri get startUri => Uri.parse('https://$host/index.html');
+  /// Windows has no in-webview request interception here, so the page is
+  /// served from the loopback instead (see staff_server.dart). Both origins
+  /// are https or loopback-secure, which is what localStorage needs.
+  static bool get onWindows => Platform.isWindows;
+
+  static Uri get startUri => onWindows
+      ? StaffServer.startUri
+      : Uri.parse('https://$host/index.html');
 
   /// The bundled file that answers a request, or null when the request is not
   /// for this app's own origin (so it goes to the network as usual).
@@ -66,6 +76,7 @@ class _StaffWebPageState extends State<StaffWebPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (StaffWebPage.onWindows) unawaited(StaffServer.ensure());
     _loadShim();
     // The app asks about a new build itself, from the moment it opens, instead
     // of leaving that to a timer inside the page: the page's own check is one
@@ -98,6 +109,66 @@ class _StaffWebPageState extends State<StaffWebPage>
         .replaceAll('__APP_VERSION__', kAppVersion);
     if (!mounted) return;
     setState(() => _shim = script);
+  }
+
+  /// Downloads the installer and starts it, with a card that says what is
+  /// happening. Nothing is installed here: the installer does that, after it
+  /// has asked Windows for permission.
+  Future<void> _installOnWindows(ShellWords w, String version) async {
+    if (_installing) return;
+    _installing = true;
+    final progress = ValueNotifier<int>(0);
+    try {
+      final release = await fetchStaffRelease();
+      if (release == null) {
+        if (mounted) _toast(w.updateFailed);
+        return;
+      }
+      if (mounted) {
+        unawaited(showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: Text(w.updateTitle),
+            content: ValueListenableBuilder<int>(
+              valueListenable: progress,
+              builder: (c, v, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(w.updateDownloading(version)),
+                  const SizedBox(height: 14),
+                  LinearProgressIndicator(value: v <= 0 ? null : v / 100),
+                ],
+              ),
+            ),
+          ),
+        ));
+      }
+      final file = await downloadStaffInstaller(
+        release,
+        onProgress: (p) => progress.value = p,
+      );
+      final started = await runStaffInstaller(file);
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).maybePop();
+      if (!started) _toast(w.updateFailed);
+    } catch (_) {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).maybePop();
+        _toast(w.updateFailed);
+      }
+    } finally {
+      _installing = false;
+    }
+  }
+
+  bool _installing = false;
+
+  void _toast(String text) {
+    try {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    } catch (_) {}
   }
 
   /// Whether the app is asking the release right now.
@@ -374,7 +445,7 @@ class _StaffWebPageState extends State<StaffWebPage>
                   javaScriptEnabled: true,
                   domStorageEnabled: true,
                   databaseEnabled: true,
-                  useShouldInterceptRequest: true,
+                  useShouldInterceptRequest: !StaffWebPage.onWindows,
                   transparentBackground: false,
                   supportZoom: false,
                   useWideViewPort: false,
@@ -390,8 +461,9 @@ class _StaffWebPageState extends State<StaffWebPage>
                     injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
                   ),
                 ]),
-                shouldInterceptRequest: (controller, request) async =>
-                    _serve(request),
+                shouldInterceptRequest: StaffWebPage.onWindows
+                    ? null
+                    : (controller, request) async => _serve(request),
                 // Every link that leaves the page is the system's, not the
                 // app's: the support screen points at WhatsApp, Telegram and
                 // mail, and a staff member tapping one expects the app it
@@ -399,7 +471,8 @@ class _StaffWebPageState extends State<StaffWebPage>
                 shouldOverrideUrlLoading: (controller, action) async {
                   final uri = action.request.url;
                   if (uri == null) return NavigationActionPolicy.ALLOW;
-                  if (uri.host == StaffWebPage.host) {
+                  if (uri.host == StaffWebPage.host ||
+                      (StaffWebPage.onWindows && uri.host == '127.0.0.1')) {
                     return NavigationActionPolicy.ALLOW;
                   }
                   try {
@@ -450,6 +523,14 @@ class _StaffWebPageState extends State<StaffWebPage>
                       if (url.isEmpty) return null;
                       final w = await _words();
                       if (!mounted) return null;
+                      // Windows: the app downloads the installer the release
+                      // carries and starts it. The installer is what asks for
+                      // permission and what brings the app back, exactly as
+                      // the student app's does.
+                      if (StaffWebPage.onWindows) {
+                        await _installOnWindows(w, version);
+                        return null;
+                      }
                       await Installer.start(
                         context,
                         url: url,

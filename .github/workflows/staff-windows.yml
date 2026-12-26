@@ -1,0 +1,117 @@
+name: staff windows
+
+# The staff app as a real Windows program: the same Flutter shell the student
+# app uses, carrying the same staff page the Android build carries. It has its
+# own installer (per-machine, so Windows asks for permission) and updates
+# itself from the staff-latest release.
+#
+# This workflow builds and keeps the installer as an artifact. Publishing is
+# not done from here: the release is written when he says so.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'staff-app/**'
+      - 'staff/page/**'
+      - 'staff/packaging/**'
+      - '.github/workflows/staff-windows.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: staff-windows-main
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Carry the delivered page
+        shell: pwsh
+        run: |
+          if (-not (Test-Path staff\page\index.html) -or (Get-Item staff\page\index.html).Length -eq 0) {
+            Write-Host "::error::staff/page/index.html is missing. The delivered page is the only source of the staff app."
+            exit 1
+          }
+          New-Item -ItemType Directory -Force -Path staff-app\assets\staff | Out-Null
+          Copy-Item staff\page\index.html staff-app\assets\staff\index.html -Force
+          Copy-Item staff\packaging\staff-icon.png staff-app\assets\icon.png -Force
+          Copy-Item staff\packaging\staff-icon-adaptive.png staff-app\assets\icon-adaptive.png -Force
+          Write-Host ("page: {0} bytes" -f (Get-Item staff-app\assets\staff\index.html).Length)
+
+      - name: Read the version
+        id: ver
+        shell: pwsh
+        run: |
+          $m = Select-String -Path staff\page\index.html -Pattern "version:\s*'([0-9.]+)'"
+          $v = $m.Matches[0].Groups[1].Value
+          $code = 0
+          $parts = $v.Split('.')
+          $code = [int]$parts[0] * 10000 + [int]$parts[1] * 100 + [int]$parts[2]
+          "value=$v" >> $env:GITHUB_OUTPUT
+          "code=$code" >> $env:GITHUB_OUTPUT
+          Write-Host "staff version: $v  code: $code"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate the Windows project files
+        working-directory: staff-app
+        run: flutter create --platforms=windows --org com.mshaban --project-name staff .
+
+      - name: Window title
+        working-directory: staff-app
+        shell: pwsh
+        run: |
+          $f = "windows\runner\main.cpp"
+          $s = Get-Content $f -Raw
+          $s = $s -replace 'window.Create\(L"[^"]*"', 'window.Create(L"M.Shaban Staff"'
+          Set-Content -Path $f -Value $s -NoNewline
+          Select-String -Path $f -Pattern 'window.Create' | Select-Object -First 1
+
+      - name: Dependencies
+        working-directory: staff-app
+        run: flutter pub get
+
+      - name: Build the Windows release
+        working-directory: staff-app
+        run: |
+          flutter build windows --release --build-number=${{ steps.ver.outputs.code }} --dart-define=APP_VERSION=${{ steps.ver.outputs.value }}
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+        shell: pwsh
+
+      - name: Package the build
+        shell: pwsh
+        run: |
+          $src = "staff-app\build\windows\x64\runner\Release"
+          if (-not (Test-Path $src)) { Write-Host "::error::no Windows release output"; exit 1 }
+          New-Item -ItemType Directory -Force -Path staff\dist\M.Shaban | Out-Null
+          Copy-Item "$src\*" staff\dist\M.Shaban -Recurse -Force
+          Get-ChildItem staff\dist\M.Shaban | Select-Object Name, Length
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { Write-Host "::error::ISCC.exe was not found"; exit 1 }
+          $env:STAFF_VERSION = "${{ steps.ver.outputs.value }}"
+          & $iscc staff\packaging\windows.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $exe = Get-ChildItem out\M.Shaban-Staff-Setup-*.exe | Select-Object -First 1
+          Write-Host ("installer: {0}  {1} bytes" -f $exe.Name, $exe.Length)
+          (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: M.Shaban-Staff-Windows
+          path: out/M.Shaban-Staff-Setup-*.exe
+          if-no-files-found: error
