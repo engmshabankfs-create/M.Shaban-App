@@ -246,37 +246,6 @@ Directory _targetDir() {
   return Directory('${Directory.systemTemp.path}/updates');
 }
 
-/// The update already on the phone for this version, when it is still the one
-/// the release published.
-///
-/// A download is never repeated for nothing: a failed install, «حاول تاني», or
-/// the next launch reuse the same file, checked against the release's size and
-/// sha256 before it is trusted. A file for another version, or one that no
-/// longer matches, is deleted here so the download starts clean.
-Future<File?> cachedUpdate(AppUpdate update) async {
-  try {
-    final dir = _targetDir();
-    final name = _onWindows
-        ? 'M.Shaban-Setup-${update.version}.exe'
-        : 'M.Shaban-${update.version}.apk';
-    final file = File('${dir.path}/$name');
-    if (!await file.exists()) return null;
-    if (await file.length() == 0) return null;
-    final ok = _onWindows
-        ? await _looksLikeTheRelease(file, update)
-        : await _apkMatchesRelease(file, update);
-    if (!ok) {
-      try {
-        await file.delete();
-      } catch (_) {}
-      return null;
-    }
-    return file;
-  } catch (_) {
-    return null;
-  }
-}
-
 /// Downloads the new build and reports 1..100 as it goes.
 Future<File> downloadAppUpdate(
   AppUpdate update, {
@@ -325,90 +294,31 @@ Future<File> downloadAppUpdate(
   }
 }
 
-/// The one call that hands the APK to the phone's installer. open_filex picks
-/// its own branch from the platform it is running on, so a test on a desktop
-/// host cannot reach the phone's; the seam is here, and the app itself always
-/// uses the plugin.
-@visibleForTesting
-Future<ResultType> Function(String path, String type) openInstaller =
-    (path, type) async => (await OpenFilex.open(path, type: type)).type;
-
-/// True when the downloaded APK is the one the release published: same size,
-/// and the same sha256 when GitHub gives one. A download that was cut short
-/// fails here with a sentence instead of inside the installer.
-Future<bool> _apkMatchesRelease(File file, AppUpdate update) async {
-  try {
-    final length = await file.length();
-    if (update.size > 0 && length != update.size) return false;
-    final digest = update.digest;
-    if (digest != null && digest.startsWith('sha256:')) {
-      // Streamed, not held in memory: the APK is over sixty megabytes.
-      final actual = await sha256.bind(file.openRead()).first;
-      if (actual.toString().toLowerCase() !=
-          digest.substring(7).toLowerCase()) {
-        return false;
-      }
-    }
-    return true;
-  } catch (_) {
-    return false;
-  }
-}
-
-/// Deletes downloads an earlier update left behind. The installer reads its own
-/// copy from the app's folder, so nothing in this one is needed twice. Android
-/// only: on Windows the folder is his Downloads.
-Future<void> sweepOldUpdates({
-  Duration olderThan = const Duration(days: 1),
-}) async {
-  if (!_onAndroid) return;
-  try {
-    final dir = _targetDir();
-    if (!await dir.exists()) return;
-    final now = DateTime.now();
-    await for (final entry in dir.list()) {
-      try {
-        // The file for the version on offer is what a retry installs from, so
-        // only files past their day are cleared.
-        final stat = await entry.stat();
-        if (now.difference(stat.modified) > olderThan) {
-          await entry.delete(recursive: true);
-        }
-      } catch (_) {}
-    }
-  } catch (_) {}
-}
-
 class _Words {
   const _Words(this.ar, this.windows);
   final bool ar;
   final bool windows;
 
-  String get title => ar ? 'تحديث مطلوب' : 'Update required';
+  String get title => ar ? 'تحديث جديد' : 'Update available';
   String body(String v) {
     if (windows) {
       return ar
-          ? 'الإصدار ($v) لازم يتثبّت الأول، والبرنامج مش هيشتغل قبل كده. '
-              'هنزّله وأفتح المثبت على طول، كمّل خطوات التثبيت والبرنامج '
-              'هيرجع يفتح لوحده.'
-          : 'Version $v has to be installed first; the app does not work '
-              'until it is. It downloads and the installer opens by itself; '
-              'finish the steps and the app reopens.';
+          ? 'فيه نسخة أحدث من البرنامج ($v). هنزّلها وأفتح المثبت على طول، '
+              'كمّل خطوات التثبيت والبرنامج هيرجع يفتح لوحده.'
+          : 'A newer version ($v) is available. It downloads and the installer '
+              'opens by itself; finish the steps and the app reopens.';
     }
     return ar
-        ? 'الإصدار ($v) لازم يتثبّت الأول، والتطبيق مش هيشتغل قبل كده. '
-            'دوس تحديث وهو هينزّل ويثبّت لوحده.'
-        : 'Version $v has to be installed first; the app does not work until '
-            'it is. Tap Update and it downloads and installs by itself.';
+        ? 'يوجد إصدار أحدث ($v). هل تريد التحديث الآن؟'
+        : 'A newer version ($v) is available. Update now?';
   }
 
-  String get update => ar ? 'تحديث الآن' : 'Update now';
+  String get update => ar ? 'تحديث' : 'Update';
   String get retry => ar ? 'حاول تاني' : 'Try again';
   String get closeForNow => ar ? 'بعد كده' : 'Not now';
   String get stillOld => ar
-      ? 'التطبيق مش هيشتغل غير بعد ما التحديث يتم. جرّب تاني لما النت يرجع.'
-      : 'The app does not work until the update goes through. Try again when '
-          'the connection is back.';
+      ? 'التطبيق هيفضل على النسخة القديمة لحد ما التحديث يتم.'
+      : 'The app stays on the old version until the update goes through.';
   String get downloadHere => ar
       ? 'حمّل النسخة من هنا'
       : 'Download the build from here';
@@ -422,9 +332,6 @@ class _Words {
   String get badFile => ar
       ? 'ملف التحديث غير مطابق للمنشور، وقد حُذف ولن يُثبّت'
       : 'The downloaded file did not match the release; it was deleted';
-  String installFailedWith(String reason) => ar
-      ? 'التثبيت مرفوض من النظام: $reason'
-      : 'Android refused the install: $reason';
   String get opening => ar ? 'بيفتح المثبت…' : 'Opening the installer…';
 }
 
@@ -590,14 +497,10 @@ Future<String?> _attemptUpdate(
   }
 
   try {
-    // A file that already downloaded for this version is the file: nothing is
-    // fetched twice because an install was refused or he tapped retry.
-    final cached = await cachedUpdate(update);
-    final file = cached ??
-        await downloadAppUpdate(
-          update,
-          onProgress: (percent) => progress.value = percent,
-        );
+    final file = await downloadAppUpdate(
+      update,
+      onProgress: (percent) => progress.value = percent,
+    );
     await closeProgress();
     if (!context.mounted) return null;
     if (_onWindows) {
@@ -629,27 +532,11 @@ Future<String?> _attemptUpdate(
     // the taps he is about to make. Nothing opens until he taps OK.
     if (!await showPlayProtectGuide(context, ar: w.ar)) return null;
     if (!context.mounted) return null;
-    // Checked against the release before the system is asked to install it:
-    // the same size and sha256 Windows already checks, so a download that was
-    // cut short never reaches the installer.
-    if (!await _apkMatchesRelease(file, update)) {
-      try {
-        await file.delete();
-      } catch (_) {}
-      return w.badFile;
-    }
-    // The phone's own installer, opened the way it was before 1.3.21:
-    // open_filex stages its own copy of the file and hands the installer a
-    // content:// URI for it. That is the route that brings the install screen
-    // up on his phone; the hand-rolled intent that replaced it in 1.3.26 does
-    // not, and his PIN quirk is his to keep.
-    final opened = await openInstaller(
+    final result = await OpenFilex.open(
       file.path,
-      'application/vnd.android.package-archive',
+      type: 'application/vnd.android.package-archive',
     );
-    if (opened != ResultType.done) return w.installFailed;
-    // The file stays on the phone on purpose: a refused install or a retry
-    // reuses this one instead of downloading sixty megabytes again.
+    if (result.type != ResultType.done) return w.installFailed;
     return null;
   } catch (_) {
     await closeProgress();
@@ -947,4 +834,28 @@ class _VersionPill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Deletes downloads an earlier update left behind. The installer reads its own
+/// copy from the app's folder, so nothing in this one is needed twice. Android
+/// only: on Windows the folder is his Downloads.
+Future<void> sweepOldUpdates({
+  Duration olderThan = const Duration(days: 1),
+}) async {
+  if (!_onAndroid) return;
+  try {
+    final dir = _targetDir();
+    if (!await dir.exists()) return;
+    final now = DateTime.now();
+    await for (final entry in dir.list()) {
+      try {
+        // The file for the version on offer is what a retry installs from, so
+        // only files past their day are cleared.
+        final stat = await entry.stat();
+        if (now.difference(stat.modified) > olderThan) {
+          await entry.delete(recursive: true);
+        }
+      } catch (_) {}
+    }
+  } catch (_) {}
 }
