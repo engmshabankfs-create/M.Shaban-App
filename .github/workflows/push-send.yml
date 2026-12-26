@@ -160,9 +160,13 @@ jobs:
                                                          'Accept': 'application/vnd.github+json'})
               return json.load(urllib.request.urlopen(req))
           rel = get()
+          # The update endpoint takes the release's id, not its tag: a tag in
+          # that URL answers 404, which is how the first run sent the push and
+          # then failed to mark it.
           body = rel.get('body') or ''
           lines = [l for l in body.split('\n') if not l.startswith('announced:')]
           lines.append('announced: ' + v)
+          url = 'https://api.github.com/repos/%s/releases/%d' % (os.environ['GITHUB_REPOSITORY'], rel['id'])
           req = urllib.request.Request(url, data=json.dumps({'body': '\n'.join(lines)}).encode(),
                                        method='PATCH',
                                        headers={'Authorization': 'Bearer ' + tok,
