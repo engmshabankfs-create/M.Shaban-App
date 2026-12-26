@@ -590,6 +590,12 @@ jobs:
           v=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')
           [ -n "$v" ] || { echo "::error::no version in pubspec.yaml"; exit 1; }
           echo "value=$v" >> "$GITHUB_OUTPUT"
+          # The day this build was made. The app counts the two days that keep
+          # «تحديث لاحقاً» on the window from here, not from GitHub's own
+          # published_at: the release is edited in place, so that date never
+          # moves and every build looked older than two days.
+          echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          echo "build date: $(date -u +%Y-%m-%d)"
 
       - name: Build the universal APK
         # Carries both arm64-v8a and armeabi-v7a, so one file installs on a
@@ -879,9 +885,10 @@ jobs:
 
       - name: Publish the APK
         id: publish
-        # Off again after 1.3.38: nothing publishes until he says so himself.
-        # The push below and the Windows upload are switched with it.
-        if: false
+        # On for 1.3.39 only: he said «تمام انشر» (2026-12-26 22:39). The push
+        # below and the Windows upload are switched with it, and it goes off
+        # again in the commit that follows this release.
+        if: true
         # The in-app updater reads this release by tag and by the version line
         # in the notes, and picks its file by the asset names below, so those
         # names stay exactly as they are. Only the APKs are published from
@@ -897,6 +904,7 @@ jobs:
             Latest APK of the M.Shaban engineering tools app.
             version: ${{ steps.version.outputs.value }}
             windows-version: ${{ steps.winver.outputs.value }}
+            published: ${{ steps.version.outputs.date }}
 
             **M.Shaban.apk** is the only phone file: both architectures are
             inside, so the same file installs on any Android phone, old or new.
@@ -2072,6 +2080,13 @@ jobs:
           ArchitecturesInstallIn64BitMode=x64
           PrivilegesRequired=lowest
           WizardStyle=modern
+          ; The app must stay open while it installs: the install screen he
+          ; approved is the only thing on screen, and closing the app would
+          ; leave an empty desktop for the length of the install. With this
+          ; off, Inno renames the files it cannot overwrite (restartreplace
+          ; below) instead of shutting the app down, and the app closes itself
+          ; when the setup is done.
+          CloseApplications=no
 
           [Languages]
           Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -2080,8 +2095,11 @@ jobs:
           Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
 
           [Files]
-          Source: "$src\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
-          Source: "course_video.ico"; DestDir: "{app}"; Flags: ignoreversion
+          ; restartreplace: a file the running app still holds is renamed to
+          ; *.tmp and deleted at the next restart, so the install goes through
+          ; with the app open. The new build clears those files when it opens.
+          Source: "$src\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion restartreplace
+          Source: "course_video.ico"; DestDir: "{app}"; Flags: ignoreversion restartreplace
 
           ; The lesson files are a type of their own on this machine: a name, a
           ; video nature, and the icon above. Without this Windows shows them
@@ -2305,8 +2323,9 @@ jobs:
         #
         # This is the third switch, and it belongs with the other two: off for
         # a build that publishes nothing, or the release would carry a new
-        # installer under a body that still names the old version.
-        if: false
+        # installer under a body that still names the old version. On for
+        # 1.3.39 with the other two.
+        if: true
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

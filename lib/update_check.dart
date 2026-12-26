@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'install_screen.dart';
 import 'play_protect_guide.dart';
 
 import 'installed_package.dart';
@@ -109,7 +110,12 @@ Future<AppUpdate?> findAppUpdate() async {
       url: url,
       size: (chosen['size'] as num?)?.toInt() ?? 0,
       digest: chosen['digest'] as String?,
-      published: DateTime.tryParse(json['published_at'] as String? ?? ''),
+      // The notes first: CI writes the day this build was made into them.
+      // GitHub's own published_at is the day the release was created, and this
+      // release is edited in place - it still says 19 December, which made
+      // every build look older than two days and hid «تحديث لاحقاً» for good.
+      published: _publishedOf(json['body'] as String? ?? '') ??
+          DateTime.tryParse(json['published_at'] as String? ?? ''),
     );
   } catch (_) {
     return null;
@@ -216,6 +222,19 @@ String? _versionOf(Map<String, dynamic> release, {required bool windows}) {
   final tag = release['tag_name'] as String? ?? '';
   final fromTag = RegExp(r'v?([0-9]+\.[0-9]+\.[0-9]+)').firstMatch(tag);
   return fromTag?.group(1);
+}
+
+/// The day the build went out, as CI wrote it into the release notes
+/// ("published: 2026-12-27"). Null when the line is not there, and then the
+/// two-day rule falls back to GitHub's own date.
+DateTime? _publishedOf(String notes) {
+  final m = RegExp(r'published:\s*(\d{4})-(\d{2})-(\d{2})').firstMatch(notes);
+  if (m == null) return null;
+  final y = int.tryParse(m.group(1) ?? '');
+  final mo = int.tryParse(m.group(2) ?? '');
+  final d = int.tryParse(m.group(3) ?? '');
+  if (y == null || mo == null || d == null) return null;
+  return DateTime.utc(y, mo, d);
 }
 
 /// The numbers in a version string: "1.2.3+45" reads as [1, 2, 3]. Empty
@@ -436,19 +455,9 @@ Future<void> maybeShowAppUpdate(BuildContext context,
   // The bell keeps it too, so an update he closed the card on is still waiting
   // for him where every other piece of news waits.
   onFound?.call(update);
-  // Windows on the per-user install needs nothing from him: no card, no tap,
-  // no wizard. It downloads, checks the file, installs silently and comes back
-  // on the new build. Every other case keeps the card - a phone, and a Windows
-  // copy still sitting in Program Files, which cannot replace its own files.
-  if (_onWindows && _perUserWindowsInstall) {
-    _promptOpen = true;
-    try {
-      await _silentWindowsUpdate(update);
-    } finally {
-      _promptOpen = false;
-    }
-    return;
-  }
+  // Every platform shows the window first: it is the one place he says yes to
+  // an update. Windows used to skip it and install behind his back, which is
+  // exactly what he asked to stop.
   _promptOpen = true;
   try {
     final w = _Words(ar, _onWindows);
@@ -508,6 +517,12 @@ Future<String?> _attemptUpdate(
   AppUpdate update,
   _Words w,
 ) async {
+  // The per-user Windows copy updates behind the full-screen install screen:
+  // there is no download dialog on that path, because the screen is already
+  // saying that the update is running.
+  if (_onWindows && _perUserWindowsInstall) {
+    return _windowsSelfUpdate(context, update, w);
+  }
   final progress = ValueNotifier<int>(0);
   final navigator = Navigator.of(context, rootNavigator: true);
   var closed = false;
@@ -649,7 +664,15 @@ Future<bool> _launchInstaller(File file, {bool silent = false}) async {
     final installed = File('$dir\\unins000.exe').existsSync();
     final args = installed ? <String>[] : <String>['/DIR=$dir'];
     if (silent) {
-      args.addAll(const ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']);
+      // /NOCLOSEAPPLICATIONS is what lets the install screen stay up: the
+      // installer renames the files it cannot overwrite instead of shutting
+      // the app down mid-update, and the app closes itself when it is done.
+      args.addAll(const [
+        '/VERYSILENT',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+        '/NOCLOSEAPPLICATIONS',
+      ]);
     }
     await Process.start(file.path, args, mode: ProcessStartMode.detached);
     return true;
@@ -704,33 +727,47 @@ void _updateLog(String line) {
   }
 }
 
-/// The silent update: what the per-user Windows copy does on its own. Nothing
-/// is shown, so every step and every failure is written down instead, and a
-/// failure leaves the app exactly as it was - the next check tries again.
-Future<void> _silentWindowsUpdate(AppUpdate update) async {
-  _updateLog('silent $kAppVersion -> ${update.version}: starting');
+/// The per-user Windows update, behind the screen he chose: the screen goes up
+/// first, the file is downloaded and checked under it, the installer runs with
+/// the window left alone, and the app closes so the installer's own [Run] line
+/// can open the new build. Every failure takes the screen down again and hands
+/// back the sentence to show, with the app still on the old build.
+Future<String?> _windowsSelfUpdate(
+  BuildContext context,
+  AppUpdate update,
+  _Words w,
+) async {
+  final screen = await showInstallScreen(
+    context,
+    ar: w.ar,
+    from: kAppVersion,
+    to: update.version,
+  );
+  _updateLog('update ${kAppVersion} -> ${update.version}: screen up');
   try {
-    final file =
-        await downloadAppUpdate(update, onProgress: (_) {}, silent: true);
-    _updateLog(
-        'silent: downloaded ${await file.length()} bytes to ${file.path}');
+    final file = await downloadAppUpdate(update, onProgress: (_) {}, silent: true);
+    _updateLog('update: downloaded ${await file.length()} bytes');
     if (!await _looksLikeTheRelease(file, update)) {
       try {
         await file.delete();
       } catch (_) {}
-      _updateLog('silent: failed - the file did not match the release, deleted');
-      return;
+      _updateLog('update: failed - the file did not match the release');
+      screen.close();
+      return w.badFile;
     }
-    _updateLog('silent: the file matches the release');
+    _updateLog('update: the file matches the release');
     if (!await _launchInstaller(file, silent: true)) {
-      _updateLog('silent: failed - the setup did not start');
-      return;
+      _updateLog('update: failed - the setup did not start');
+      screen.close();
+      return w.installFailed;
     }
-    _updateLog('silent: setup started, closing the app for it');
+    _updateLog('update: setup started under the screen, closing for it');
     await Future<void>.delayed(const Duration(milliseconds: 600));
     exit(0);
   } catch (e) {
-    _updateLog('silent: failed - $e');
+    _updateLog('update: failed - $e');
+    screen.close();
+    return w.downloadFailed;
   }
 }
 

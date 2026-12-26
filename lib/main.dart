@@ -39,6 +39,7 @@ import 'welcome_page.dart';
 import 'tools_data.dart';
 import 'tools_page.dart';
 import 'tool_transfer.dart';
+import 'install_screen.dart';
 import 'update_check.dart';
 import 'updates_watch.dart';
 import 'window_icon.dart';
@@ -961,6 +962,10 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   /// place he could press was Settings, and that is exactly how a published
   /// version went unnoticed.
   void _startUpdateChecks() {
+    // The files the Windows installer renamed during the last update are
+    // deleted the first time the new build opens, so the folder stays clean
+    // for anyone who never restarts the machine.
+    unawaited(cleanInstallLeftovers());
     _updateFirst?.cancel();
     _updateEvery?.cancel();
     final timers = startUpdateChecks(
