@@ -7,12 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m_shaban_app/update_check.dart';
+import 'package:open_filex/open_filex.dart';
 
-/// The phone installs its own update through a PackageInstaller session: the
-/// bytes go into the system's session, the system answers with its own reason,
-/// and the download on the phone is deleted the moment the session has its
-/// copy. None of that can run in a test, so the channel the generated
-/// MainActivity answers on is stood in for and the flow is driven for real.
+/// The phone installs its own update by handing the file to open_filex, which
+/// stages its own copy and opens the system installer on a content:// URI of
+/// it. None of that can run in a test, so the plugin's channel is stood in for
+/// and the flow is driven for real: what is pinned here is that the installer
+/// is opened on the downloaded APK, with the APK type, and that the file is
+/// kept for a retry.
 ///
 ///   flutter test test/update_install_test.dart --dart-define=APP_VERSION=1.3.21
 
@@ -86,17 +88,20 @@ void main() {
       const MethodChannel('m.shaban/abi'),
       (call) async {
         calls.add(call.method);
-        switch (call.method) {
-          case 'installApk':
-            return true;
-          case 'installOutcome':
-            return 'ok';
-          case 'installedSplits':
-            return <String>[];
-        }
+        if (call.method == 'installedSplits') return <String>[];
         return null;
       },
     );
+    // What the installer is opened on. The plugin takes its branch from the
+    // real platform, so the app's own call is stood in for here: this is the
+    // exact call the phone makes, with the path and the APK type.
+    final opened = <(String, String)>[];
+    openInstaller = (path, type) async {
+      opened.add((path, type));
+      return ResultType.done;
+    };
+    addTearDown(() => openInstaller = (path, type) async =>
+        (await OpenFilex.open(path, type: type)).type);
 
     final nav = GlobalKey<NavigatorState>();
     await tester.pumpWidget(MaterialApp(
@@ -127,10 +132,12 @@ void main() {
     await tester.tap(find.text('حسنًا، فهمت'));
     await letItRun(tester, rounds: 20);
 
-    // The APK was handed to the phone's own installer: that is the call, and
-    // nothing waits on a session's broadcast any more.
-    expect(calls, contains('installApk'));
-    expect(calls, isNot(contains('installOutcome')));
+    // The installer is opened on the downloaded file, with the APK type, and
+    // not through the app's own intent channel.
+    expect(calls, isNot(contains('installApk')));
+    expect(opened, hasLength(1));
+    expect(opened.single.$1.endsWith('.apk'), isTrue);
+    expect(opened.single.$2, 'application/vnd.android.package-archive');
     // The installer is running the install, so no failure card is put over it.
     expect(find.text('حاول تاني'), findsNothing);
     expect(find.text('بعد كده'), findsNothing);

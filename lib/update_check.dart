@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'play_protect_guide.dart';
@@ -324,9 +325,13 @@ Future<File> downloadAppUpdate(
   }
 }
 
-/// The channel the generated MainActivity answers on: the abi questions and
-/// the update session both live there.
-const MethodChannel _native = MethodChannel('m.shaban/abi');
+/// The one call that hands the APK to the phone's installer. open_filex picks
+/// its own branch from the platform it is running on, so a test on a desktop
+/// host cannot reach the phone's; the seam is here, and the app itself always
+/// uses the plugin.
+@visibleForTesting
+Future<ResultType> Function(String path, String type) openInstaller =
+    (path, type) async => (await OpenFilex.open(path, type: type)).type;
 
 /// True when the downloaded APK is the one the release published: same size,
 /// and the same sha256 when GitHub gives one. A download that was cut short
@@ -347,27 +352,6 @@ Future<bool> _apkMatchesRelease(File file, AppUpdate update) async {
     return true;
   } catch (_) {
     return false;
-  }
-}
-
-/// Hands the APK to the phone's own installer.
-///
-/// The file is copied where the app's FileProvider serves it, and the installer
-/// is opened on that content:// URI: the system runs the install itself, which
-/// is the path that works whether he confirms with a fingerprint or with the
-/// PIN. A PackageInstaller session used to be committed here instead, and it
-/// was the session that failed at the PIN step with a status nobody could
-/// read.
-///
-/// Null when the installer opened; the reason when it could not be.
-Future<String?> _commitToInstaller(File file) async {
-  try {
-    await _native.invokeMethod<bool>('installApk', {'path': file.path});
-    return null;
-  } on PlatformException catch (e) {
-    return e.message ?? e.code;
-  } catch (_) {
-    return 'INSTALL_FAILED: the installer did not open';
   }
 }
 
@@ -654,14 +638,18 @@ Future<String?> _attemptUpdate(
       } catch (_) {}
       return w.badFile;
     }
-    final refused = await _commitToInstaller(file);
-    // The file stays on the phone on purpose: the installer reads its own copy
-    // from the app's folder, and a refused install or a retry reuses this one
-    // instead of downloading sixty megabytes again.
-    if (refused != null) return w.installFailedWith(refused);
-    // The system is running the install now, and it says anything it has to
-    // say in its own screen. Nothing is waited on here: the version check on
-    // the next open is what speaks if it did not go through.
+    // The phone's own installer, opened the way it was before 1.3.21:
+    // open_filex stages its own copy of the file and hands the installer a
+    // content:// URI for it. That is the route that brings the install screen
+    // up on his phone; the hand-rolled intent that replaced it in 1.3.26 does
+    // not, and his PIN quirk is his to keep.
+    final opened = await openInstaller(
+      file.path,
+      'application/vnd.android.package-archive',
+    );
+    if (opened != ResultType.done) return w.installFailed;
+    // The file stays on the phone on purpose: a refused install or a retry
+    // reuses this one instead of downloading sixty megabytes again.
     return null;
   } catch (_) {
     await closeProgress();
