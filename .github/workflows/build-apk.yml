@@ -2161,8 +2161,12 @@ jobs:
         # The case that failed for him on 2026-12-27: press تحديث while the app
         # is open, and nothing installs. This step does exactly that on the
         # runner - install, start it, run the same installer over it while it
-        # runs - and fails if the installer could not close the app or did not
-        # replace its files. Nothing else in this job ever ran the installer.
+        # runs - and fails if the installer could not close the app, if it did
+        # not report success, or if the app did not come back.
+        #
+        # It does NOT compare file timestamps: Inno stamps every installed file
+        # with the timestamp it has inside the setup, so two installs of the
+        # same build leave the same stamp and that check proved nothing.
         #
         # Wait-Process, never Start-Process -Wait: -Wait waits for the whole
         # process tree, and the installer starts the app at the end of [Run],
@@ -2189,13 +2193,12 @@ jobs:
           Write-Host "installer: $setup"
           $dir = Join-Path $env:TEMP "ms-update-test"
           Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+          Get-Process -Name "m_shaban_app" -ErrorAction SilentlyContinue | Stop-Process -Force
           Run-Setup -setup $setup -name "the first install" `
             -arguments @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir")
           $exe = Join-Path $dir "m_shaban_app.exe"
           if (-not (Test-Path $exe)) { throw "the installer produced no exe in $dir" }
-          $before = (Get-Item $exe).LastWriteTimeUtc
           # The app he updates is a running app, not a closed one.
-          Get-Process -Name "m_shaban_app" -ErrorAction SilentlyContinue | Stop-Process -Force
           $app = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 8
           $app.Refresh()
@@ -2205,20 +2208,31 @@ jobs:
           Run-Setup -setup $setup -name "the update over a running copy" -arguments @(
             "/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS",
             "/RESTARTAPPLICATIONS","/LOG=$log","/DIR=$dir")
-          if (Test-Path $log) {
-            Write-Host "--- setup log (last 25 lines) ---"
-            Get-Content $log | Select-Object -Last 25 | ForEach-Object { Write-Host "  $_" }
-          } else {
-            Write-Host "::warning::the installer wrote no log"
+          if (-not (Test-Path $log)) { throw "the installer wrote no log" }
+          $text = Get-Content $log -Raw
+          Write-Host "--- setup log (last 12 lines) ---"
+          Get-Content $log | Select-Object -Last 12 | ForEach-Object { Write-Host "  $_" }
+          if ($text -notmatch "Installation process succeeded") {
+            throw "the installer did not report a successful install"
           }
           $app.Refresh()
           if (-not $app.HasExited) {
             throw "the installer did not close the running app, so it cannot replace its files"
           }
-          $after = (Get-Item $exe).LastWriteTimeUtc
-          if ($after -le $before) { throw "the files were not replaced: the exe still carries $after" }
+          Write-Host "the installer closed the running app"
+          # Inno's [Run] starts the new build when it is done; that is the
+          # "it opens again by itself" half of the update.
+          $back = $null
+          for ($i = 0; $i -lt 20; $i++) {
+            Start-Sleep -Seconds 1
+            $back = Get-Process -Name "m_shaban_app" -ErrorAction SilentlyContinue |
+              Where-Object { $_.Id -ne $app.Id } | Select-Object -First 1
+            if ($back) { break }
+          }
+          if (-not $back) { throw "the app did not come back after the update" }
+          Write-Host "the app came back by itself (pid $($back.Id))"
           Get-Process -Name "m_shaban_app" -ErrorAction SilentlyContinue | Stop-Process -Force
-          Write-Host "update over a running copy: the installer closed the app and replaced its files"
+          Write-Host "update over a running copy: closed, installed, and opened again"
 
       - name: Upload the Windows build
         # Always: the portable zip is worth keeping even on a run where the
