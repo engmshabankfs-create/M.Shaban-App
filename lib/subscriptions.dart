@@ -2135,7 +2135,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   Widget _inside(AppColors c, S s) {
     final me = _subs.me;
     final subscribed = me != null && me.open;
-    final openIds = <String>{if (me != null) ...me.packages};
+    // A device the subscription does not recognise opens nothing: that card
+    // used to be its own screen, and it still is, above the same catalog.
+    final blocked = me != null && _subs.deviceBlocked;
+    final openIds = <String>{if (me != null && !blocked) ...me.packages};
     bool canOpen(Course course) =>
         openIds.contains('full') || openIds.contains(course.package);
 
@@ -2159,7 +2162,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (me == null)
+        if (blocked)
+          _blockedHeader(c)
+        else if (me == null)
           _signIn(c, s)
         else if (subscribed)
           _accountCard(
@@ -2201,6 +2206,46 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         const SizedBox(height: 8),
       ],
     );
+  }
+
+  /// The device is not one the subscription knows: say so, and offer the one
+  /// way to fix it, without hiding the shelf.
+  Widget _blockedHeader(AppColors c) {
+    return _cardBody(c, [
+      Icon(Icons.devices_other_rounded, size: 36, color: c.secondary),
+      const SizedBox(height: 10),
+      Text(
+        ar ? 'الجهاز ده مش مسجّل' : 'This device is not registered',
+        textAlign: TextAlign.center,
+        style:
+            TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        ar ? _subs.deviceBlockedAr : _subs.deviceBlockedEn,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12.5, height: 1.7, color: c.secondary),
+      ),
+      const SizedBox(height: 14),
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          FilledButton.icon(
+            onPressed: () => Support.open(context, ar: ar),
+            icon: const Icon(Icons.support_agent_rounded, size: 16),
+            label: Text(ar ? 'كلّم خدمة العملاء' : 'Talk to customer support',
+                style: const TextStyle(
+                    fontSize: 12.5, fontWeight: FontWeight.w700)),
+          ),
+          OutlinedButton(
+            onPressed: () => _subs.signOut(),
+            child: Text(ar ? 'خروج' : 'Sign out'),
+          ),
+        ],
+      ),
+    ]);
   }
 
   /// The header of an account that is signed in without a subscription: the
@@ -2683,84 +2728,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     }
   }
 
-  /// No package open on this account: the mark, one line, and the two ways
-  /// forward — refresh, or talk to him.
-  Widget _emptyPackages(AppColors c) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 26, 20, 26),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: c.separator),
-      ),
-      child: Column(
-        children: [
-          Image.asset(
-            dark ? 'assets/logo_dark.png' : 'assets/logo.png',
-            width: 58,
-            height: 58,
-            filterQuality: FilterQuality.medium,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            ar ? 'مفيش باكدج مفتوح لسه' : 'No package open yet',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                fontSize: 14, fontWeight: FontWeight.w800, color: c.text),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            ar
-                ? 'أول ما خدمة العملاء تفتح لك باكدج هتلاقيه هنا، وجواه كل كورساته ودروسه.'
-                : 'As soon as customer support opens a package for you it appears here, with its courses and lessons.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, height: 1.7, color: c.secondary),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _subs.busy ? null : () => _subs.reloadAll(),
-                icon: const Icon(Icons.refresh_rounded, size: 16),
-                label: Text(ar ? 'تحديث' : 'Refresh',
-                    style: const TextStyle(fontSize: 12.5)),
-              ),
-              FilledButton.icon(
-                onPressed: () => Support.open(context, ar: ar),
-                icon: const Icon(Icons.support_agent_rounded, size: 16),
-                label: Text(ar ? 'كلم خدمة العملاء' : 'Talk to customer support',
-                    style: const TextStyle(
-                        fontSize: 12.5, fontWeight: FontWeight.w700)),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF0A84FF),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 
-  /// Every package the account holds, each with its courses as picture cards.
-  List<Widget> _packages(AppColors c, List<Package> open) {
-    final out = <Widget>[];
-    for (final pkg in open) {
-      final lessons = _subs.coursesOf(pkg.id);
-      final total = lessons.fold<int>(0, (sum, x) => sum + x.lessons);
-      out.add(_packageHeader(c, pkg, lessons.length, total));
-      out.add(const SizedBox(height: 10));
-      out.add(_courseGrid(c, lessons, pkg.id));
-      out.add(const SizedBox(height: 18));
-    }
-    return out;
-  }
 
   /// One sheet, WhatsApp first, and nothing else: no form, no payment, no
   /// email, no Telegram - his words on 26 Dec.
@@ -2913,217 +2881,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  Widget _packageHeader(AppColors c, Package pkg, int courses, int lessons) {
-    return Row(
-      children: [
-        Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: const Color(0xFF0A84FF).withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: const Icon(Icons.folder_rounded,
-              size: 16, color: Color(0xFF0A84FF)),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                pkg.title.isEmpty
-                    ? (ar ? 'باكدج بدون اسم' : 'Untitled package')
-                    : pkg.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w800, color: c.text),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                courses == 0
-                    ? (ar ? 'الكورسات جاية قريب' : 'Courses coming soon')
-                    : (ar
-                        ? '$courses كورسات · $lessons درس'
-                        : '$courses courses · $lessons lessons'),
-                style: TextStyle(fontSize: 10.5, color: c.secondary),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(
-          height: 38,
-          child: FilledButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => PackagePage(
-                  ar: ar,
-                  packageId: pkg.id,
-                  title: pkg.title,
-                  courses: _subs.coursesOf(pkg.id),
-                  subs: _subs,
-                ),
-              ),
-            ),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF0A84FF),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-            child: Text(ar ? 'افتح الباكدج' : 'Open package',
-                style: const TextStyle(
-                    fontSize: 12, fontWeight: FontWeight.w800)),
-          ),
-        ),
-      ],
-    );
-  }
 
-  /// Picture cards: 16:9 cover, a play button, the course name, its lessons.
-  /// Two across on a phone, three across on a desktop window.
-  Widget _courseGrid(AppColors c, List<Course> courses, String packageId) {
-    if (courses.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: c.separator),
-        ),
-        child: Center(
-          child: Text(
-            ar ? 'الكورسات جاية قريب' : 'Courses coming soon',
-            style: TextStyle(fontSize: 11.5, color: c.secondary),
-          ),
-        ),
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = box.maxWidth;
-        final columns = w >= 900 ? 3 : (w >= 560 ? 2 : 2);
-        const gap = 12.0;
-        final cardW = (w - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final course in courses)
-              SizedBox(
-                width: cardW,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _startCourse(course),
-                  child: _courseCard(c, course, packageId),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
 
-  Widget _courseCard(AppColors c, Course course, String packageId) {
-    return Container(
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.separator),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AspectRatio(
-            aspectRatio: 16 / 9,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                course.cover.isEmpty
-                    ? const _PackageBand()
-                    : (course.cover.startsWith('assets/')
-                        ? Image.asset(course.cover,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const _PackageBand())
-                        : Image.network(course.cover,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const _PackageBand())),
-                Center(
-                  child: Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.42),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.play_arrow_rounded,
-                        size: 26, color: Colors.white),
-                  ),
-                ),
-                // «ابدأ»: the one thing to press on a course he can open.
-                // It does what the card does - the file dialog, then the
-                // video - so the label is the promise, not a second path.
-                if (_subs.myPackages.any((p) => p.id == course.package) ||
-                    (_subs.me?.packages ?? const <String>[]).contains('full'))
-                  Positioned(
-                    left: 10,
-                    bottom: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.play_arrow_rounded,
-                              size: 15, color: Color(0xFF0A84FF)),
-                          const SizedBox(width: 2),
-                          Text(
-                            ar ? 'ابدأ' : 'Start',
-                            style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0A84FF)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  course.title.isEmpty
-                      ? (ar ? 'كورس بدون اسم' : 'Untitled course')
-                      : course.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      height: 1.4,
-                      color: c.text),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  ar ? '${course.lessons} دروس' : '${course.lessons} lessons',
-                  style: TextStyle(fontSize: 10.5, color: c.secondary),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
