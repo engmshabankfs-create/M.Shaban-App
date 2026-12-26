@@ -719,6 +719,7 @@ const I18N = {
     'del.failed': 'الحذف ماتمّش: وثيقة الاشتراك لسه موجودة على السيرفر.',
     'del.unknown': 'مش قادر أتأكد من وثيقة الاشتراك على السيرفر. ماتحذفش حاجة — اعمل تحديث وكرّر.',
     'del.binFailed': 'اتحذف، بس سطر «المحذوفون» ماتسجلش على السيرفر — قول للأدمن.',
+    'del.counterStuck': 'المشترك اتحذف، بس عدّاد المشتركين ما نقصش — كلّم الأدمن يصلّحه بزر «إعادة العدّ من المشتركين».',
     'act.suspend': 'إيقاف',
     'act.reactivate': 'تفعيل',
     'name.title': 'تعديل اسم المشترك',
@@ -973,6 +974,7 @@ const I18N = {
     'del.failed': 'The delete did not go through: the subscription document is still on the server.',
     'del.unknown': 'Could not check the subscription document on the server. Nothing was deleted - refresh and try again.',
     'del.binFailed': 'Deleted, but the bin row could not be written — tell the admin.',
+    'del.counterStuck': 'The subscriber was deleted, but the subscriber counter did not go down — ask the admin to repair it with "recount from subscribers".',
     'act.suspend': 'Suspend',
     'act.reactivate': 'Reactivate',
     'name.title': 'Edit the subscriber name',
@@ -1410,6 +1412,9 @@ const strV = (s) => ({ stringValue: String(s) });
 const boolV = (b) => ({ booleanValue: !!b });
 const arrV = (a) => ({ arrayValue: { values: (a || []).map((x) => strV(x)) } });
 const intV = (n) => ({ integerValue: String(Math.floor(Number(n) || 0)) });
+/* the counter's own updatedAt: the rules check it is a timestamp, so it goes
+   out as one. A plain string there is refused, and the whole commit with it. */
+const tsV = (s) => ({ timestampValue: String(s || new Date().toISOString()) });
 /* the app's own device shape on /users/{uid}: an array of maps with these
    three string fields, exactly what auth_service reads and writes. */
 const devicesV = (list) => ({
@@ -2591,53 +2596,90 @@ async function actDeleteSub(id) {
   try {
     let hadDoc = true;
     let binOk = true;
+    let counterStuck = false;
     if (!state.prefs.testMode) {
       const found = await findSubDoc(id);
       if (found.unknown) throw new AppError('unknown', t('del.unknown'));
       // the row goes in first, so the account is on record even if the delete breaks
       try { await archiveSubscriber(s, found); } catch (e) { binOk = false; }
       const uid = myUid();
-      const q = state.quota;
-      const mine = s && String(s.addedBy || '') === uid;
+      let q = state.quota;
+      /* Which rows count toward this employee's cap is the subscription
+         document's own addedBy. The mirror row is only a fallback: a mirror
+         that lost the field used to leave the counter standing forever. */
+      const owner = String((found.doc && found.doc.addedBy) || (s && s.addedBy) || '');
+      const mine = !!uid && owner === uid;
+      /* a counter that failed to load at sign-in would hide the seat: read it
+         once more before deciding there is nothing to give back */
+      if (mine && !q) { await loadQuota().catch(() => null); q = state.quota; }
       const targetId = found.id || null;
       hadDoc = !!targetId;
       if (targetId) {
-        /* the subscription, its rows in every package and the counter move as
-           one statement: the rule that guards the counter reads the result of
-           the whole operation, not one write at a time */
+        const usedNow = Math.floor(Number(q && q.used) || 0);
+        const takeSeat = mine && usedNow > 0;
+        /* The subscription and the counter move in one statement: the rule that
+           guards the counter reads the state after the whole commit, so the seat
+           comes back only beside the deletion that earned it. The package rows
+           are cleaned afterwards, one at a time - a mirror write must never be
+           able to hold the seat hostage. */
         const writes = [{ delete: fsName('subscriptions', targetId) }];
-        (s.packages || []).forEach((p) => {
-          writes.push({ delete: fsName('packages/' + p + '/members', targetId) });
-        });
-        if (mine && q && Math.floor(Number(q.used) || 0) > 0) {
+        if (takeSeat) {
           writes.push({
             update: {
               name: fsName('staffQuota', uid),
-              fields: { used: intV(Math.floor(Number(q.used) || 0) - 1), updatedAt: strV(new Date().toISOString()), lastEmail: strV(targetId) },
+              fields: { used: intV(usedNow - 1), updatedAt: tsV(new Date().toISOString()), lastEmail: strV(targetId) },
             },
             currentDocument: q._updateTime ? { updateTime: q._updateTime } : { exists: true },
           });
         }
+        let landed = false;
         try {
           await fsCommit(writes);
+          landed = true;
         } catch (e) {
-          // the counter moved under us: retry once, and if it still refuses, let
-          // the subscriber go anyway - a stuck delete is worse than a stale count
+          // the counter moved under us: read it again and try once more
           await loadQuota().catch(() => null);
           const q2 = state.quota;
-          if (q2 && mine && Math.floor(Number(q2.used) || 0) > 0) {
-            const retry = [writes[0]].concat(writes.slice(1).filter((w) => w.delete)).concat([{
-              update: {
-                name: fsName('staffQuota', uid),
-                fields: { used: intV(Math.floor(Number(q2.used) || 0) - 1), updatedAt: strV(new Date().toISOString()), lastEmail: strV(targetId) },
-              },
-              currentDocument: q2._updateTime ? { updateTime: q2._updateTime } : { exists: true },
-            }]);
-            try { await fsCommit(retry); } catch (e2) {
-              try { await fsFetch('/subscriptions/' + encodeURIComponent(targetId), { method: 'DELETE' }); } catch (e3) { /* the read-back below decides */ }
-            }
-          } else {
-            try { await fsFetch('/subscriptions/' + encodeURIComponent(targetId), { method: 'DELETE' }); } catch (e3) { /* the read-back below decides */ }
+          const used2 = Math.floor(Number(q2 && q2.used) || 0);
+          if (takeSeat && q2 && used2 > 0) {
+            try {
+              await fsCommit([
+                { delete: fsName('subscriptions', targetId) },
+                {
+                  update: {
+                    name: fsName('staffQuota', uid),
+                    fields: { used: intV(used2 - 1), updatedAt: tsV(new Date().toISOString()), lastEmail: strV(targetId) },
+                  },
+                  currentDocument: q2._updateTime ? { updateTime: q2._updateTime } : { exists: true },
+                },
+              ]);
+              landed = true;
+            } catch (e2) { landed = false; }
+          }
+        }
+        if (!landed) {
+          /* The subscriber still goes: a stuck delete is worse than a stale
+             count. The seat is then given back on its own, and the result is
+             read back - the app never says the counter moved without seeing it. */
+          try { await fsFetch('/subscriptions/' + encodeURIComponent(targetId), { method: 'DELETE' }); } catch (e3) { /* the read-back below decides */ }
+          if (takeSeat) {
+            let gave = false;
+            try {
+              const q3 = await fsGetDoc('staffQuota', uid);
+              const used3 = Math.floor(Number(q3 && q3.used) || 0);
+              if (q3 && used3 > 0) {
+                await fsCommit([{
+                  update: {
+                    name: fsName('staffQuota', uid),
+                    fields: { used: intV(used3 - 1), updatedAt: tsV(new Date().toISOString()), lastEmail: strV(targetId) },
+                  },
+                  currentDocument: q3._updateTime ? { updateTime: q3._updateTime } : { exists: true },
+                }]);
+                const back = await fsGetDoc('staffQuota', uid);
+                gave = !!back && Math.floor(Number(back.used) || 0) === used3 - 1;
+              }
+            } catch (e4) { gave = false; }
+            counterStuck = !gave;
           }
         }
         // the document has to be gone before the app claims it is
@@ -2651,20 +2693,30 @@ async function actDeleteSub(id) {
           try {
             await fsPatch('staffQuota', uid, {
               used: intV(Math.floor(Number(q.used) || 0) - 1),
-              updatedAt: strV(new Date().toISOString()),
+              updatedAt: tsV(new Date().toISOString()),
               lastEmail: strV(id),
             }, ['used', 'updatedAt', 'lastEmail']);
           } catch (e) { /* the counter is best effort here; the row is the truth */ }
         }
       }
       await loadQuota().catch(() => null);
-      await syncMember(id, { packages: [] });
+      // the mirror rows go now, one at a time: a refused row is never a reason
+      // to leave the subscriber standing in the list
+      for (let i = 0; i < (s.packages || []).length; i++) {
+        try { await memberDel(s.packages[i], id); } catch (e) { /* already gone is the goal */ }
+      }
+      await syncMember(id, { packages: [] }).catch(() => null);
     }
     state.subs = state.subs.filter((x) => x._id !== id);
     await logAction('del', id, (s.name || ''), 'ok',
       { field: 'deleted', old: [s.name || '', (s.packages || []).join(', '), s.until || ''].join(' · '), new: '', subName: s.name || '' });
-    toast(hadDoc ? t('del.done') : t('del.nodoc'), 'ok');
-    if (!binOk) toast(t('del.binFailed'), 'err');
+    if (counterStuck) {
+      toast(t('del.counterStuck'), 'err');
+      try { await logAction('delfail', id, (s.name || '') + ' · counter', 'fail'); } catch (e) { /* the log never breaks the delete */ }
+    } else {
+      toast(hadDoc ? t('del.done') : t('del.nodoc'), 'ok');
+      if (!binOk) toast(t('del.binFailed'), 'err');
+    }
   } catch (e) {
     const own = e && (e.code === 'unknown' || e.code === 'still-there');
     toast(own ? e.message : friendly(e), 'err');
@@ -2712,12 +2764,12 @@ async function writeSubscriberWithQuota(email, fields) {
     const writes = [{ update: { name: subName, fields }, currentDocument: { exists: false } }];
     if (q) {
       writes.push({
-        update: { name: qName, fields: { used: intV(Math.max(0, Math.floor(Number(q.used) || 0)) + 1), updatedAt: strV(now), lastEmail: strV(email) } },
+        update: { name: qName, fields: { used: intV(Math.max(0, Math.floor(Number(q.used) || 0)) + 1), updatedAt: tsV(now), lastEmail: strV(email) } },
         currentDocument: q._updateTime ? { updateTime: q._updateTime } : { exists: true },
       });
     } else {
       writes.push({
-        update: { name: qName, fields: { used: intV(1), updatedAt: strV(now), lastEmail: strV(email) } },
+        update: { name: qName, fields: { used: intV(1), updatedAt: tsV(now), lastEmail: strV(email) } },
         currentDocument: { exists: false },
       });
     }
@@ -2779,7 +2831,7 @@ async function undoSubscriberCommit(email, uid, prevUsed) {
   const writes = [{ delete: fsName('subscriptions', email) }];
   if (q && prevUsed != null) {
     writes.push({
-      update: { name: fsName('staffQuota', uid), fields: { used: intV(prevUsed), updatedAt: strV(new Date().toISOString()) } },
+      update: { name: fsName('staffQuota', uid), fields: { used: intV(prevUsed), updatedAt: tsV(new Date().toISOString()) } },
       currentDocument: q._updateTime ? { updateTime: q._updateTime } : { exists: true },
     });
   }
