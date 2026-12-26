@@ -220,6 +220,20 @@ jobs:
           done
           unzip -l M.Shaban-Staff.apk | grep -q 'assets/flutter_assets/assets/staff/index.html' \
             || { echo "::error::the staff page is not inside the APK"; exit 1; }
+          # The recents card's header icon comes from the task description the
+          # activity sets. Nothing in the manifest proves it is there: the dex
+          # does, and the icon it reads has to be inside the APK as well.
+          handoff=
+          for dex in $(unzip -Z1 M.Shaban-Staff.apk 'classes*.dex'); do
+            if unzip -p M.Shaban-Staff.apk "$dex" | grep -aq 'flutter_assets/assets/icon.png'; then handoff=$dex; fi
+          done
+          [ -n "$handoff" ] \
+            || { echo "::error::no dex in the APK reads the icon for the recents card"; exit 1; }
+          unzip -p M.Shaban-Staff.apk "$handoff" | grep -aq 'TaskDescription' \
+            || { echo "::error::the task description is not set: the recents card would show Android's default icon"; exit 1; }
+          unzip -l M.Shaban-Staff.apk | grep -q 'assets/flutter_assets/assets/icon.png' \
+            || { echo "::error::the icon the recents card reads is not inside the APK"; exit 1; }
+          echo "the recents card icon is in $handoff and the icon it reads is in the APK"
           aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | tail -1)
           aapt1=$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | tail -1)
           echo "--- aapt badging ---"
