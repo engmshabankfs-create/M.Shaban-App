@@ -1881,6 +1881,16 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ),
             const Spacer(),
             _statusPill(c),
+            // The way out of the account sits with the account's state, not in
+            // the hero with the numbers: the pill says what it is, this acts on
+            // it. Nothing to sign out of when nobody is signed in.
+            if (_subs.me != null)
+              IconButton(
+                tooltip: ar ? 'خروج' : 'Sign out',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.logout_rounded, size: 18, color: c.text),
+                onPressed: () => _subs.signOut(),
+              ),
             const SizedBox(width: 4),
             TextButton.icon(
               onPressed: () {
@@ -2837,13 +2847,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   const SizedBox(width: 8),
                 ],
               ],
-              const SizedBox(width: 4),
-              IconButton(
-                tooltip: ar ? 'خروج' : 'Sign out',
-                icon: Icon(Icons.logout_rounded,
-                    size: 17, color: Colors.white.withValues(alpha: 0.9)),
-                onPressed: () => _subs.signOut(),
-              ),
             ],
           ),
         );
