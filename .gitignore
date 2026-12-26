@@ -36,3 +36,9 @@ android_build_key.jks
 key.properties
 *.jks
 *.keystore
+
+# Local build junk that must not ride along with a commit
+tool/__pycache__/
+test/shots/
+staff-app/test/shots/
+staff-app/pubspec.lock
