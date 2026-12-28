@@ -25,23 +25,23 @@ class MarketingPage extends StatelessWidget {
         const Color(0xFF0A84FF),
         ar ? 'فيديوهاتك محمية' : 'Your videos are protected',
         ar
-            ? 'دروسك بتتفرج عليها من جوه التطبيق بس، ومفيش نسخة تتنزّل ولا ملف بيطلع منه. ووقت الدرس، الشاشة ممنوعة تتصور أو تتسجل على أندرويد وعلى ويندوز 10 المحدث.'
-            : 'Your lessons play inside the app only, with no copy to download and no file that leaves it. While a lesson plays, the screen cannot be captured or recorded on Android and on an up-to-date Windows 10.',
+            ? 'دروسك تُشاهد من داخل التطبيق فقط، ولا توجد نسخة قابلة للتنزيل ولا ملف يخرج منه. وأثناء تشغيل الدرس لا يمكن تصوير الشاشة أو تسجيلها على أندرويد وعلى ويندوز.'
+            : 'Your lessons play inside the app only: there is no copy to download and no file that leaves it. While a lesson plays, the screen cannot be captured or recorded on Android or on Windows.',
       ),
       _Point(
         Icons.play_circle_outline_rounded,
         const Color(0xFF30B0C7),
         ar ? 'كورسك في مكان واحد' : 'Your course in one place',
         ar
-            ? 'الطلبة بيلاقوا الباقات والدروس مرتّبة، بصور وأسماء وعدد دروس، وبيفتحوا اللي مسموح لهم بيه بس.'
+            ? 'يجد الطلبة الباقات والدروس مرتبة، بالصور والأسماء وعدد الدروس، ولا يفتحون إلا ما سُمح لهم به.'
             : 'Students find the packages and lessons laid out, with covers, names and lesson counts, and open only what they are allowed to.',
       ),
       _Point(
         Icons.verified_user_rounded,
         const Color(0xFF34C759),
-        ar ? 'التحكم في إيدك' : 'The controls stay yours',
+        ar ? 'التحكم في يدك' : 'The controls stay yours',
         ar
-            ? 'الموظفين اللي تضيفهم بيشوفوا المشتركين بس، وكل حركة بيعملوها بتتسجل باسمهم، وتقدر تحدد لكل واحد عدد مشتركين.'
+            ? 'الموظفون الذين تضيفهم يرون المشتركين فقط، وكل حركة يقومون بها تُسجَّل بأسمائهم، ويمكنك تحديد عدد المشتركين لكل واحد منهم.'
             : 'The staff you add see subscribers only, every move they make is logged under their name, and you set how many subscribers each one may hold.',
       ),
       _Point(
@@ -67,8 +67,6 @@ class MarketingPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
-          _hero(c),
-          const SizedBox(height: 18),
           for (final p in points.take(2)) ...[
             _point(c, p),
             const SizedBox(height: 10),
@@ -84,43 +82,6 @@ class MarketingPage extends StatelessWidget {
           _terms(c),
           const SizedBox(height: 18),
           _contact(c, context),
-        ],
-      ),
-    );
-  }
-
-  Widget _hero(AppColors c) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          begin: AlignmentDirectional.topStart,
-          end: AlignmentDirectional.bottomEnd,
-          colors: [Color(0xFF0B2545), Color(0xFF14498F)],
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            ar ? 'حط كورسك على المنصة' : 'Put your course on the platform',
-            style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-                height: 1.4),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            ar
-                ? 'فيديوهاتك محمية، طلبتك بيلاقوا كورسك منظّم، والتحكم كله في إيدك من نسخة أدمن خاصة بيك.'
-                : 'Your videos stay protected, your students find your course organised, and the controls are all yours in an admin build of your own.',
-            style: TextStyle(
-                fontSize: 13,
-                height: 1.7,
-                color: Colors.white.withValues(alpha: 0.86)),
-          ),
         ],
       ),
     );
@@ -178,14 +139,14 @@ class MarketingPage extends StatelessWidget {
   Widget _admin(AppColors c) {
     final items = ar
         ? const <String>[
-            'الطلبة: تضيف طالب، توقفه وترجّعه، وتعدّل بياناته وملاحظاته.',
-            'الباقات والكورسات: تعمل باقة وتضيف فيها دروسها وترتّبها وتغيّر صورها.',
-            'التواريخ: تحدد بداية الاشتراك وآخره لكل طالب، والصفحة تحسب الباقي.',
-            'الأجهزة: تحدد كل طالب يفتح من كام جهاز، وتقدر تمسح جهاز قديم لو عدّى.',
-            'الموظفين: تضيف موظف بحد أقصى للمشتركين، وكل حركة بتتسجل باسمه.',
-            'الإشعارات: تبعت إشعار لطلبة معيّنين أو للكل من نفس الصفحة.',
-            'السجل: كل حركة اتعملت على الحسابات، بمين وامتى.',
-            'سلة المحذوفين: أي حساب اتحذف بالغلط بترجّعه من غير ما تعيد بناءه.',
+            'الطلبة: إضافة طالب، وإيقافه وإعادته، وتعديل بياناته وملاحظاته.',
+            'الباقات والكورسات: إنشاء باقة وإضافة دروسها وترتيبها وتغيير صورها.',
+            'التواريخ: تحديد بداية الاشتراك وآخره لكل طالب، والصفحة تحسب المتبقي.',
+            'الأجهزة: تحديد عدد الأجهزة التي يفتح منها كل طالب، ومسح جهاز قديم عند تجاوز الحد.',
+            'الموظفون: إضافة موظف بحد أقصى للمشتركين، وكل حركة تُسجَّل باسمه.',
+            'الإشعارات: إرسال إشعار لطلبة معيّنين أو للجميع من الصفحة نفسها.',
+            'السجل: كل حركة تمت على الحسابات، بمَن ومتى.',
+            'سلة المحذوفين: استرجاع أي حساب حُذف بالخطأ دون إعادة بنائه.',
           ]
         : const <String>[
             'Students: add a student, suspend and restore them, edit their details and notes.',
@@ -222,7 +183,7 @@ class MarketingPage extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  ar ? 'نسخة أدمن ليك' : 'An admin build for you',
+                  ar ? 'نسخة أدمن لك' : 'An admin build for you',
                   style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
@@ -319,7 +280,7 @@ class MarketingPage extends StatelessWidget {
         Expanded(
           child: Text(
             ar
-                ? 'تفاصيل الاشتراك والشروط بتتفق عليها مع الإدارة على طول — الصفحة دي للتعريف بالمنصة بس.'
+                ? 'تفاصيل الاشتراك والشروط تُتَّفق عليها مع الإدارة مباشرة، وهذه الصفحة للتعريف بالمنصة فقط.'
                 : 'Subscription terms are agreed with the admin directly. This page only describes the platform.',
             style: TextStyle(fontSize: 12, height: 1.7, color: c.secondary),
           ),
@@ -342,7 +303,7 @@ class MarketingPage extends StatelessWidget {
         icon: const Icon(Icons.chat_bubble_rounded,
             size: 18, color: Colors.white),
         label: Text(
-          ar ? 'كلّم الإدارة' : 'Talk to the admin',
+          ar ? 'تواصل مع الإدارة' : 'Talk to the admin',
           style: const TextStyle(
               fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
         ),
