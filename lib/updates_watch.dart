@@ -214,12 +214,12 @@ Future<void> checkForNews({bool foreground = false}) async {
     {required bool ar, required String version}) {
   return ar
       ? (
-          title: 'تحديث متاح من M.Shaban',
-          body: 'الإصدار $version جاهز. دوس عشان تحدّث التطبيق.'
+          title: 'التطبيق اتحدّث',
+          body: 'نزّل النسخة الجديدة عشان الأدوات الجديدة توصلك.'
         )
       : (
-          title: 'An update is available from M.Shaban',
-          body: 'Version $version is ready. Tap to update the app.'
+          title: 'The app has been updated',
+          body: 'Download the new version to get the new tools.'
         );
 }
 

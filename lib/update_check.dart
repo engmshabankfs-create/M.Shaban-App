@@ -357,31 +357,19 @@ class _Words {
       ? (ar ? 'تحديث متاح' : 'Update available')
       : (ar ? 'تحديث مطلوب' : 'Update required');
 
-  String body(String v, {required bool optional}) {
-    if (windows) {
-      final tail = ar
-          ? 'التحديث بينزل ويتفتح المثبّت، وبعد ما تكمّل خطوات التثبيت '
-              'البرنامج يرجع يفتح لوحده.'
-          : 'It downloads and the installer opens; the app comes back when the '
-              'steps are done.';
-      return optional
-          ? (ar
-              ? 'فيه نسخة أحدث من البرنامج ($v). $tail'
-              : 'A newer version ($v) is available. $tail')
-          : (ar
-              ? 'الإصدار $v لازم يتثبّت عشان البرنامج يشتغل. $tail'
-              : 'Version $v has to be installed for the app to run. $tail');
-    }
-    return optional
-        ? (ar
-            ? 'الإصدار $v متاح. التحديث بيتم من داخل التطبيق في ثواني.'
-            : 'Version $v is available. The update happens inside the app in '
-                'seconds.')
-        : (ar
-            ? 'الإصدار $v لازم يتثبّت عشان التطبيق يشتغل. التحديث بيتم من '
-                'داخل التطبيق في ثواني.'
-            : 'Version $v has to be installed for the app to run. The update '
-                'happens inside the app in seconds.');
+  /// His words, with no version number in them: the number is for the app to
+  /// compare, not for the student to read.
+  String body({required bool optional}) {
+    final news = ar
+        ? 'نزّل النسخة الجديدة عشان الأدوات الجديدة توصلك.'
+        : 'Download the new version to get the new tools.';
+    if (!windows) return news;
+    final tail = ar
+        ? 'التحديث بينزل ويتفتح المثبّت، وبعد ما تكمّل خطوات التثبيت '
+            'البرنامج يرجع يفتح لوحده.'
+        : 'It downloads and the installer opens; the app comes back when the '
+            'steps are done.';
+    return '$news $tail';
   }
 
   String get updateInApp => ar ? 'تحديث من التطبيق' : 'Update in the app';
@@ -835,11 +823,9 @@ class _UpdateCard extends StatelessWidget {
         const _CardIcon(icon: Icons.system_update_alt_rounded),
         const SizedBox(height: 12),
         _CardTitle(text: w.title(optional: optional)),
-        const SizedBox(height: 8),
-        Center(child: _VersionPill(version: update.version)),
         const SizedBox(height: 12),
         Text(
-          w.body(update.version, optional: optional),
+          w.body(optional: optional),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12.5, height: 1.7, color: c.secondary),
         ),
@@ -1130,34 +1116,6 @@ class _CardTitle extends StatelessWidget {
         fontSize: 17,
         fontWeight: FontWeight.w800,
         color: c.text,
-      ),
-    );
-  }
-}
-
-class _VersionPill extends StatelessWidget {
-  const _VersionPill({required this.version});
-
-  final String version;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
-    // The version on a tint of the accent, the way his own mock draws it:
-    // no outline, just the accent and a wash of it.
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(
-        color: c.accent.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        version,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: c.accent,
-        ),
       ),
     );
   }

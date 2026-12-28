@@ -931,8 +931,8 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           # No threat: the app works on the build it is on, and the window that
           # cannot be closed is the only place that says otherwise.
-          PUSH_TITLE: 'تحديث متاح من M.Shaban'
-          PUSH_BODY: 'الإصدار ${{ steps.version.outputs.value }} جاهز. دوس عشان تحدّث التطبيق.'
+          PUSH_TITLE: 'التطبيق اتحدّث'
+          PUSH_BODY: 'نزّل النسخة الجديدة عشان الأدوات الجديدة توصلك.'
           PUSH_ROUTE: 'update'
           PUSH_VERSION: ${{ steps.version.outputs.value }}
         run: |

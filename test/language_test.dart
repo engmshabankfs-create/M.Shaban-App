@@ -51,10 +51,10 @@ void main() {
     test('an update', () {
       final ar = updateNewsText(ar: true, version: '1.3.42');
       final en = updateNewsText(ar: false, version: '1.3.42');
-      expect(ar.title, 'تحديث متاح من M.Shaban');
-      expect(ar.body, 'الإصدار 1.3.42 جاهز. دوس عشان تحدّث التطبيق.');
-      expect(en.title, 'An update is available from M.Shaban');
-      expect(en.body, 'Version 1.3.42 is ready. Tap to update the app.');
+      expect(ar.title, 'التطبيق اتحدّث');
+      expect(ar.body, 'نزّل النسخة الجديدة عشان الأدوات الجديدة توصلك.');
+      expect(en.title, 'The app has been updated');
+      expect(en.body, 'Download the new version to get the new tools.');
       expect(en.body, isNot(contains('الإصدار')));
     });
 
