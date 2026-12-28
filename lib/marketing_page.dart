@@ -160,7 +160,7 @@ class MarketingPage extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  ar ? 'نسخة ستاف ليك' : 'A staff build for you',
+                  ar ? 'نسخة الأدمن ليك' : 'An admin build for you',
                   style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
