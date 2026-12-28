@@ -69,12 +69,16 @@ class MarketingPage extends StatelessWidget {
         children: [
           _hero(c),
           const SizedBox(height: 18),
-          for (final p in points) ...[
+          for (final p in points.take(2)) ...[
             _point(c, p),
             const SizedBox(height: 10),
           ],
+          // The admin build comes before the staff card: it is the whole of
+          // what the owner gets, and the staff rules sit under it.
           _admin(c),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
+          _point(c, points[2]),
+          const SizedBox(height: 10),
           _videoSlot(c),
           const SizedBox(height: 18),
           _terms(c),
