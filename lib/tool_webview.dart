@@ -320,8 +320,187 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         // Every tool draws its own, so it is hidden here once instead of in
         // five files.
         hide.textContent = '#themeBtn,#btnTheme,#themeToggle,.theme-btn,' +
-          '.theme-toggle,.esp-themebtn,#homeBtn,.home-btn{display:none!important}';
+          '.theme-toggle,.esp-themebtn,#homeBtn,#btnHome,#appbar #btnHome,' +
+          '.home-btn{display:none!important}' +
+          // One bar, one set of controls: back, print, the guide and the
+          // language all get the same box, the same icon size and the same
+          // weight, so five tools stop looking like five products. The guide's
+          // icon cannot escape its button any more either: the button keeps
+          // its own overflow and the icon refuses to shrink.
+          '#backBtn,#btnBack,.ios-back,.ab-back,' +
+          '#printBtn,#btnPrint,' +
+          '#guideBtn,#btnGuide,#videoBtn,#btnVideo,.vid-pill,' +
+          '#langBtn,#btnLang,#langToggle,.lang-btn,.lang-toggle,.lg-pill{' +
+          'display:inline-flex!important;align-items:center!important;' +
+          'justify-content:center!important;gap:6px!important;' +
+          'height:34px!important;min-height:34px!important;' +
+          'padding:0 10px!important;border-radius:10px!important;' +
+          'box-sizing:border-box!important;overflow:hidden!important;' +
+          'white-space:nowrap!important;line-height:1!important;' +
+          'font-size:12.5px!important;font-weight:700!important}' +
+          '#backBtn,#btnBack,.ios-back,.ab-back{padding:0!important;' +
+          'width:34px!important;min-width:34px!important}' +
+          '#backBtn svg,#btnBack svg,.ios-back svg,.ab-back svg,' +
+          '#printBtn svg,#btnPrint svg,' +
+          '#guideBtn svg,#btnGuide svg,#videoBtn svg,#btnVideo svg,' +
+          '#langBtn svg,#btnLang svg,#langToggle svg{' +
+          'width:17px!important;height:17px!important;' +
+          'flex:0 0 auto!important;display:block!important}' +
+          // The back button is the arrow, nothing else: a word beside it is
+          // what made the five bars read differently.
+          '#backLabel{display:none!important}' +
+          // HAP's bar is a row of round tiles and its guide was the only pill
+          // in it, with the video icon sitting inside the pill instead of in
+          // the tile. Make it a tile like the rest.
+          '#btnGuide,#lblGuide{box-shadow:none!important}' +
+          '#btnGuide{width:33px!important;min-width:33px!important;' +
+          'height:33px!important;min-height:33px!important;' +
+          'padding:0!important;border-radius:17px!important}' +
+          '#lblGuide{display:none!important}' +
+          // The print tile in HAP's bar was the only one drawn with a ring.
+          '#btnPrintBar{border:0!important;outline:0!important;' +
+          'background:var(--fill)!important;box-shadow:none!important}' +
+          // Same order in every bar: back, undo, redo, print on the left;
+          // guide, refresh, language on the right. The tool that ordered them
+          // differently was the only one that read differently.
+          '#appbar .ab-start > *{order:9}' +
+          '#appbar .ab-start > #backBtn,#appbar .ab-start > #btnBack,' +
+          '#appbar .ab-start > .back-btn,#appbar .ab-start > .ios-back{order:1}' +
+          '#appbar .ab-start > .hist-undo,#appbar .ab-start > #undoBtn{order:2}' +
+          '#appbar .ab-start > .hist-redo,#appbar .ab-start > #redoBtn{order:3}' +
+          '#appbar .ab-start > #printBtn,#appbar .ab-start > #btnPrint,' +
+          '#appbar .ab-start > #btnPrintBar{order:4}' +
+          '#appbar .ab-end > *{order:9}' +
+          '#appbar .ab-end > #guideBtn,#appbar .ab-end > #btnGuide,' +
+          '#appbar .ab-end > #videoBtn,#appbar .ab-end > .guide-btn,' +
+          '#appbar .ab-end > .vid-pill{order:1}' +
+          '#appbar .ab-end > #refreshBtn,#appbar .ab-end > .refresh-btn{order:2}' +
+          '#appbar .ab-end > #langBtn,#appbar .ab-end > #btnLang,' +
+          '#appbar .ab-end > #langToggle,#appbar .ab-end > .lang-btn{order:3}' +
+          // The bar sits as wide as its buttons: the two groups next to each
+          // other instead of pinned to the far corners with a gap between.
+          '#appbar{justify-content:center!important;gap:10px!important}' +
+          // HAP's own tile rule is important and sits later in the page, so
+          // this style block is moved to the end of the body to win.
+          'html body #appbar .bar-tile,html body #appbar .hist-btn,' +
+          'html body #appbar .back-btn,html body #appbar .lang-btn,' +
+          'html body #appbar .guide-btn,html body #appbar .refresh-btn,' +
+          'html body #appbar .cbtn,html body #appbar .ab-item,' +
+          'html body #appbar #btnRefresh,html body #appbar .refresh-btn,' +
+          'html body #appbar .ab-round{' +
+          'width:34px!important;min-width:34px!important;' +
+          'height:34px!important;min-height:34px!important;' +
+          'border-radius:10px!important;padding:0!important;' +
+          'display:inline-flex!important;align-items:center!important;' +
+          'justify-content:center!important;flex:none!important;' +
+          'box-shadow:none!important;' +
+          // One tile for every control, so the bar reads as one row of the
+          // same thing instead of two tinted buttons among five bare icons.
+          'background:var(--fill,rgba(120,120,128,.12))!important;' +
+          'border:0!important;color:inherit!important}' +
+          'html body #appbar .bar-tile svg,html body #appbar .hist-btn svg,' +
+          'html body #appbar .back-btn svg,html body #appbar .lang-btn svg,' +
+          'html body #appbar .guide-btn svg,html body #appbar .refresh-btn svg,' +
+          'html body #appbar .cbtn svg,html body #appbar .ab-item svg{' +
+          'width:17px!important;height:17px!important}' +
+          'html body #appbar .bar-tile > span,' +
+          'html body #appbar .guide-btn > span,' +
+          'html body #appbar .lang-btn > span{display:none!important}';
         (document.head || document.documentElement).appendChild(hide);
+      } catch (e) {}
+      // Hiding by selector alone loses to a tool's own !important rule, so
+      // the theme and home buttons are also switched off on the element
+      // itself: an inline important beats any stylesheet.
+      try {
+        var GONE = '#themeBtn,#btnTheme,#themeToggle,.theme-btn,.theme-toggle,' +
+          '.esp-themebtn,#homeBtn,#btnHome,.home-btn';
+        function gone() {
+          var list = document.querySelectorAll(GONE);
+          for (var i = 0; i < list.length; i++) {
+            list[i].style.setProperty('display', 'none', 'important');
+            list[i].setAttribute('aria-hidden', 'true');
+          }
+        }
+        // Same box for every bar control in every tool. HAP draws its bar as
+        // round tiles and the rest as rounded squares; the page's own rules
+        // are important, so the box is set on the element itself.
+        var TILES = '#appbar .bar-tile,#appbar .cbtn,#appbar .ab-round,' +
+          '#appbar .ab-pill,#appbar .hist-btn,#appbar .back-btn,' +
+          '#appbar .lang-btn,#appbar .guide-btn,#appbar .refresh-btn,' +
+          '#appbar .ab-item';
+        function tiles() {
+          var list = document.querySelectorAll(TILES);
+          for (var i = 0; i < list.length; i++) {
+            var el = list[i];
+            var hasText = (el.textContent || '').trim().length > 0 &&
+              !el.querySelector('span:empty');
+            el.style.setProperty('width', hasText ? 'auto' : '34px', 'important');
+            el.style.setProperty('min-width', hasText ? '0' : '34px', 'important');
+            el.style.setProperty('height', '34px', 'important');
+            el.style.setProperty('min-height', '34px', 'important');
+            el.style.setProperty('border-radius', '10px', 'important');
+            el.style.setProperty('padding', hasText ? '0 10px' : '0', 'important');
+            var svg = el.querySelector('svg');
+            if (svg) {
+              svg.style.setProperty('width', '17px', 'important');
+              svg.style.setProperty('height', '17px', 'important');
+            }
+          }
+        }
+        function chrome() {
+          gone();
+          tiles();
+          try {
+            if (hide.parentNode !== document.body && document.body) {
+              document.body.appendChild(hide);
+            }
+          } catch (e) {}
+        }
+        document.addEventListener('DOMContentLoaded', chrome);
+        window.addEventListener('load', chrome);
+        setInterval(chrome, 800);
+      } catch (e) {}
+      // The language control is the same control in every tool now: the
+      // translate mark and the other language's name, like the converter
+      // page. Tools draw it as a globe with a bare "EN".
+      try {
+        var LANG = '#langBtn,#btnLang,#langToggle,.lang-btn,.lang-toggle';
+        var MARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+          'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
+          'aria-hidden="true"><path d="M4 5h9M8.5 5V3M11 5c0 4.2-2.9 7.7-7 9"/>' +
+          '<path d="M6.5 8.5c1 2.6 3.1 4.6 5.7 5.5"/>' +
+          '<path d="M13.5 21l4-10 4 10M15 17.6h5"/></svg>';
+        var NAMES = {'EN': 'English', 'en': 'English', 'AR': 'العربية',
+          'ar': 'العربية', 'ع': 'العربية', 'عربي': 'العربية'};
+        function langMark() {
+          // HAP keeps two copies of the button and moves one into the bar, so
+          // every match is marked, not only the first.
+          var list = document.querySelectorAll(LANG);
+          for (var k = 0; k < list.length; k++) {
+            var b = list[k];
+            var svg = b.querySelector('svg');
+            if (svg && !svg.getAttribute('data-ms-lang')) {
+              var box = document.createElement('span');
+              box.innerHTML = MARK;
+              var fresh = box.firstChild;
+              fresh.setAttribute('data-ms-lang', '1');
+              svg.parentNode.replaceChild(fresh, svg);
+            }
+            var span = b.querySelector('#langLabel,.lang-label,#langLbl,span');
+            if (!span) continue;
+            var t = (span.textContent || '').trim();
+            if (NAMES[t] && NAMES[t] !== t) span.textContent = NAMES[t];
+          }
+        }
+        document.addEventListener('DOMContentLoaded', langMark);
+        window.addEventListener('load', langMark);
+        document.addEventListener('click', function (e) {
+          if (e.target && e.target.closest && e.target.closest(LANG)) {
+            setTimeout(langMark, 30);
+            setTimeout(langMark, 250);
+          }
+        }, true);
+        setInterval(langMark, 1200);
       } catch (e) {}
       // Where a tool writes its theme, in the order tools actually do it: the
       // page element first, then the wrapper the ESP page themes itself

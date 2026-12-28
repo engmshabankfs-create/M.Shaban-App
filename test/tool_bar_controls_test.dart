@@ -22,4 +22,50 @@ void main() {
     }
     expect(js, contains('display:none!important'));
   });
+
+  // Items 5, 6, 7, 9 and 10 of the batch: one bar in every tool. The order,
+  // the back arrow, the language mark and the tile are all set from here so
+  // the five tools stop drawing five different bars.
+  test('the bar is ordered back, undo, redo, print | guide, refresh, language',
+      () {
+    final js = toolThemeScript;
+    for (final sel in const [
+      '#appbar .ab-start > #backBtn',
+      '#appbar .ab-start > .hist-undo',
+      '#appbar .ab-start > .hist-redo',
+      '#appbar .ab-start > #btnPrintBar',
+      '#appbar .ab-end > #guideBtn',
+      '#appbar .ab-end > #refreshBtn',
+      '#appbar .ab-end > #langBtn',
+    ]) {
+      expect(js, contains(sel), reason: '$sel keeps its place');
+    }
+    expect(js, contains('order:1'));
+    expect(js, contains('order:4'));
+  });
+
+  test('the back button is the arrow alone', () {
+    expect(toolThemeScript, contains('#backLabel{display:none!important}'));
+  });
+
+  test('the language control carries the translate mark and a full name', () {
+    final js = toolThemeScript;
+    expect(js, contains('data-ms-lang'));
+    expect(js, contains("'EN': 'English'"));
+    expect(js, contains("'عربي': 'العربية'"));
+  });
+
+  test('every bar control gets the same box', () {
+    final js = toolThemeScript;
+    expect(js, contains('html body #appbar .lang-btn'));
+    expect(js, contains('border-radius:10px!important'));
+    expect(js, contains('width:34px!important'));
+  });
+
+  test('the home button is switched off on the element, not only by selector',
+      () {
+    // A tool's own !important rule beat the injected stylesheet once already.
+    expect(toolThemeScript,
+        contains("setProperty('display', 'none', 'important')"));
+  });
 }

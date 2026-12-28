@@ -563,7 +563,7 @@ html[dir="rtl"]{--chat-shift:-105%}
 .chat-fab svg{width:22px;height:22px;display:block;flex-shrink:0}
 .chat-fab:active{transform:scale(.96);opacity:.92}
 .chat-fab:focus-visible{box-shadow:0 6px 18px rgba(0,122,255,.28),0 0 0 3px var(--focus-ring)}
-.chat-scrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.34);opacity:0;pointer-events:none;transition:opacity .28s ease}
+.chat-scrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.34);opacity:0;pointer-events:none;transition:none}
 html[data-theme="dark"] .chat-scrim{background:rgba(0,0,0,.55)}
 .chat-scrim.show{opacity:1;pointer-events:auto}
 .chat{
@@ -573,7 +573,7 @@ html[data-theme="dark"] .chat-scrim{background:rgba(0,0,0,.55)}
   border-start-start-radius:18px;border-end-start-radius:18px;
   box-shadow:0 0 0 1px var(--separator),0 18px 50px rgba(0,0,0,.18);
   transform:translate3d(var(--chat-shift),0,0);
-  transition:transform .34s cubic-bezier(.32,.72,0,1), background .3s ease;
+  transition:background .3s ease; contain:layout paint;
   pointer-events:none;overflow:hidden;
 }
 .chat.open{transform:translate3d(0,0,0);pointer-events:auto}
@@ -2321,7 +2321,7 @@ function typing(){
 function openChat(){
   chat.classList.add("open");scrim.classList.add("show");document.body.classList.add("chat-open");
   fab.setAttribute("aria-expanded","true");chat.setAttribute("aria-hidden","false");
-  setTimeout(function(){try{input.focus()}catch(e){}},320);
+  try{input.focus({preventScroll:true})}catch(e){try{input.focus()}catch(e2){}}
 }
 function closeChat(){
   chat.classList.remove("open");scrim.classList.remove("show");document.body.classList.remove("chat-open");
