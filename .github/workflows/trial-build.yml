@@ -1,0 +1,835 @@
+name: trial build (no release)
+on:
+  push:
+    branches: [ trial-1345 ]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Refuse to ship a version that is already published
+        # The app only offers an update when the release notes name a higher
+        # version than the one it was built with, so a build that repeats the
+        # published version would reach nobody. Stop here instead of shipping it.
+        run: |
+          set -euo pipefail
+          current=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')
+          published=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/${{ github.repository }}/releases/tags/apk-latest" \
+            | python3 -c 'import json,re,sys; body=(json.load(sys.stdin).get("body") or ""); m=re.search(r"version:\s*v?([0-9]+(?:\.[0-9]+)*)", body, re.I); print(m.group(1) if m else "")' || true)
+          echo "pubspec version:   $current"
+          echo "published version: ${published:-<none>}"
+          python3 - "$current" "${published:-}" <<'PYEOF'
+          import sys
+          def parts(v):
+              return [int(p) for p in v.split('.') if p != '']
+          cur = parts(sys.argv[1])
+          pub = parts(sys.argv[2]) if sys.argv[2] else []
+          cur += [0] * (3 - len(cur))
+          pub += [0] * (3 - len(pub))
+          if pub and cur[:3] <= pub[:3]:
+              print(f"::error::pubspec version {sys.argv[1]} is not newer than the published {sys.argv[2]}. Bump 'version:' in pubspec.yaml or the in-app updater will not see this build.")
+              sys.exit(1)
+          print("version is newer than the published one")
+          PYEOF
+
+      - name: Bundle the web tools
+        # The five web tools are his own pages on his site. They are fetched
+        # here, at build time, so the repo stays light and the app always
+        # carries exactly what the site serves. tools_manifest.txt lists every
+        # file; the icons folders and the extra pages behind the launchers are
+        # included, so nothing 404s inside the app.
+        run: |
+          set -euo pipefail
+          BASE="https://engmshabankfs-create.github.io/M.Shaban/calculators"
+          count=0
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            mkdir -p "assets/tools/$(dirname "$f")"
+            curl -fsSL --retry 3 --max-time 120 "$BASE/$f" -o "assets/tools/$f"
+            test -s "assets/tools/$f" || { echo "empty file: $f"; exit 1; }
+            case "$f" in
+              *.html) head -c 15 "assets/tools/$f" | grep -qi '<!doctype html>' \
+                        || { echo "not an html page: $f"; exit 1; } ;;
+            esac
+            count=$((count + 1))
+          done < tools_manifest.txt
+          echo "bundled $count tool files"
+          sha256sum assets/tools/*/index.html
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate the Android project files
+        run: flutter create --platforms=android --org com.mshaban --project-name m_shaban_app .
+
+      - name: Compile SDK and Java desugaring for the notification plugins
+        # flutter_local_notifications compiles against Android SDK 37 and
+        # brings androidx.core 1.19.0, which AGP refuses to link into an app
+        # built with anything lower; it also needs Java library desugaring,
+        # which the generated project leaves off. Both are set here, on the
+        # project files the step above generated. Nothing else in the build
+        # changes: targetSdk stays as Flutter sets it, so the app's runtime
+        # behaviour on the phone is exactly what it was.
+        run: |
+          set -euo pipefail
+          f=android/app/build.gradle.kts
+          test -s "$f" || { echo "::error::$f not found"; exit 1; }
+          python3 - "$f" <<'PYEOF'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          s = s.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 37")
+          s = s.replace("    compileOptions {\n",
+                        "    compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n", 1)
+          if "coreLibraryDesugaring(" not in s:
+              s = s.replace(
+                  "flutter {\n",
+                  'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")\n}\n\nflutter {\n',
+                  1)
+          p.write_text(s)
+          PYEOF
+          grep -q 'compileSdk = 37' "$f" || { echo "::error::compileSdk was not raised to 37"; exit 1; }
+          grep -q 'isCoreLibraryDesugaringEnabled = true' "$f" || { echo "::error::desugaring was not enabled"; exit 1; }
+          grep -q 'desugar_jdk_libs:2.1.5' "$f" || { echo "::error::the desugar library was not added"; exit 1; }
+          sed -n '1,45p' "$f"
+
+      - name: Firebase wiring for push
+        # google-services.json is the project's own client config (it ships in
+        # every APK by design); the plugin reads it and writes the project id
+        # into the build. Without the plugin, Firebase.initializeApp has
+        # nothing to read and no device token is ever issued.
+        run: |
+          set -euo pipefail
+          test -s ci/google-services.json || { echo "::error::ci/google-services.json is missing"; exit 1; }
+          cp ci/google-services.json android/app/google-services.json
+          python3 - <<'PYEOF'
+          import pathlib
+          st = pathlib.Path('android/settings.gradle.kts')
+          s = st.read_text()
+          if 'com.google.gms.google-services' not in s:
+              s = s.replace(
+                  'id("dev.flutter.flutter-plugin-loader") version "1.0.0"',
+                  'id("dev.flutter.flutter-plugin-loader") version "1.0.0"\n'
+                  '    id("com.google.gms.google-services") version "4.4.3" apply false',
+                  1)
+              st.write_text(s)
+          app = pathlib.Path('android/app/build.gradle.kts')
+          a = app.read_text()
+          if 'com.google.gms.google-services' not in a:
+              a = a.replace(
+                  'id("dev.flutter.flutter-gradle-plugin")',
+                  'id("dev.flutter.flutter-gradle-plugin")\n'
+                  '    id("com.google.gms.google-services")',
+                  1)
+          # Firebase Messaging needs API 23; the generated project asks for
+          # whatever Flutter's default is, which can be lower.
+          a = a.replace('minSdk = flutter.minSdkVersion',
+                        'minSdk = maxOf(flutter.minSdkVersion, 23)')
+          app.write_text(a)
+          PYEOF
+          grep -q 'google-services' android/settings.gradle.kts \
+            || { echo "::error::the google-services plugin is not declared in settings.gradle.kts"; exit 1; }
+          grep -q 'google-services' android/app/build.gradle.kts \
+            || { echo "::error::the google-services plugin is not applied to the app"; exit 1; }
+          grep -q 'maxOf(flutter.minSdkVersion, 23)' android/app/build.gradle.kts \
+            || { echo "::error::minSdk was not raised to 23 for Firebase Messaging"; exit 1; }
+          python3 -c "import json;d=json.load(open('android/app/google-services.json'));print('firebase project:',d['project_info']['project_id'],'package:',d['client'][0]['client_info']['android_client_info']['package_name'])"
+
+      - name: App name, install permission and template cleanup
+        run: |
+          set -euo pipefail
+          m=android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="M.Shaban"/' "$m"
+          # A launcher that asks for a round icon - the recents card on some
+          # phones asks for exactly that - gets his mark instead of falling back
+          # to the system's own default. It goes on the application, and the
+          # activity inherits it.
+          #
+          # The activity used to carry its own copy of both, on the belief that
+          # the recents card reads the activity's icon. With both declared, the
+          # recents card on his phone showed the system's default robot while
+          # the launcher showed his mark; the staff app, which declares neither
+          # on its activity, showed the mark in the same place. One override,
+          # two surfaces, two results: the activity inherits now.
+          sed -i 's|android:icon="@mipmap/ic_launcher"|android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"|' "$m"
+          grep -c 'android:roundIcon' "$m" | grep -qx 1 \
+            || { echo "::error::the round icon must be declared once, on the application only"; exit 1; }
+          grep -c 'android:icon=' "$m" | grep -qx 1 \
+            || { echo "::error::only the application may declare an icon; the activity inherits it"; exit 1; }
+          # The app installs the APK it downloads itself, which Android only
+          # allows with this permission. The content:// URI it hands over comes
+          # from the app's own FileProvider, declared further down.
+          sed -i 's|xmlns:android="http://schemas.android.com/apk/res/android"|xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"|' "$m"
+          # The lesson player serves the video from a loopback HTTP server.
+          # A network security config shipped by a dependency forbids cleartext
+          # outright, and that file OVERRIDES android:usesCleartextTraffic - so
+          # the app ships its own config that allows cleartext to the loopback
+          # address only, and everything else stays https-only. It has its own
+          # resource name so it cannot collide with the dependency's file.
+          cfg=android/app/src/main/res/xml/ms_loopback_nsc.xml
+          mkdir -p "$(dirname "$cfg")"
+          cat > "$cfg" <<'MSNSC'
+          <?xml version="1.0" encoding="utf-8"?>
+          <network-security-config>
+              <base-config cleartextTrafficPermitted="false" />
+              <domain-config cleartextTrafficPermitted="true">
+                  <domain includeSubdomains="false">127.0.0.1</domain>
+                  <domain includeSubdomains="false">localhost</domain>
+              </domain-config>
+          </network-security-config>
+          MSNSC
+          echo "loopback config:"; cat "$cfg"; wc -c "$cfg"
+          sed -i 's|<application|<application android:networkSecurityConfig="@xml/ms_loopback_nsc" android:usesCleartextTraffic="true"|' "$m"
+          grep -q 'networkSecurityConfig' "$m" || { echo '::error::networkSecurityConfig was not injected'; exit 1; }
+          sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />\n\n    <application|' "$m"
+          # The battery exemption can only be asked for with the system dialog
+          # when this permission is declared.
+          sed -i 's|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />|' "$m"
+          grep -q 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS' "$m" \
+            || { echo "::error::REQUEST_IGNORE_BATTERY_OPTIMIZATIONS is missing - the exemption dialog cannot open"; exit 1; }
+          # The system installer reads the update from here: the APK is handed
+          # over as a content:// URI, so the phone's own installer runs the
+          # install - the path that works with a fingerprint and with a PIN
+          # alike. The session path is gone from the flow for that reason.
+          mkdir -p android/app/src/main/res/xml
+          cat > android/app/src/main/res/xml/updates_paths.xml <<'MSUP'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <files-path name="updates" path="updates/" />
+          </paths>
+          MSUP
+          # The application tag spans several lines in the Flutter template,
+          # so the provider goes in just before the closing tag: where it lands
+          # does not depend on how the opening tag is laid out.
+          sed -i 's|</application>|        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/updates_paths" /></provider>\n    </application>|' "$m"
+          test "$(grep -c 'androidx.core.content.FileProvider' "$m")" = 1 \
+            || { echo "::error::the update cannot be handed to the system installer: no FileProvider"; exit 1; }
+          # Declared is not enough: the provider has to sit inside <application>
+          # or the system installer has no content:// URI to read.
+          python3 - "$m" <<'MSCHK'
+          import sys
+          x = open(sys.argv[1]).read()
+          body = x.split('<application', 1)[1].split('</application>', 1)[0]
+          if 'androidx.core.content.FileProvider' not in body:
+              sys.exit('the FileProvider is not inside <application>')
+          print('provider inside application: yes')
+          MSCHK
+          grep -n 'REQUEST_INSTALL_PACKAGES\|xmlns:tools' "$m"
+          # The launch window is the first thing Android draws, before Flutter's
+          # first frame. Left at the template's theme background it flashed
+          # white for a moment on every cold start, so it takes the opening
+          # screen's own colour: near-white in light, black in dark.
+          # No colours.xml here on purpose: flutter_launcher_icons writes its
+          # own into that file, and a second <resources> root broke the merge.
+          # The launch window takes the colour inline instead.
+          for d in drawable drawable-v21 drawable-night drawable-night-v21; do
+            mkdir -p "android/app/src/main/res/$d"
+          done
+          # The notification's status-bar icon: one white silhouette on a clear
+          # background. Android 8 and later draws only that shape, so the colour
+          # launcher icon came out as a grey blob in the shade.
+          cp assets/ic_notification.png android/app/src/main/res/drawable/ic_notification.png
+          # ImageMagick is not on the Linux runner (the Windows job has it), so
+          # the check is the file's own signature: a copy that is not a PNG is a
+          # notification with no icon.
+          head -c 8 android/app/src/main/res/drawable/ic_notification.png \
+            | od -An -tx1 | tr -d ' \n' | grep -qi '^89504e470d0a1a0a$' \
+            || { echo "::error::ic_notification.png is not a PNG"; exit 1; }
+          echo "notification icon: $(wc -c < android/app/src/main/res/drawable/ic_notification.png) bytes"
+          # The icon is named only from Dart (kNotificationIcon) and from the
+          # send payload, and the release build shrinks resources: a name that
+          # nothing in the manifest or the XML refers to is dropped, and the
+          # notification then shows the launcher icon. 1.3.12 shipped exactly
+          # that way. This meta-data is the reference that keeps it, and it is
+          # also what Android reads for a notification the system draws itself,
+          # so one line fixes the icon and the shrinking together.
+          sed -i 's|</application>|        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_notification" />\n    </application>|' "$m"
+          grep -q 'default_notification_icon' "$m" \
+            || { echo "::error::the notification icon is not named in the manifest, so the build will shrink it away"; exit 1; }
+          # Belt and braces: an explicit keep rule, so the resource survives
+          # even if that reference is ever dropped.
+          mkdir -p android/app/src/main/res/raw
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_notification" />' > android/app/src/main/res/raw/keep.xml
+          cat android/app/src/main/res/raw/keep.xml
+          # A literal colour in android:drawable is rejected from v21 on, so the
+          # window background is a plain rectangle shape filled with the colour.
+          for d in drawable drawable-v21; do
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item>' '        <shape android:shape="rectangle">' '            <solid android:color="#FAFAFB" />' '        </shape>' '    </item>' '</layer-list>' > "android/app/src/main/res/$d/launch_background.xml"
+          done
+          for d in drawable-night drawable-night-v21; do
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item>' '        <shape android:shape="rectangle">' '            <solid android:color="#000000" />' '        </shape>' '    </item>' '</layer-list>' > "android/app/src/main/res/$d/launch_background.xml"
+          done
+          # A plain dark shape for the app's own dark launch, used when the
+          # theme he runs is dark while the phone is light.
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">' '    <item>' '        <shape android:shape="rectangle">' '            <solid android:color="#000000" />' '        </shape>' '    </item>' '</layer-list>' > android/app/src/main/res/drawable/launch_background_dark.xml
+          # Both themes are written here rather than patched, so the colours are
+          # fixed whatever the template ships. LaunchThemeDark is what
+          # MainActivity picks when the app itself is in its dark theme, which
+          # is why a dark app no longer opens on a white screen while the phone
+          # is in light mode.
+          for f in values values-v31; do mkdir -p "android/app/src/main/res/$f"; done
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '        <item name="android:windowSplashScreenBackground">#FAFAFB</item>' '    </style>' '    <style name="LaunchThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '        <item name="android:windowSplashScreenBackground">#000000</item>' '    </style>' '    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '    <style name="NormalThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '    </style>' '</resources>' > android/app/src/main/res/values/styles.xml
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowSplashScreenBackground">#FAFAFB</item>' '        <item name="android:windowSplashScreenAnimationDuration">0</item>' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '    <style name="LaunchThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowSplashScreenBackground">#000000</item>' '        <item name="android:windowSplashScreenAnimationDuration">0</item>' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '    </style>' '    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background</item>' '    </style>' '    <style name="NormalThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '    </style>' '</resources>' > android/app/src/main/res/values-v31/styles.xml
+          # The phone itself in dark mode takes the dark pair as well.
+          for f in values-night values-night-v31; do mkdir -p "android/app/src/main/res/$f"; done
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '        <item name="android:windowSplashScreenBackground">#000000</item>' '    </style>' '    <style name="LaunchThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '        <item name="android:windowSplashScreenBackground">#000000</item>' '    </style>' '    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '    </style>' '    <style name="NormalThemeDark" parent="@android:style/Theme.Black.NoTitleBar">' '        <item name="android:windowBackground">@drawable/launch_background_dark</item>' '    </style>' '</resources>' > android/app/src/main/res/values-night/styles.xml
+          cp android/app/src/main/res/values-night/styles.xml android/app/src/main/res/values-night-v31/styles.xml
+          sed -i 's|windowSplashScreenBackground">#000000|windowSplashScreenBackground">#000000</item><item name="android:windowSplashScreenAnimationDuration">0|' android/app/src/main/res/values-night-v31/styles.xml
+          rm -f test/widget_test.dart
+
+      - name: Materialise the signing key
+        # The keystore is a repository secret now, not a file in the tree: a
+        # public repo with its signing key inside it hands anyone the ability
+        # to sign an update that installs over his. The secret is decoded into
+        # the runner's temp folder, and key.properties is written to point at
+        # it, so nothing about the build changes except where the file lives.
+        # Until the two tracked files are removed, a missing secret falls back
+        # to them and says so out loud; once they are gone, this fails instead.
+        run: |
+          set -euo pipefail
+          echo "keystore secret present: ${{ secrets.RELEASE_KEYSTORE_B64 != '' }}"
+          echo "password secret present: ${{ secrets.RELEASE_KEY_PASSWORD != '' }}"
+          if [ -n "${{ secrets.RELEASE_KEYSTORE_B64 }}" ] && [ -n "${{ secrets.RELEASE_KEY_PASSWORD }}" ]; then
+            keydir="${RUNNER_TEMP}/signing"
+            mkdir -p "$keydir"
+            printf '%s' "${{ secrets.RELEASE_KEYSTORE_B64 }}" | base64 -d > "$keydir/mshaban-release.jks"
+            test -s "$keydir/mshaban-release.jks" || { echo "::error::the keystore secret did not decode to a file"; exit 1; }
+            keytool -list -keystore "$keydir/mshaban-release.jks" -storepass "${{ secrets.RELEASE_KEY_PASSWORD }}" > /dev/null \
+              || { echo "::error::the keystore secret does not open with the password secret"; exit 1; }
+            keytool -list -v -keystore "$keydir/mshaban-release.jks" -storepass "${{ secrets.RELEASE_KEY_PASSWORD }}" \
+              | grep -E 'SHA256:|Alias name:' | sed 's/^ *//'
+            cat > key.properties <<PROPS
+          storePassword=${{ secrets.RELEASE_KEY_PASSWORD }}
+          keyPassword=${{ secrets.RELEASE_KEY_PASSWORD }}
+          keyAlias=mshaban
+          storeFile=$keydir/mshaban-release.jks
+          PROPS
+            echo "signing from the repository secret"
+          else
+            echo "::warning::the release secrets are not set yet - falling back to the tracked keystore"
+            test -f android_build_key.jks || { echo "::error::the release secrets are missing and the tracked keystore is gone: there is nothing to sign with"; exit 1; }
+          fi
+
+      - name: Release signing
+        run: bash ci_signing.sh
+
+      - name: Launch theme from the app's own choice
+        # ci_signing.sh rewrites MainActivity to a plain FlutterFragmentActivity,
+        # so the theme choice is written after it: the activity reads the flag
+        # the app stores and picks the matching launch theme, which is what
+        # keeps Android 12's own splash from being white in a dark app.
+        run: |
+          set -euo pipefail
+          kt=$(find android/app/src/main/kotlin -name MainActivity.kt | head -1)
+          test -n "$kt" || { echo "::error::MainActivity.kt not found"; exit 1; }
+          printf '%s\n' 'package com.mshaban.m_shaban_app' '' 'import androidx.core.content.FileProvider' 'import android.content.Intent' 'import android.media.AudioAttributes' 'import android.media.AudioManager' 'import android.os.Build' 'import android.os.Bundle' 'import android.view.WindowManager' 'import io.flutter.embedding.android.FlutterFragmentActivity' 'import io.flutter.embedding.engine.FlutterEngine' 'import io.flutter.plugin.common.MethodChannel' '' 'class MainActivity : FlutterFragmentActivity() {' '' '    // The update is handed to the phone s own installer as a content:// URI,' '    // so the system runs the install: it works with a fingerprint and with a' '    // PIN alike, and the system s own message is what the app shows when it' '    // refuses. Nothing here holds the install open.' '    override fun onCreate(savedInstanceState: Bundle?) {' '        // Which theme the app runs in is written by Flutter before it draws.' '        // Reading it here lets the launch window and Android 12 s own splash' '        // take the same colour, so nothing white appears before the intro.' '        val dark = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)' '            .getBoolean("flutter.ms_dark", false)' '        setTheme(if (dark) R.style.LaunchThemeDark else R.style.LaunchTheme)' '        super.onCreate(savedInstanceState)' '        // The app is capturable; only the lesson player is not. FLAG_SECURE' '        // is set and cleared from Dart while that one screen is open, so a' '        // screenshot of the tools, the catalogue or the settings works and' '        // the video still cannot be taken.' '        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {' '            // Internal audio capture gets silence: a recorder that grabs the' '            // device audio records nothing of the lesson.' '            val am = getSystemService(AUDIO_SERVICE) as AudioManager' '            am.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)' '        }' '    }' '' '    // The app updates itself, and which APK to download depends on what this' '    // phone can run: Build.SUPPORTED_ABIS is Android s own answer, most' '    // preferred first. Read here and handed to Dart, never guessed.' '    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {' '        super.configureFlutterEngine(flutterEngine)' '        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "m.shaban/abi")' '            .setMethodCallHandler { call, result ->' '                if (call.method == "supportedAbis") {' '                    result.success(Build.SUPPORTED_ABIS.toList())' '                } else if (call.method == "installedSplits") {' '                    // Whether this copy came from split APKs: the update flow' '                    // asks before it hands a single APK to the installer.' '                    // Read by reflection on purpose: the split-name fields' '                    // move between SDK levels, and a build that cannot see a' '                    // constant must not fail over a question this small.' '                    try {' '                        val ai = packageManager.getApplicationInfo(packageName, 0)' '                        val names = ai.javaClass.getField("splitNames").get(ai) as? Array<*>' '                        result.success(names?.mapNotNull { it as? String } ?: emptyList<String>())' '                    } catch (e: Exception) {' '                        result.success(emptyList<String>())' '                    }' '                } else if (call.method == "notificationSettings") {' '                    // The switch the app cannot flip itself: once a student has refused the permission, only this screen can give it back.' '                    try {' '                        startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)' '                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        result.success(false)' '                    }' '                } else if (call.method == "batterySettings") {' '                    // The system screen where this app can be exempted from' '                    // battery optimisation. Opened from Settings, never' '                    // asked for silently.' '                    try {' '                        startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        result.success(false)' '                    }' '                } else if (call.method == "batteryExempt") {' '                    // Doze only: the task killers some phones add are not in this answer.' '                    try {' '                        val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager' '                        result.success(pm.isIgnoringBatteryOptimizations(packageName))' '                    } catch (e: Exception) {' '                        result.success(null)' '                    }' '                } else if (call.method == "batteryRequest") {' '                    // The system s own one-tap exemption dialog for this app.' '                    try {' '                        startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)' '                            .setData(android.net.Uri.parse("package:" + packageName)))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        result.success(false)' '                    }' '                } else if (call.method == "manufacturer") {' '                    result.success(android.os.Build.MANUFACTURER)' '                } else if (call.method == "autostartSettings") {' '                    // No API and no dialog exists for this switch; the screen is the most any app can do.' '                    try {' '                        startActivity(android.content.Intent().setComponent(android.content.ComponentName(' '                            "com.miui.securitycenter",' '                            "com.miui.permcenter.autostart.AutoStartManagementActivity")))' '                        result.success(true)' '                    } catch (e: Exception) {' '                        try {' '                            startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)' '                                .setData(android.net.Uri.parse("package:" + packageName)))' '                            result.success(true)' '                        } catch (e2: Exception) {' '                            result.success(false)' '                        }' '                    }' '                } else if (call.method == "captureLock") {' '                    // The player asks for the lock when it opens and gives it back when it closes. On the UI thread: window flags are not thread safe.' '                    val on = call.argument<Boolean>("on") ?: false' '                    runOnUiThread {' '                        if (on) {' '                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)' '                        } else {' '                            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)' '                        }' '                    }' '                    result.success(true)' '                } else if (call.method == "installApk") {' '                    // The APK goes to the phone'"'"'s own installer as a content://' '                    // URI: the system runs the install, so it works with a' '                    // fingerprint and with a PIN alike. The session path is gone' '                    // from the flow - that is the one that failed at the PIN' '                    // step with a status nobody could read.' '                    val path = call.argument<String>("path")' '                    if (path == null || path.isEmpty()) {' '                        result.error("no_path", "installApk needs the APK path", null)' '                    } else {' '                        Thread {' '                            try {' '                                val dir = java.io.File(filesDir, "updates")' '                                dir.mkdirs()' '                                val staged = java.io.File(dir, "update.apk")' '                                java.io.File(path).copyTo(staged, overwrite = true)' '                                val uri = FileProvider.getUriForFile(' '                                    this, packageName + ".updates", staged)' '                                val view = Intent(Intent.ACTION_VIEW)' '                                    .setDataAndType(uri, "application/vnd.android.package-archive")' '                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)' '                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)' '                                startActivity(view)' '                                runOnUiThread { result.success(true) }' '                            } catch (e: Exception) {' '                                runOnUiThread { result.error("install_failed", e.message ?: e.toString(), null) }' '                            }' '                        }.start()' '                    }' '                } else {' '                    result.notImplemented()' '                }' '            }' '    }' '}' > "$kt"
+          grep -q 'LaunchThemeDark' "$kt" || { echo "::error::MainActivity not patched"; exit 1; }
+          grep -q 'captureLock' "$kt" || { echo "::error::the player cannot ask for the screenshot lock"; exit 1; }
+          grep -q 'FileProvider.getUriForFile' "$kt" \
+            || { echo "::error::the app cannot install its own update: nothing publishes a content:// URI for it"; exit 1; }
+          grep -q 'application/vnd.android.package-archive' "$kt" \
+            || { echo "::error::the app cannot install its own update: the installer is not opened with the APK type"; exit 1; }
+          grep -q 'Intent.ACTION_VIEW' "$kt" \
+            || { echo "::error::the app cannot install its own update: the system installer is never opened"; exit 1; }
+          # The lock belongs to the player alone: exactly one place sets it, and
+          # a second one (a blanket addFlags in onCreate) makes the whole app
+          # uncapturable again.
+          flag_count=$(grep -c 'window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)' "$kt" || true)
+          [ "$flag_count" = "1" ] \
+            || { echo "::error::FLAG_SECURE must be set in exactly one place, by the player; found $flag_count"; exit 1; }
+          # The recents card draws the icon in its own header from the task
+          # description. With none it falls back to Android's default robot,
+          # whatever the launcher entry looks like - which is exactly what he
+          # saw. This puts his mark in the description, read from the round
+          # mipmap (a real bitmap: on API 26+ the square ic_launcher is the
+          # adaptive xml, and decoding that gives nothing).
+          python3 - "$kt" <<'PYEOF'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          if "setTaskDescription" not in s:
+              s = s.replace(
+                  "import android.os.Bundle",
+                  "import android.app.ActivityManager\n"
+                  "import android.graphics.BitmapFactory\n"
+                  "import android.util.Log\n"
+                  "import android.os.Bundle", 1)
+              anchor = "        super.onCreate(savedInstanceState)\n"
+              task = (anchor +
+                      "        // The header icon of the recents card comes from here.\n"
+                      "        try {\n"
+                      "            val mark = BitmapFactory.decodeResource(\n"
+                      "                resources, R.mipmap.ic_launcher_round)\n"
+                      "                ?: BitmapFactory.decodeResource(\n"
+                      "                    resources, R.mipmap.ic_launcher)\n"
+                      "            if (mark != null) {\n"
+                      "                setTaskDescription(\n"
+                      "                    ActivityManager.TaskDescription(\"M.Shaban\", mark))\n"
+                      "            }\n"
+                      "            // Says which branch ran: the next build's logcat then proves\n"
+                      "            // whether the mark decoded or the recents header fell back.\n"
+                      "            Log.i(\"MShaban\", \"task icon: mark=\" + (mark != null))\n"
+                      "        } catch (e: Exception) {\n"
+                      "            // A header icon is never worth failing the app over.\n"
+                      "        }\n")
+              s = s.replace(anchor, task, 1)
+              p.write_text(s)
+          PYEOF
+          grep -q 'setTaskDescription' "$kt" || { echo "::error::the recents header icon is not set"; exit 1; }
+          grep -q 'ic_launcher_round' "$kt" || { echo "::error::the recents header icon is not the app's mark"; exit 1; }
+          grep -q 'ALLOW_CAPTURE_BY_NONE' "$kt" || { echo "::error::internal audio capture is not blocked"; exit 1; }
+          grep -q 'SUPPORTED_ABIS' "$kt" || { echo "::error::MainActivity has no ABI channel"; exit 1; }
+          for f in values values-night values-v31 values-night-v31; do
+            grep -q 'windowBackground' "android/app/src/main/res/$f/styles.xml" || { echo "::error::$f/styles.xml lost the window background"; exit 1; }
+          done
+          grep -q 'windowSplashScreenBackground' android/app/src/main/res/values-v31/styles.xml || { echo "::error::no Android 12 splash colour"; exit 1; }
+          grep -q 'LaunchThemeDark' android/app/src/main/res/values-v31/styles.xml || { echo "::error::no dark launch theme"; exit 1; }
+
+      - name: Signing certificate fingerprints
+        # Google sign-in needs the SHA-1 (and SHA-256) of the key the release is
+        # signed with, registered in Firebase. They are public values; the
+        # passwords they come with never leave key.properties.
+        run: |
+          set -euo pipefail
+          alias=$(grep '^keyAlias=' key.properties | cut -d= -f2)
+          store=$(grep '^storePassword=' key.properties | cut -d= -f2)
+          # The keystore is not in the tree: key.properties names where it is,
+          # and that is the file to read. A hardcoded path here failed the build
+          # the first time the file moved out of the repository.
+          ks=$(sed -n 's/^storeFile=//p' key.properties | tr -d '\r')
+          test -f "$ks" || { echo "::error::the keystore key.properties names is not there: $ks"; exit 1; }
+          out=$(keytool -list -v -keystore "$ks" -alias "$alias" -storepass "$store" 2>/dev/null)
+          echo "$out" | grep -E 'SHA1:|SHA256:' || true
+          echo "$out" | grep 'SHA1:' | sed 's/^ *//' | while IFS= read -r l; do echo "::warning title=sha1::$l"; done
+          echo "$out" | grep 'SHA256:' | sed 's/^ *//' | while IFS= read -r l; do echo "::warning title=sha256::$l"; done
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Patch the webview plugin for AGP 9
+        # AGP 9 refuses getDefaultProguardFile('proguard-android.txt'), which
+        # flutter_inappwebview_android still uses, and wants a current
+        # compileSdk. Patch the plugin in the pub cache before the build.
+        run: |
+          set -euo pipefail
+          f=$(ls -d "$HOME"/.pub-cache/hosted/pub.dev/flutter_inappwebview_android-*/android/build.gradle | head -1)
+          test -n "$f" || { echo "webview plugin build.gradle not found"; exit 1; }
+          echo "patching $f"
+          sed -i \
+            -e "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g" \
+            -e "s/compileSdk 34/compileSdk 36/g" \
+            "$f"
+          grep -n 'compileSdk\|proguard-android' "$f"
+
+      - name: Analyse and report problems
+        # A compile error otherwise only says "exit code 1" in a public repo's
+        # annotations. This turns the analyzer's own lines into annotations, so
+        # the failure is readable without the log.
+        run: |
+          set +e
+          out=$(flutter analyze 2>&1)
+          echo "$out" | tail -60
+          echo "$out" | grep -E '(error|warning) •' | head -15 | while IFS= read -r line; do
+            echo "::error title=analyse::$line"
+          done
+          exit 0
+
+      - name: Check the bundled tools
+        run: flutter test test/tool_assets_test.dart
+
+      - name: Run the tests that pin push and the account
+        # These hold the promises the app makes about a device's token - what a
+        # refused write and a missing session each look like - and the rules a
+        # subscription and a profile write follow. They run in the build so a
+        # change that breaks one cannot reach a release.
+        run: |
+          flutter test test/push_token_test.dart
+          flutter test test/subscription_expiry_test.dart
+          flutter test test/profile_write_test.dart
+          flutter test test/notifications_local_test.dart
+
+      - name: Run the tests that keep the app working with no connection
+        # Three promises: the update is handed to the phone's own installer,
+        # the file it downloaded is kept for the next attempt, and a phone with
+        # no signal still opens the section and plays a lesson it already had
+        # the key for, for four days after the last check that succeeded.
+        run: |
+          v=$(grep '^version:' pubspec.yaml | cut -d' ' -f2 | cut -d'+' -f1)
+          flutter test test/update_install_test.dart --dart-define=APP_VERSION=$v
+          flutter test test/subscription_offline_test.dart
+          flutter test test/notices_clear_test.dart
+          flutter test test/player_expiry_test.dart
+          flutter test test/tool_transfer_test.dart
+
+      - name: Run the tests that hold the 1.3.42 fixes
+        # Two promises: a mandatory update window cannot be walked out of with
+        # «تحميل خارجي», and an account with nothing open still sees the whole
+        # shelf - every course, none of them open, with the way to renew.
+        run: flutter test test/fix142_shots_test.dart
+
+      - name: Prepare the launcher icon
+        # Android takes the light artwork he asked for: assets/logo.png, the mark
+        # on white, with the white knocked out for the adaptive foreground and a
+        # white background colour behind it. It was built from assets/logo_dark.png
+        # on a #1C1C1E plate, which made the launcher icon read as a black tile.
+        # The white is only knocked out of the foreground, so the mark keeps its
+        # own colours; the plate is a colour, which is what keeps the mark whole
+        # whatever shape the launcher picks.
+        #
+        # Windows keeps the dark picture it already had: assets/logo_dark.png on
+        # the app's #1C1C1E, turned into a multi-size .ico.
+        run: |
+          set -euo pipefail
+          src=assets/logo.png
+          dark=assets/logo_dark.png
+          test -s "$src" || { echo "::error::missing $src"; exit 1; }
+          test -s "$dark" || { echo "::error::missing $dark"; exit 1; }
+          if ! command -v convert >/dev/null; then
+            echo "installing ImageMagick"
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq imagemagick
+          fi
+          command -v convert >/dev/null || { echo "::error::ImageMagick is not available"; exit 1; }
+          mkdir -p assets/generated
+          # adaptive foreground: the mark alone with its white background knocked
+          # out, inside the 66% safe zone
+          convert "$src" -fuzz 3% -transparent white \
+            -resize 640x640 -background none -gravity center -extent 1024x1024 \
+            PNG32:assets/generated/icon_fg.png
+          # legacy square: the light artwork itself, the white icon
+          convert "$src" -resize 512x512 PNG24:assets/generated/icon_square.png
+          # Windows: the dark plate, unchanged
+          convert "$dark" -resize 640x640 -background '#1C1C1E' -gravity center \
+            -extent 1024x1024 PNG24:assets/generated/icon_full.png
+          convert assets/generated/icon_full.png -define icon:auto-resize=256,128,96,64,48,40,32,24,20,16 assets/app_icon.ico
+          for f in assets/generated/icon_fg.png assets/generated/icon_square.png assets/app_icon.ico; do
+            test -s "$f" || { echo "::error::$f was not generated"; exit 1; }
+          done
+          echo "foreground: $(identify -format '%wx%h %[channels] opaque=%[opaque]' assets/generated/icon_fg.png)"
+          echo "square:     $(identify -format '%wx%h' assets/generated/icon_square.png)"
+          echo "windows ico: $(identify -format '%wx%h ' assets/app_icon.ico | wc -w) sizes"
+          test "$(identify -format '%[opaque]' assets/generated/icon_fg.png)" = "False" \
+            || { echo "::error::the adaptive foreground came out with no transparency"; exit 1; }
+          python3 - <<'PYEOF'
+          import pathlib, re
+          p = pathlib.Path('pubspec.yaml')
+          s = p.read_text()
+          s = re.sub(r"^\s*image_path:.*$", "  image_path: 'assets/generated/icon_square.png'", s, count=1, flags=re.M)
+          s = re.sub(r"^\s*adaptive_icon_foreground:.*$", "  adaptive_icon_foreground: 'assets/generated/icon_fg.png'", s, count=1, flags=re.M)
+          s = re.sub(r"^\s*adaptive_icon_background:.*$", "  adaptive_icon_background: '#FFFFFF'", s, count=1, flags=re.M)
+          p.write_text(s)
+          PYEOF
+          sed -n '/^flutter_launcher_icons:/,$p' pubspec.yaml
+
+      - name: Launcher icon
+        run: dart run flutter_launcher_icons
+
+      - name: Round launcher icon
+        # flutter_launcher_icons writes the square icon and the adaptive one,
+        # and no round icon at all. The launcher and the recents card on his
+        # phone ask for a round one, so it is drawn here from the same artwork:
+        # the mark on a white disc, nothing outside the circle.
+        run: |
+          set -euo pipefail
+          src=assets/logo.png
+          test -s "$src" || { echo "::error::missing $src"; exit 1; }
+          command -v convert >/dev/null || { echo "::error::ImageMagick is not available"; exit 1; }
+          for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            d=${pair%%:*}
+            px=${pair##*:}
+            out=android/app/src/main/res/mipmap-$d/ic_launcher_round.png
+            mkdir -p "$(dirname "$out")"
+            convert "$src" -resize ${px}x${px} -background white -alpha remove -alpha off \
+              \( -size ${px}x${px} xc:none -fill white -draw "circle $((px/2)),$((px/2)) $((px/2)),0" \) \
+              -alpha set -compose DstIn -composite PNG32:"$out"
+            test -s "$out" || { echo "::error::$out was not written"; exit 1; }
+            echo "round icon: $out $(identify -format '%wx%h %[channels]' "$out")"
+          done
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            test -s "android/app/src/main/res/mipmap-$d/ic_launcher_round.png" \
+              || { echo "::error::the round icon is missing from mipmap-$d"; exit 1; }
+          done
+
+      - name: Read the app version
+        id: version
+        # bash explicitly: on Windows the default shell is PowerShell, where
+        # this line wrote an empty value and the installer got no version.
+        shell: bash
+        run: |
+          set -euo pipefail
+          v=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')
+          [ -n "$v" ] || { echo "::error::no version in pubspec.yaml"; exit 1; }
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+          # The day this build was made. The app counts the two days that keep
+          # «تحديث لاحقاً» on the window from here, not from GitHub's own
+          # published_at: the release is edited in place, so that date never
+          # moves and every build looked older than two days.
+          echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          echo "build date: $(date -u +%Y-%m-%d)"
+
+      - name: Build the universal APK
+        # Carries both arm64-v8a and armeabi-v7a, so one file installs on a
+        # 64-bit phone and on a 32-bit one. This is the only build the site
+        # offers: a visitor never has to know which phone they hold.
+        run: |
+          set +e
+          # The version code has to be above every split APK ever published:
+          # --split-per-abi adds 1000 x the ABI version, so the old arm64 file
+          # carried 2000 + build, and a plain build number is a downgrade that
+          # Android refuses to install. 3000 + build is above all of them and
+          # only ever goes up. The version name is untouched.
+          buildcode=$(grep '^version:' pubspec.yaml | sed 's/.*+//')
+          case "$buildcode" in ''|*[!0-9]*) echo "::error::no build number in pubspec"; exit 1;; esac
+          code=$((3000 + buildcode))
+          echo "universal version code: $code (build $buildcode)"
+          out=$(flutter build apk --release --target-platform android-arm,android-arm64 --build-number=$code --dart-define=APP_VERSION=${{ steps.version.outputs.value }} 2>&1)
+          code=$?
+          echo "$out" | tail -80
+          echo "$out" | grep -iE 'error|failure|exception|what went wrong|Caused by' | head -15 | while IFS= read -r line; do
+            echo "::error title=apk-universal::$line"
+          done
+          exit $code
+
+      - name: Check the release manifest allows the loopback player
+        # The lesson player serves the video from http://127.0.0.1, and a
+        # network security config shipped by a dependency overrides
+        # android:usesCleartextTraffic. This reads the manifest out of the built
+        # APK itself, so the build fails here instead of on his phone.
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          aapt2=$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          [ -n "$aapt2" ] || { echo '::error::aapt2 not found'; exit 1; }
+          dump=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+          # Here-strings, not pipes: `grep -q` exits on its first match and the
+          # writer then dies of a broken pipe, which `pipefail` turns into a
+          # failed step even though the manifest is right. That is exactly how
+          # a good APK was reported as "does not allow cleartext" today.
+          grep -E 'usesCleartextTraffic|networkSecurityConfig' <<< "$dump" || true
+          grep -qE 'usesCleartextTraffic[^=]*=true' <<< "$dump" \
+            || { echo '::error::the APK manifest does not allow cleartext'; exit 1; }
+          grep -q 'networkSecurityConfig' <<< "$dump" \
+            || { echo '::error::the APK manifest carries no network security config'; exit 1; }
+          cat android/app/src/main/res/xml/ms_loopback_nsc.xml
+          grep -q '127.0.0.1' android/app/src/main/res/xml/ms_loopback_nsc.xml \
+            || { echo '::error::the network security config does not allow the loopback'; exit 1; }
+          # aapt2 shows the attribute's resource id, not its name, so the name
+          # is checked on the source file above; here the resource table must
+          # still carry the file the manifest points at.
+          "$aapt2" dump resources "$apk" | grep -i 'ms_loopback_nsc' \
+            || echo '::notice::the resource table does not print the config by name (it may be obfuscated); the source check above stands'
+          # Both icons, in the file he installs: the square one and the round
+          # one the launcher asks for.
+          grep -qi 'roundIcon' <<< "$dump" \
+            || { echo '::error::the APK manifest carries no round icon'; exit 1; }
+          "$aapt2" dump resources "$apk" | grep -q 'ic_launcher_round' \
+            || { echo '::error::the round icon is not in the APK resources'; exit 1; }
+          "$aapt2" dump resources "$apk" | grep -q 'ic_launcher' \
+            || { echo '::error::the launcher icon is not in the APK resources'; exit 1; }
+          # The update is handed to the phone's own installer as a content://
+          # URI. Both halves have to be in the file he installs: the provider
+          # that publishes the URI, and the type the installer is opened with.
+          grep -q 'androidx.core.content.FileProvider' <<< "$dump" \
+            || { echo '::error::the APK manifest declares no FileProvider for the update'; exit 1; }
+          grep -qE 'android:authorities[^=]*="[^"]*\.updates"' <<< "$dump" \
+            || { echo '::error::the update provider authority is not in the APK manifest'; exit 1; }
+          "$aapt2" dump resources "$apk" | grep -qi 'updates_paths' \
+            || echo '::notice::the resource table does not print updates_paths by name; the manifest check above stands'
+          handoff=
+          for d in $(unzip -Z1 "$apk" 'classes*.dex'); do
+            if unzip -p "$apk" "$d" | grep -aq 'application/vnd.android.package-archive'; then handoff=$d; fi
+          done
+          [ -n "$handoff" ] \
+            || { echo '::error::no dex in the APK opens the installer with the package-archive type'; exit 1; }
+          echo "the installer handoff is in $handoff"
+
+      - name: Check the notification icon is inside the APK
+        # A file on disk before the build proves nothing about the package: the
+        # release build shrinks resources, and 1.3.12 shipped without this one
+        # while every earlier check passed. This reads the built APK.
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          aapt2=$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          [ -n "$aapt2" ] || { echo '::error::aapt2 not found'; exit 1; }
+          res=$("$aapt2" dump resources "$apk")
+          grep -i 'ic_notification' <<< "$res" | head -3 || true
+          grep -q 'drawable/ic_notification' <<< "$res" \
+            || { echo '::error::drawable/ic_notification is not in the APK: every notification would show the launcher icon'; exit 1; }
+          man=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+          grep -q 'default_notification_icon' <<< "$man" \
+            || { echo '::error::the APK manifest carries no default_notification_icon'; exit 1; }
+          echo 'the notification icon is in the package and named in the manifest'
+
+      - name: Check both architectures are inside the universal APK
+        # Proves the file really is universal, and that no emulator-only
+        # architecture is padding it out, before it can be published.
+        run: |
+          set -euo pipefail
+          f=build/app/outputs/flutter-apk/app-release.apk
+          ls -l "$f"
+          for a in lib/arm64-v8a lib/armeabi-v7a; do
+            n=$(unzip -l "$f" | grep -c "$a/.*\.so" || true)
+            echo "$a: $n native libraries"
+            [ "$n" -gt 0 ] || { echo "::error::universal APK has no $a libraries"; exit 1; }
+          done
+          unzip -l "$f" | awk '$4 ~ /^lib\// {printf "  %10d  %s\n", $1, $4}' | sort -k2
+          # The engine must not be built for an emulator architecture: that is
+          # the ~17 MB the phone would carry for nothing. A plugin may still
+          # ship a small stub of its own, which is reported and left alone.
+          if unzip -l "$f" | grep -qE 'lib/(x86|x86_64)/(libflutter|libapp)\.so'; then
+            echo "::error::universal APK carries an emulator build of the engine"
+            exit 1
+          fi
+          if unzip -l "$f" | grep -qE 'lib/(x86|x86_64)/'; then
+            echo "::notice::a plugin ships a small emulator stub, see the listing above"
+          else
+            echo "no emulator architecture inside"
+          fi
+
+      - name: Check the merged manifest
+        # Proves the install permission, the plugin's FileProvider and the
+        # removed media permissions came out the way the app expects.
+        run: |
+          f=$(find build/app/intermediates -name AndroidManifest.xml -path '*merged*' | head -1)
+          echo "merged manifest: $f"
+          grep -o 'android.permission.REQUEST_INSTALL_PACKAGES' "$f" | head -1
+          grep -o 'com.crazecoder.openfile.FileProvider' "$f" | head -1
+          # The app's own provider, the one the update is read through.
+          grep -q 'androidx.core.content.FileProvider' "$f" \
+            || { echo "::error::the update FileProvider is missing from the merged manifest"; exit 1; }
+          grep -oE 'android:authorities="[^"]*\.updates"' "$f" | head -1
+          grep -qE 'android:authorities="[^"]*\.updates"' "$f" \
+            || { echo "::error::the update provider authority did not resolve in the merged manifest"; exit 1; }
+          echo "media permissions left: $(grep -c 'READ_MEDIA\|READ_EXTERNAL_STORAGE' "$f" || true)"
+          # The news check needs the notification permission; every permission
+          # the app ends up asking for is printed here, so the list is checked
+          # rather than assumed.
+          grep -q 'android.permission.POST_NOTIFICATIONS' "$f" \
+            || { echo "::error::POST_NOTIFICATIONS is missing from the merged manifest"; exit 1; }
+          # The background check is a WorkManager job: without these two the
+          # phone never runs it after a restart, or never wakes for it at all,
+          # and the notification he asked for quietly stops existing.
+          grep -q 'android.permission.RECEIVE_BOOT_COMPLETED' "$f" \
+            || { echo "::error::RECEIVE_BOOT_COMPLETED is missing - the background check would not survive a restart"; exit 1; }
+          grep -q 'android.permission.WAKE_LOCK' "$f" \
+            || { echo "::error::WAKE_LOCK is missing - the background check could not wake the phone"; exit 1; }
+          # The icon belongs to the application alone. Declared on the
+          # activity as well, the recents card on his phone drew the system's
+          # default robot; the application's own icon is what the launcher and
+          # the card both use, so exactly one declaration is the correct number.
+          n=$(grep -c 'android:icon=' "$f" || true)
+          echo "android:icon declarations in the merged manifest: $n"
+          [ "$n" = "1" ] \
+            || { echo "::error::expected exactly one android:icon (on the application), found $n"; exit 1; }
+          # The launcher icon and the round one, on the application: a phone
+          # that asks for a round icon must find it.
+          grep -q 'android:roundIcon="@mipmap/ic_launcher_round"' "$f" \
+            || { echo "::error::the merged manifest has no round icon"; exit 1; }
+          echo "round icon references: $(grep -o 'android:roundIcon' "$f" | wc -l)"
+          echo "--- permissions the app declares ---"
+          grep -oE 'android.permission.[A-Z_]+' "$f" | sort -u
+
+      - name: Collect the APK
+        # One file, the one with both architectures inside. It is what the
+        # download page offers and what the app updates itself with, on a
+        # 64-bit phone and on a 32-bit one alike: nothing to choose, nothing
+        # to get wrong, and no second file that can go stale.
+        run: |
+          set -euo pipefail
+          d=build/app/outputs/flutter-apk
+          cp "$d/app-release.apk" M.Shaban.apk
+          ls -l M.Shaban.apk
+
+      - name: Check the launcher icon in the built APK
+        # What the launcher actually draws, read out of the APK and compared
+        # with the artwork this same build generated. A phone showing the stock
+        # Android robot is showing a default icon, which means the resource
+        # never made it into the file - worth failing the build over, not
+        # finding out from a screenshot after it ships.
+        run: |
+          set -uo pipefail
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 2>/dev/null | sort | tail -1)
+          if [ -z "$aapt2" ]; then echo "::warning::no aapt2 in the SDK, icon check skipped"; exit 0; fi
+          python3 - "$aapt2" <<'PYICON'
+          import os, re, subprocess, sys, tempfile, zipfile
+
+          apk = 'M.Shaban.apk'
+          aapt2 = sys.argv[1]
+          table = subprocess.run([aapt2, 'dump', 'resources', apk],
+                                 capture_output=True, text=True).stdout
+          wanted = {'mipmap/ic_launcher': 'assets/generated/icon_square.png',
+                    'drawable/ic_launcher_foreground': 'assets/generated/icon_fg.png'}
+          found = {}
+          cur = None
+          for line in table.splitlines():
+              m = re.match(r'\s+resource \S+ (\S+)$', line)
+              if m:
+                  cur = m.group(1) if m.group(1) in wanted else None
+                  continue
+              if cur:
+                  d = re.search(r'\((?:x{0,3}hdpi|anydpi-v26)\) \(file\) (\S+)', line)
+                  if d and cur not in found:
+                      found[cur] = d.group(1)
+          print('resolved from the resource table:', found)
+          missing = [k for k in wanted if k not in found]
+          if missing:
+              print('::error::no entry for ' + ', '.join(missing) + ' in the APK')
+              sys.exit(1)
+
+          tmp = tempfile.mkdtemp()
+          bad = []
+          with zipfile.ZipFile(apk) as z:
+              for name, ref in wanted.items():
+                  path = found[name]
+                  if not ref or not os.path.exists(ref):
+                      print('::warning::no reference artwork for ' + name)
+                      continue
+                  got = os.path.join(tmp, 'got.png')
+                  want = os.path.join(tmp, 'want.png')
+                  with open(got, 'wb') as f:
+                      f.write(z.read(path))
+                  for src, dst in ((got, got), (ref, want)):
+                      subprocess.run(['convert', src, '-resize', '64x64',
+                                      '-background', 'white', '-alpha', 'remove', dst],
+                                     check=True)
+                  out = subprocess.run(['compare', '-metric', 'RMSE', got, want, 'null:'],
+                                       capture_output=True, text=True)
+                  text = (out.stderr or '') + (out.stdout or '')
+                  m = re.search(r'\(([0-9.]+)\)', text)
+                  if not m:
+                      print('::warning::could not measure ' + name + ': ' + text.strip())
+                      continue
+                  value = float(m.group(1))
+                  print('%-34s %s vs %s -> RMSE %.4f' % (name, path, ref, value))
+                  if value > 0.12:
+                      bad.append((name, value))
+          if bad:
+              for name, value in bad:
+                  print('::error::%s in the APK is not the app artwork (RMSE %.3f)' % (name, value))
+              sys.exit(1)
+          print('the launcher icon in the APK is the app artwork')
+          PYICON
+
+      - name: Keep the APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: M.Shaban-APKs
+          path: |
+            M.Shaban.apk
+          if-no-files-found: error
+
