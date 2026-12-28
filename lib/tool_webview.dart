@@ -556,6 +556,27 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           }
           sync();
         }
+        // The keyboard, in every tool: Ctrl+Z back, Ctrl+Y forward, and
+        // Ctrl+Shift+Z forward as well. A tool that already handles the key
+        // itself calls preventDefault, and then nothing happens here - so
+        // the shortcut never runs twice.
+        document.addEventListener('keydown', function (e) {
+          var k = (e.key || '').toLowerCase();
+          if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+          var isUndo = k === 'z' && !e.shiftKey;
+          var isRedo = k === 'y' || (k === 'z' && e.shiftKey);
+          if (!isUndo && !isRedo) return;
+          setTimeout(function () {
+            if (e.defaultPrevented) return;
+            var sel = isUndo
+              ? '#msUndo,#btnUndo,#undoBtn,.hist-undo'
+              : '#msRedo,#btnRedo,#redoBtn,.hist-redo';
+            var b = document.querySelector(sel);
+            if (!b || b.disabled) return;
+            try { e.preventDefault(); } catch (err) {}
+            b.click();
+          }, 0);
+        }, true);
         document.addEventListener('input', record, true);
         document.addEventListener('change', record, true);
         document.addEventListener('DOMContentLoaded', install);
