@@ -110,6 +110,11 @@ class AuthService extends ChangeNotifier {
   bool ready = false;
   AuthUser? user;
 
+  /// The last profile write that failed, kept instead of swallowed: a
+  /// sign-up whose write is lost leaves the account with no name and no
+  /// email in `users/<uid>`, and that has to be visible somewhere.
+  String? lastProfileWriteError;
+
   /// His own picture for this device, as a base64 data URL. A picked picture
   /// wins over the provider's, so changing it shows at once everywhere.
   String? localAvatar;
@@ -596,7 +601,12 @@ class AuthService extends ChangeNotifier {
       } finally {
         client.close(force: true);
       }
-    } catch (_) {}
+    } catch (e) {
+      // Not swallowed any more: the caller can see the document did not get
+      // its profile, and the next sign-in writes it again.
+      lastProfileWriteError = '$e';
+      debugPrint('profile write failed: $e');
+    }
   }
 
   /// Signs in with Google. Android uses the phone's own account picker;
@@ -874,7 +884,7 @@ class AuthService extends ChangeNotifier {
   Future<void> _save(AuthUser account, String? refresh) async {
     user = _withAvatar(account);
     notifyListeners();
-    unawaited(_saveProfileToAccount(account));
+    await _saveProfileToAccount(account);
     try {
       await _store.write(key: _kEmail, value: account.email);
       await _store.write(key: _kName, value: account.name);
@@ -1024,6 +1034,23 @@ class AuthService extends ChangeNotifier {
           'stringValue': googleAccount ? 'google' : 'password'
         };
       }
+
+      // The profile rides on this same write. The profile write on its own
+      // used to be fire-and-forget, and a sign-up that lost it left a
+      // document with only the device fields - the admin panel showed that
+      // account with no name and no email. Filled here, the document is
+      // never created without them.
+      void fillProfile(String key, String value) {
+        final f = fields[key];
+        final current = f is Map ? '${f['stringValue'] ?? ''}' : '';
+        if (value.trim().isEmpty || current.trim().isNotEmpty) return;
+        paths.add(key);
+        write[key] = {'stringValue': value.trim()};
+      }
+
+      fillProfile('name', account.name);
+      fillProfile('email', account.email);
+      fillProfile('phone', account.phone);
 
       final mask = paths.map((p) => 'updateMask.fieldPaths=$p').join('&');
       final patch = await client.patchUrl(Uri.parse('$base?$mask'));
