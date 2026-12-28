@@ -1054,7 +1054,7 @@ section.file-group > *:hover { background-color: transparent; }
 }
 
 /* ===== SIZE-MATCH: geometry only, matches generation-8 reference sizing. No colour/wording/logic changes. ===== */
-body { padding: 0 !important; }
+body { padding: 0 !important; padding-top: calc(var(--swh,0px) + var(--ab-h) + 8px) !important; }
 main.file-card { max-width: min(100%, 1900px) !important; padding: 24px !important; border-radius: 0 !important; display: block !important; }
 .esp-root { display: block !important; padding: 0 !important; gap: 0 !important; }
 .esp-logo { margin: 0 0 2px !important; gap: 0 !important; }
@@ -2088,6 +2088,9 @@ html body #appbar .ab-back .ab-chev{display:block!important;width:17px;height:17
 @media (max-width:560px){#appbar{padding-inline:7px;gap:4px}#appbar .ab-group{gap:5px}html body #appbar .ab-pill{width:33px!important;min-width:33px!important;padding:0!important;font-size:0!important;gap:0}}
 @media print{#appbar{display:none!important}}
 body{padding-top:calc(var(--swh,0px) + var(--ab-h) + 8px)}
+/* the section rows stay visible under the app bar instead of sliding under it */
+@media screen{.esp-board thead th,.esp-mobtabs{top:var(--esp-sticky-top,calc(var(--swh,0px) + var(--ab-h)))!important}.esp-board thead tr:not(.esp-hrow) th{position:static!important}}
+@media print{body{padding-top:0!important}.esp-board thead th,.esp-mobtabs{position:static!important;top:auto!important}}
 </style>
 <script id="appbar-js">(function(){
 var PFX='esp-',FILES=["./esp.html","./esp-mobile.html","./manifest.webmanifest"];
@@ -2286,7 +2289,7 @@ ready(init);
   }
 }
 </style>
-</body><style id="ab-reset-css">
+<script id="sticky-under-bar">(function(){function base(){var cs=getComputedStyle(document.documentElement);var ab=parseFloat(cs.getPropertyValue("--ab-h"))||0,sw=parseFloat(cs.getPropertyValue("--swh"))||0;return sw+ab;}function upd(){var b=base();var w=document.querySelectorAll(".esp-board-wrap,.esp-table-wrap");for(var i=0;i<w.length;i++){var t=w[i].getBoundingClientRect().top;w[i].style.setProperty("--esp-sticky-top",(t<b?Math.round(b-t):0)+"px");}}addEventListener("scroll",upd,{passive:true});addEventListener("resize",upd);upd();setTimeout(upd,300);setTimeout(upd,1200);})();</script></body><style id="ab-reset-css">
 html body #appbar .ab-reset{font-weight:700;font-size:12px!important;width:auto!important;min-width:0!important;padding:0 10px!important;gap:5px!important}
 html body #appbar .ab-reset svg{width:14px;height:14px}
 .esp-actions[data-ms-empty="1"]{display:none!important}
