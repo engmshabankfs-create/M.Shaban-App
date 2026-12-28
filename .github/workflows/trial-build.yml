@@ -1951,11 +1951,6 @@ jobs:
           # for the extension, and with nothing registered that is the blank
           # page. This is the picture a .mshv wears from now on.
           cp assets/course_video.ico course_video.ico
-          # The one page the installer shows carries the mark: a tall panel and
-          # the small corner icon, both on the app's own dark plate.
-          magick -size 164x314 canvas:'#1C1C1E' \( assets/logo.png -resize 132x132 \) -gravity center -composite wizard-logo.png
-          magick -size 55x55 canvas:'#1C1C1E' \( assets/logo.png -resize 44x44 \) -gravity center -composite wizard-small.png
-          identify wizard-logo.png wizard-small.png || { echo "::error::the wizard images were not produced"; exit 1; }
           test -s course_video.ico || { echo "::error::no course_video.ico for the lesson files"; exit 1; }
           cat > installer.iss <<ISS
           [Setup]
@@ -1977,21 +1972,7 @@ jobs:
           ArchitecturesAllowed=x64
           ArchitecturesInstallIn64BitMode=x64
           PrivilegesRequired=lowest
-          ; His own installer, in the app's own colours: one dark progress page
-          ; with the mark on it, no welcome, no folder question, no wizard
-          ; steps, and no finished page - the app opens instead.
-          WizardStyle=dark
-          DisableWelcomePage=yes
-          DisableDirPage=yes
-          DisableProgramGroupPage=yes
-          DisableReadyPage=yes
-          DisableReadyMemo=yes
-          DisableFinishedPage=yes
-          DisableStartupPrompt=yes
-          WizardImageFile=wizard-logo.png
-          WizardSmallImageFile=wizard-small.png
-          WizardImageStretch=yes
-          WizardImageBackColor=$1E1C1C
+          WizardStyle=modern
           ; The installer closes the app, replaces its files and starts it
           ; again. It has to: Windows will not let it replace a program that
           ; is still running, and asking it to rename the files instead
@@ -2003,15 +1984,6 @@ jobs:
 
           [Languages]
           Name: "english"; MessagesFile: "compiler:Default.isl"
-
-          ; The words on that one page. No version number anywhere: he does not
-          ; want the number in front of a student.
-          [Messages]
-          SetupAppTitle=M.Shaban
-          SetupWindowTitle=M.Shaban
-          SetupLdrStartupMessage=بيتثبّت M.Shaban. استنى شوية.
-          InstallingLabel=بيتثبّت التطبيق. استنى شوية لحد ما يخلص.
-          StatusExtractFiles=بينقل ملفات التطبيق…
 
           [Tasks]
           Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
