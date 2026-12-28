@@ -308,6 +308,17 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       if (window.__msTheme) return;
       window.__msTheme = true;
       var BTN = '#themeBtn,#btnTheme,#themeToggle,.esp-themebtn';
+      // The tools carry no light/dark button any more: the app owns the theme
+      // and every tool follows it. The control is hidden, not deleted - the
+      // page's own script still switches through it, which is what keeps each
+      // tool's colours its own instead of a coat painted over them.
+      try {
+        var hide = document.createElement('style');
+        hide.id = 'ms-no-theme-btn';
+        hide.textContent = '#themeBtn,#btnTheme,#themeToggle,.theme-btn,' +
+          '.theme-toggle,.esp-themebtn{display:none!important}';
+        (document.head || document.documentElement).appendChild(hide);
+      } catch (e) {}
       // Where a tool writes its theme, in the order tools actually do it: the
       // page element first, then the wrapper the ESP page themes itself
       // (.esp-root[data-theme]), then a class, and only as a last resort the
