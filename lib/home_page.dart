@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'avatar.dart';
@@ -66,6 +69,12 @@ class _HomePageState extends State<HomePage> {
       // Design 7 he picked: the card is split in half, so it needs less
       // width before the next one fits. Five across a Windows window.
       final columns = (box.maxWidth / 205).floor().clamp(2, 6);
+      // On a phone in Arabic the card's name may take two lines; with larger
+      // system text the card grows by exactly what those two lines need.
+      final extent = _phoneArabic(s)
+          ? math.max(68.0,
+              MediaQuery.textScalerOf(context).scale(11.5) * 1.2 * 2 + 36)
+          : 68.0;
       return GridView.builder(
         padding: EdgeInsets.zero,
         shrinkWrap: true,
@@ -74,7 +83,7 @@ class _HomePageState extends State<HomePage> {
           crossAxisCount: columns,
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          mainAxisExtent: 68,
+          mainAxisExtent: extent,
         ),
         itemCount: cards.length,
         itemBuilder: (context, i) => ToolCard(
@@ -915,6 +924,13 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
+/// Phones in Arabic only: the card carries the Arabic name alone, on up to two
+/// lines. Windows and the English screen keep their two single lines.
+bool _phoneArabic(S s) =>
+    s.ar &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
+
 class ToolCard extends StatelessWidget {
   const ToolCard({
     required this.tool,
@@ -980,7 +996,7 @@ class ToolCard extends StatelessWidget {
                             children: [
                               Text(
                                 tool.name(s.ar),
-                                maxLines: 1,
+                                maxLines: _phoneArabic(s) ? 2 : 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 11.5,
@@ -989,18 +1005,20 @@ class ToolCard extends StatelessWidget {
                                   color: dark ? c.text : kNavy,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                s.ar ? tool.subEn : tool.subAr,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1.2,
-                                  color: c.secondary,
+                              if (!_phoneArabic(s)) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  s.ar ? tool.subEn : tool.subAr,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.2,
+                                    color: c.secondary,
+                                  ),
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                         ),
