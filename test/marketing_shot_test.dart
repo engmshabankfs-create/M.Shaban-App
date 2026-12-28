@@ -48,7 +48,7 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('نسخة الأدمن ليك'), findsOneWidget);
+    expect(find.text('نسخة أدمن ليك'), findsOneWidget);
     expect(find.text('نسخة ستاف ليك'), findsNothing);
     final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
     final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 2));
