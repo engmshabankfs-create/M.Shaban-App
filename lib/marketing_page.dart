@@ -25,7 +25,7 @@ class MarketingPage extends StatelessWidget {
         const Color(0xFF0A84FF),
         ar ? 'فيديوهاتك محمية' : 'Your videos are protected',
         ar
-            ? 'دروسك بتتفرج عليها من جوه التطبيق بس، ومفيش نسخة تتنزّل ولا ملف بيخرج منه. وأثناء الدرس، مفيش حد يقدر يصوّر الشاشة أو يسجلها على الموبايل والكمبيوتر.'
+            ? 'دروسك تُشاهد من داخل التطبيق فقط، ولا توجد نسخة قابلة للتنزيل ولا ملف يخرج منه. وأثناء تشغيل الدرس لا يمكن تصوير الشاشة أو تسجيلها على الموبايل والكمبيوتر.'
             : 'Your lessons play inside the app only: there is no copy to download and no file that leaves it. While a lesson plays, the screen cannot be captured or recorded on Android or on Windows.',
       ),
       _Point(
@@ -33,7 +33,7 @@ class MarketingPage extends StatelessWidget {
         const Color(0xFF30B0C7),
         ar ? 'كورسك في مكان واحد' : 'Your course in one place',
         ar
-            ? 'الطلبة بيلاقوا الباقات والدروس مرتّبة، بالصور والأسماء وعدد الدروس، وبيفتحوا اللي مسموح لهم بيه بس.'
+            ? 'يجد الطلبة الباقات والدروس مرتبة، بالصور والأسماء وعدد الدروس، ولا يفتحون إلا ما سُمح لهم به.'
             : 'Students find the packages and lessons laid out, with covers, names and lesson counts, and open only what they are allowed to.',
       ),
     ];
@@ -118,13 +118,13 @@ class MarketingPage extends StatelessWidget {
   Widget _staff(AppColors c) {
     final items = ar
         ? const <String>[
-            'تضيف مشترك وتطلّع له بيانات الدخول.',
-            'توقف المشترك أو ترجّعه في أي وقت.',
-            'تحدد بداية الاشتراك وآخره، والباقي بيتحسب لوحده.',
-            'تحدد الباقات المسموحة لكل مشترك.',
-            'تحدد عدد الأجهزة، وتمسح جهاز قديم لو عدّى الحد.',
-            'تعدّل اسم المشترك أو تحذفه.',
-            'سجل بكل حركة، باسمك ووقتها.',
+            'إضافة مشترك وتوليد بيانات الدخول له.',
+            'إيقاف المشترك أو إرجاعه في أي وقت.',
+            'تحديد بداية الاشتراك وآخره، والباقي محسوب تلقائيًا.',
+            'تحديد الباقات المسموحة لكل مشترك.',
+            'تحديد عدد الأجهزة، ومسح جهاز قديم عند تجاوز الحد.',
+            'تعديل اسم المشترك أو حذفه.',
+            'سجل بكل حركة تمت، باسمك ومتى.',
           ]
         : const <String>[
             'Add a subscriber and generate the sign-in details for them.',
@@ -231,7 +231,7 @@ class MarketingPage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              ar ? 'فيديو بيشرح المنصة' : 'A walkthrough of the platform',
+              ar ? 'فيديو يشرح المنصة' : 'A walkthrough of the platform',
               style: TextStyle(
                   fontSize: 13, fontWeight: FontWeight.w700, color: c.text),
             ),
