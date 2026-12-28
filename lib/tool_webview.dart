@@ -352,11 +352,20 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           '#backLabel{display:none!important}' +
           // No refresh control in any bar: the tool reloads itself when it has
           // to, and the button only ever invited a half-typed form to be lost.
-          '#refreshBtn,#btnRefresh,.refresh-btn{display:none!important}' +
+          // Written with two ids because the pages style their own controls
+          // with an id and a class, which a bare id does not outrank.
+          'html body #appbar #refreshBtn,html body #appbar #btnRefresh,' +
+          'html body #appbar .refresh-btn,' +
+          'html body #appbar #themeBtn,html body #appbar #btnTheme,' +
+          'html body #appbar #themeToggle,html body #appbar .theme-btn,' +
+          'html body #appbar .theme-toggle,html body #appbar .esp-themebtn,' +
+          'html body #appbar #homeBtn#homeBtn,html body #appbar #btnHome#btnHome' +
+          '{display:none!important}' +
           // ESP's reset is the only one drawn with its word beside the icon:
           // the rest of the bars show a tile, so the word goes and the icon
           // stays.
-          '.ab-reset > span,#abReset > span{display:none!important}' +
+          'html body #appbar .ab-reset > span,' +
+          'html body #appbar #abReset > span{display:none!important}' +
           '#abReset{padding:0!important;width:34px!important;' +
           'min-width:34px!important}' +
           // HAP's bar is a row of round tiles and its guide was the only pill
