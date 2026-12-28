@@ -25,7 +25,7 @@ class MarketingPage extends StatelessWidget {
         const Color(0xFF0A84FF),
         ar ? 'فيديوهاتك محمية' : 'Your videos are protected',
         ar
-            ? 'دروسك تُشاهد من داخل التطبيق فقط، ولا توجد نسخة قابلة للتنزيل ولا ملف يخرج منه. وأثناء تشغيل الدرس لا يمكن تصوير الشاشة أو تسجيلها على أندرويد وعلى ويندوز.'
+            ? 'دروسك تُشاهد من داخل التطبيق فقط، ولا توجد نسخة قابلة للتنزيل ولا ملف يخرج منه. وأثناء تشغيل الدرس لا يمكن تصوير الشاشة أو تسجيلها على الموبايل والكمبيوتر.'
             : 'Your lessons play inside the app only: there is no copy to download and no file that leaves it. While a lesson plays, the screen cannot be captured or recorded on Android or on Windows.',
       ),
       _Point(
