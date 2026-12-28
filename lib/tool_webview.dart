@@ -386,6 +386,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           'html body #appbar .back-btn,html body #appbar .lang-btn,' +
           'html body #appbar .guide-btn,html body #appbar .refresh-btn,' +
           'html body #appbar .cbtn,html body #appbar .ab-item,' +
+          'html body #appbar #msUndo,html body #appbar #msRedo,' +
           'html body #appbar #btnRefresh,html body #appbar .refresh-btn,' +
           'html body #appbar .ab-round{' +
           'width:34px!important;min-width:34px!important;' +
@@ -401,6 +402,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           'html body #appbar .bar-tile svg,html body #appbar .hist-btn svg,' +
           'html body #appbar .back-btn svg,html body #appbar .lang-btn svg,' +
           'html body #appbar .guide-btn svg,html body #appbar .refresh-btn svg,' +
+          'html body #appbar .ms-ur svg,' +
           'html body #appbar .cbtn svg,html body #appbar .ab-item svg{' +
           'width:17px!important;height:17px!important}' +
           'html body #appbar .bar-tile > span,' +
@@ -459,6 +461,106 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         document.addEventListener('DOMContentLoaded', chrome);
         window.addEventListener('load', chrome);
         setInterval(chrome, 800);
+      } catch (e) {}
+      // The two arrows: a tool that draws its own undo/redo keeps it, and a
+      // tool without one gets the same pair here, disabled until something
+      // is actually changed. Every value a tool holds is typed into a field,
+      // so the history is field by field: what it was, what it became.
+      try {
+        var NATIVE = '.hist-undo,#undoBtn,#btnUndo';
+        var U = [], R = [], busy = false;
+        function btn(id, label, d) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.id = id;
+          b.className = 'bar-tile ms-ur';
+          b.setAttribute('aria-label', label);
+          b.title = label;
+          b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" ' +
+            'stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+            'stroke-linejoin="round"><path d="' + d + '"/></svg>';
+          return b;
+        }
+        function sync() {
+          var u = document.getElementById('msUndo');
+          var r = document.getElementById('msRedo');
+          if (u) {
+            u.disabled = !U.length;
+            u.style.setProperty('opacity', U.length ? '1' : '.45', 'important');
+          }
+          if (r) {
+            r.disabled = !R.length;
+            r.style.setProperty('opacity', R.length ? '1' : '.45', 'important');
+          }
+        }
+        function fire(el) {
+          busy = true;
+          try {
+            el.dispatchEvent(new Event('input', {bubbles: true}));
+            el.dispatchEvent(new Event('change', {bubbles: true}));
+          } catch (e) {}
+          busy = false;
+        }
+        function record(e) {
+          var el = e.target;
+          if (busy || !el || !('value' in el)) return;
+          var from = el.__msFrom === undefined ? el.defaultValue : el.__msFrom;
+          if (from === el.value) return;
+          U.push({el: el, from: from, to: el.value});
+          if (U.length > 120) U.shift();
+          R.length = 0;
+          el.__msFrom = el.value;
+          sync();
+        }
+        function undo() {
+          var step = U.pop();
+          if (!step) return;
+          R.push(step);
+          busy = true;
+          step.el.value = step.from;
+          step.el.__msFrom = step.from;
+          busy = false;
+          fire(step.el);
+          sync();
+        }
+        function redo() {
+          var step = R.pop();
+          if (!step) return;
+          U.push(step);
+          busy = true;
+          step.el.value = step.to;
+          step.el.__msFrom = step.to;
+          busy = false;
+          fire(step.el);
+          sync();
+        }
+        function install() {
+          if (document.querySelector(NATIVE)) return;
+          if (document.getElementById('msUndo')) return;
+          var host = document.querySelector('#appbar .ab-start') ||
+            document.querySelector('#appbar') || document.querySelector('header');
+          if (!host) return;
+          var u = btn('msUndo', 'تراجع',
+            'M9.5 14.5L4 9l5.5-5.5M4 9h10.2a5.8 5.8 0 0 1 0 11.6H9.4');
+          var r = btn('msRedo', 'إعادة',
+            'M14.5 14.5L20 9l-5.5-5.5M20 9H9.8a5.8 5.8 0 0 0 0 11.6h4.8');
+          u.addEventListener('click', undo);
+          r.addEventListener('click', redo);
+          var anchor = host.querySelector('#backBtn,#btnBack,.back-btn');
+          if (anchor && anchor.parentNode === host) {
+            host.insertBefore(u, anchor.nextSibling);
+            host.insertBefore(r, u.nextSibling);
+          } else {
+            host.appendChild(u);
+            host.appendChild(r);
+          }
+          sync();
+        }
+        document.addEventListener('input', record, true);
+        document.addEventListener('change', record, true);
+        document.addEventListener('DOMContentLoaded', install);
+        window.addEventListener('load', install);
+        setInterval(install, 900);
       } catch (e) {}
       // The language control is the same control in every tool now: the
       // translate mark and the other language's name, like the converter
