@@ -113,12 +113,16 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 2, 16, 2),
+      // The way back sits at the far left of every screen, in both languages:
+      // the row reads left to right so the button is the first thing on the
+      // left, and the title keeps the direction it is written in.
       child: Row(
+        textDirection: TextDirection.ltr,
         children: [
           IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
             icon: Icon(
-              rtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+              Icons.chevron_left_rounded,
               size: 30,
               color: c.text,
             ),

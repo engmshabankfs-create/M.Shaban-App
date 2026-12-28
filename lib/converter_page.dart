@@ -193,7 +193,11 @@ class _ConverterPageState extends State<ConverterPage> {
     return Directionality(
       textDirection: _ar ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-      appBar: AppBar(
+      // The bar reads left to right so the way back is the first thing on the
+      // left; the language switch stays at the other end.
+      appBar: Directionality(
+        textDirection: TextDirection.ltr,
+        child: AppBar(
         leading: IconButton(
           icon: Icon(
             Directionality.of(context) == TextDirection.rtl
@@ -237,6 +241,7 @@ class _ConverterPageState extends State<ConverterPage> {
               ),
           ],
         ),
+      ),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())

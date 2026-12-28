@@ -283,12 +283,14 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 2, 16, 2),
+      // The way back at the far left, like every other screen.
       child: Row(
+        textDirection: TextDirection.ltr,
         children: [
           IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
             icon: Icon(
-              rtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+              Icons.chevron_left_rounded,
               size: 30,
               color: c.text,
             ),
