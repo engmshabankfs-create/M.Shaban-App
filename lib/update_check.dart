@@ -656,8 +656,10 @@ Future<Process?> _launchInstaller(File file, {bool silent = true}) async {
       // تحديث closed the app and changed nothing.
       final log = _windowsStateDir()?.path ?? dir;
       args.addAll(<String>[
-        // VERYSILENT, not SILENT: SILENT still draws Inno's progress window.
-        '/VERYSILENT',
+        // SILENT, not VERYSILENT: his installer is one dark progress page
+        // with the mark on it, and no question on it at all. VERYSILENT drew
+        // nothing, and the update looked like the app had simply closed.
+        '/SILENT',
         '/SUPPRESSMSGBOXES',
         '/NORESTART',
         '/CLOSEAPPLICATIONS',
