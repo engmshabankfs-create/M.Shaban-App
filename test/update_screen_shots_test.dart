@@ -90,6 +90,45 @@ Future<void> _render(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('the plain download window, the same on both platforms',
+      (tester) async {
+    tester.view.physicalSize = const Size(900, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(_fonts);
+    await tester.runAsync(_icons);
+    final progress = ValueNotifier<int>(37);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              backgroundColor: const Color(0xFF0A3A8A),
+              body: Center(
+                child: UpdateDownloadScreen(ar: true, progress: progress),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('بينزّل التحديث…'), findsOneWidget);
+    expect(find.text('37%'), findsOneWidget);
+    final boundary =
+        tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+    final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 2));
+    final data = await tester
+        .runAsync(() => image!.toByteData(format: ui.ImageByteFormat.png));
+    final dir = Directory('test/shots')..createSync(recursive: true);
+    File('${dir.path}/update-plain-download.png')
+        .writeAsBytesSync(data!.buffer.asUint8List());
+  });
+
   testWidgets('the window while the update downloads', (tester) async {
     await _render(tester, download: 42, installing: false, name: 'update-download');
     expect(find.text('بيتحمّل التحديث'), findsOneWidget);

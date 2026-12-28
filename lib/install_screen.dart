@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
+
 /// The window that runs an update, in the app's own language: the mark, the
 /// two versions, one line, a bar and a number.
 ///
@@ -244,6 +246,135 @@ class _Bar extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The plain download window: the app stays in front and the bar counts the
+/// bytes coming from GitHub. The install screen comes after it, not instead of
+/// it, on both platforms.
+class UpdateDownloadScreen extends StatelessWidget {
+  const UpdateDownloadScreen({
+    super.key,
+    required this.ar,
+    required this.progress,
+  });
+
+  final bool ar;
+  final ValueNotifier<int> progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+    return PopScope(
+      canPop: false,
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 30,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 54,
+                    height: 54,
+                    decoration: BoxDecoration(
+                      color: c.accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(Icons.download_rounded,
+                        size: 26, color: c.accent),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  ar ? 'بينزّل التحديث…' : 'Downloading the update…',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: c.text,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ValueListenableBuilder<int>(
+                  valueListenable: progress,
+                  builder: (context, percent, _) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: percent <= 0 ? null : percent / 100,
+                          minHeight: 7,
+                          backgroundColor: c.separator,
+                          color: kBlue,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text('$percent%',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the download window hands back: the number to feed, and the way to
+/// close it.
+class DownloadProgress {
+  DownloadProgress(this._close);
+
+  final void Function() _close;
+
+  /// 0-100 while the file is coming down.
+  final ValueNotifier<int> progress = ValueNotifier<int>(0);
+
+  void close() => _close();
+}
+
+/// Opens the download window and hands back the handle that drives it.
+Future<DownloadProgress> showUpdateDownload(
+  BuildContext context, {
+  required bool ar,
+}) async {
+  BuildContext? dialogContext;
+  final state = DownloadProgress(() {
+    final c = dialogContext;
+    if (c != null && Navigator.of(c).canPop()) Navigator.of(c).pop();
+  });
+  unawaited(showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) {
+      dialogContext = ctx;
+      return UpdateDownloadScreen(ar: ar, progress: state.progress);
+    },
+  ));
+  await Future<void>.delayed(const Duration(milliseconds: 60));
+  return state;
 }
 
 /// What the window is told as the update runs, and the handle that closes it.

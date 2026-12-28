@@ -555,55 +555,11 @@ Future<String?> _attemptUpdate(
   if (_onWindows && _perUserWindowsInstall) {
     return _windowsSelfUpdate(context, update, w);
   }
-  final progress = ValueNotifier<int>(0);
-  final navigator = Navigator.of(context, rootNavigator: true);
-  var closed = false;
-  final dialog = showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => PopScope(
-      canPop: false,
-      child: _Card(
-        children: [
-          const _CardIcon(icon: Icons.download_rounded),
-          const SizedBox(height: 14),
-          _CardTitle(text: w.downloading),
-          const SizedBox(height: 16),
-          ValueListenableBuilder<int>(
-            valueListenable: progress,
-            builder: (context, percent, _) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: percent <= 0 ? null : percent / 100,
-                    minHeight: 7,
-                    backgroundColor: AppColors(
-                            Theme.of(context).brightness == Brightness.dark)
-                        .separator,
-                    color: kBlue,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text('$percent%',
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w600)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  ).whenComplete(() => closed = true);
+  // The same download window on every platform, in one place.
+  final window = await showUpdateDownload(context, ar: w.ar);
+  final progress = window.progress;
 
-  Future<void> closeProgress() async {
-    if (!closed) {
-      closed = true;
-      navigator.pop();
-    }
-    await dialog;
-  }
+  Future<void> closeProgress() async => window.close();
 
   try {
     final file = await downloadAppUpdate(
@@ -778,35 +734,43 @@ Future<String?> _windowsSelfUpdate(
   AppUpdate update,
   _Words w,
 ) async {
+  // The plain download window first, the way the phone does it: he is still in
+  // the app, the bar counts the bytes coming from GitHub, and the install
+  // screen only opens once the file is here.
+  final download = await showUpdateDownload(context, ar: w.ar);
+  _updateLog('update ${kAppVersion} -> ${update.version}: download window up');
+  File file;
+  try {
+    file = await downloadAppUpdate(
+      update,
+      onProgress: (percent) => download.progress.value = percent,
+      silent: true,
+    );
+  } finally {
+    // Whatever happened, the window closes: a failed download leaves the app
+    // as it was, with its own message, not a bar that never moves.
+    download.close();
+  }
+  _updateLog('update: downloaded ${await file.length()} bytes');
+  if (!await _looksLikeTheRelease(file, update)) {
+    try {
+      await file.delete();
+    } catch (_) {}
+    _updateLog('update: failed - the file did not match the release');
+    return w.badFile;
+  }
+  _updateLog('update: the file matches the release');
+  if (!context.mounted) return null;
+  // The file is here, so the install screen opens straight into the hand-over.
   final screen = await showUpdateProgress(
     context,
     ar: w.ar,
     from: kAppVersion,
     to: update.version,
   );
-  _updateLog('update ${kAppVersion} -> ${update.version}: window up');
+  screen.install.value = 100;
+  screen.installing.value = true;
   try {
-    // The download first, counted from the bytes that arrive. The window used
-    // to come up straight into "installing" and skip this, which made a slow
-    // download look like a hung install.
-    final file = await downloadAppUpdate(
-      update,
-      onProgress: (percent) => screen.download.value = percent,
-      silent: true,
-    );
-    _updateLog('update: downloaded ${await file.length()} bytes');
-    if (!await _looksLikeTheRelease(file, update)) {
-      try {
-        await file.delete();
-      } catch (_) {}
-      _updateLog('update: failed - the file did not match the release');
-      screen.close();
-      return w.badFile;
-    }
-    _updateLog('update: the file matches the release');
-    // The hand-over: the download is done, the installer takes the window.
-    screen.install.value = 100;
-    screen.installing.value = true;
     final setup = await _launchInstaller(file, silent: true);
     if (setup == null) {
       _updateLog('update: failed - the setup did not start');
