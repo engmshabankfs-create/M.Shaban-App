@@ -699,20 +699,26 @@ class _ButtonState extends State<_Button> {
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         onTap: widget.onTap,
-        child: Container(
+        child: SizedBox(
           height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(4),
-            border: widget.primary
-                ? null
-                : Border.all(color: const Color(0x73FFFFFF)),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(4),
+              border: widget.primary
+                  ? null
+                  : Border.all(color: const Color(0x73FFFFFF)),
+            ),
+            child: Padding(
+              // The same room on both sides, and the label centred inside it
+              // both ways: a fixed-height box with a plain child parks the
+              // text at the top, which is what made it look tilted.
+              // widthFactor keeps the button as wide as its words instead of
+              // letting it stretch across the window.
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Center(widthFactor: 1.0, child: _label(foreground)),
+            ),
           ),
-          // No alignment here on purpose: a Container with one fills the
-          // width it is given, and a button that stretches across the window
-          // is not the button the design drew.
-          child: _label(foreground),
         ),
       ),
     );
