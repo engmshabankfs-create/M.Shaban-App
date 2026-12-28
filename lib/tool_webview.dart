@@ -350,6 +350,12 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           // The back button is the arrow, nothing else: a word beside it is
           // what made the five bars read differently.
           '#backLabel{display:none!important}' +
+          // ESP's reset is the only one drawn with its word beside the icon:
+          // the rest of the bars show a tile, so the word goes and the icon
+          // stays.
+          '.ab-reset > span,#abReset > span{display:none!important}' +
+          '#abReset{padding:0!important;width:34px!important;' +
+          'min-width:34px!important}' +
           // HAP's bar is a row of round tiles and its guide was the only pill
           // in it, with the video icon sitting inside the pill instead of in
           // the tile. Make it a tile like the rest.
