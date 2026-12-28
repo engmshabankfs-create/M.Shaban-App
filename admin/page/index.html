@@ -91,17 +91,27 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 
 [data-theme="dark"] .msg.info{color:#7FB6FF}
 
 /* ---------- shell ---------- */
-.shell{display:grid;grid-template-columns:252px 1fr;min-height:100vh}
+.shell{display:grid;grid-template-columns:272px 1fr;min-height:100vh}
 .side{background:linear-gradient(180deg,var(--navy),#0A1E39);color:#fff;display:flex;flex-direction:column;
-  padding:18px 14px;gap:6px;position:sticky;top:0;height:100vh}
+  padding:20px 14px 14px;gap:6px;position:sticky;top:0;height:100vh}
 .side .brand h1{color:#fff;font-size:16px}
 .side .brand p{color:rgba(255,255,255,.6)}
 .side .mark{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18)}
-.nav{margin-top:18px;display:flex;flex-direction:column;gap:4px}
-.nav button{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:11px;color:rgba(255,255,255,.78);
+.nav{margin-top:6px;display:flex;flex-direction:column;gap:2px}
+/* a named section per kind of work: the daily rows, the content, the team, the system */
+.vgrp{margin:16px 12px 6px;font-size:11px;font-weight:800;letter-spacing:.04em;color:rgba(255,255,255,.42)}
+.nav button{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;color:rgba(255,255,255,.78);
   font-size:14px;font-weight:600;text-align:start;width:100%}
 .nav button:hover{background:rgba(255,255,255,.08);color:#fff}
-.nav button.on{background:rgba(255,255,255,.15);color:#fff}
+.nav button.on{background:rgba(255,255,255,.16);color:#fff;box-shadow:inset -3px 0 0 #5B9BFF}
+html[dir="ltr"] .nav button.on{box-shadow:inset 3px 0 0 #5B9BFF}
+/* a narrower screen keeps the sidebar but gives the table its room back */
+@media (max-width:1180px){
+  .shell{grid-template-columns:222px 1fr}
+  .side{padding:16px 10px 12px}
+  .content{padding:18px 18px 40px}
+  .top{padding:14px 18px 10px}
+}
 .nav .ico{width:18px;height:18px;flex:none;opacity:.95}
 .nav .count{margin-inline-start:auto;font-size:11.5px;background:rgba(255,255,255,.16);padding:1px 7px;border-radius:999px}
 .nav .count.warn{background:rgba(255,149,0,.95);color:#fff;font-weight:800}
@@ -112,10 +122,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 
 .side-foot .btn{background:rgba(255,255,255,.12);color:#fff;padding:6px 10px;font-size:12.5px;border-radius:9px;white-space:nowrap;flex:0 0 auto;line-height:1.5;min-width:0}
 .side-foot .btn:hover{background:rgba(255,255,255,.2)}
 .main{min-width:0;display:flex;flex-direction:column}
-.top{padding:20px 26px 12px;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.top{padding:16px 28px 12px;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;
+  position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
 .top h2{margin:0;font-size:21px;font-weight:700}
 .top .sub{color:var(--muted);font-size:13px}
-.content{padding:0 26px 40px;min-width:0}
+.content{padding:22px 28px 44px;min-width:0;max-width:1240px;width:100%}
 .banner{display:flex;align-items:center;gap:10px;border-radius:13px;padding:10px 14px;font-size:13.5px;margin-bottom:14px}
 .banner.warn{background:rgba(255,149,0,.14);color:#8A5300}
 .banner.err{background:rgba(255,59,48,.1);color:#C0281F}
@@ -247,6 +258,7 @@ tbody tr:hover td{background:rgba(0,122,255,.05)}
 .bulkbar b{font-weight:700}
 tr.sel td{background:rgba(0,122,255,.07)}
 td input[type=checkbox],th input[type=checkbox]{width:17px;height:17px;accent-color:var(--blue);cursor:pointer}
+.selwrap{display:contents}
 textarea{width:100%;padding:10px 12px;border:1px solid var(--sep);border-radius:11px;background:var(--card);
   outline:none;resize:vertical;font-family:inherit;font-size:14px;line-height:1.6}
 textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,122,255,.14)}
@@ -312,6 +324,62 @@ td.devcell{white-space:nowrap}
 .ntf-count{font-variant-numeric:tabular-nums}
 .ntf-count.bad{color:#d0342c;font-weight:600}
 
+/* ---------- phones: a drawer, one column, a card per subscriber ---------- */
+.navbtn{display:none}
+@media (max-width:760px){
+  .shell{display:block;min-width:0}
+  .main{min-width:0}
+  .side{position:fixed;top:0;bottom:0;inset-inline-start:0;width:min(86vw,300px);height:100vh;
+    flex-direction:column;flex-wrap:nowrap;align-items:stretch;padding:16px 12px;gap:4px;
+    transform:translateX(-104%);transition:transform .18s ease;z-index:95;overflow-y:auto}
+  html[dir="rtl"] .side{transform:translateX(104%)}
+  .side.open,html[dir="rtl"] .side.open{transform:none}
+  .side .brand p{display:block}
+  .nav{flex-direction:column;flex-wrap:nowrap;overflow:visible;margin-top:6px}
+  .nav button{width:100%;white-space:nowrap}
+  .side-foot{flex-direction:column;align-items:stretch;margin-top:auto;gap:8px}
+  .side-foot .who{display:block}
+  .navback{position:fixed;inset:0;background:rgba(8,18,34,.45);z-index:70}
+  .navbtn{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px}
+  .top{padding:10px 12px;gap:8px;flex-wrap:wrap}
+  .top h2{font-size:18px}
+  .top .sub{font-size:12px}
+  .content{padding:12px 12px 36px;max-width:none}
+  .summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .stat{padding:11px 13px}
+  .stat .v{font-size:22px}
+  .toolbar{flex-direction:column;align-items:stretch;gap:8px}
+  /* a stretched toolbar button must not stretch its icon with it */
+  .toolbar .btn .ico{width:16px;height:16px;flex:none}
+  .toolbar .chips{flex-wrap:wrap;gap:6px}
+  .toolbar .search{width:100%}
+  .btn,.chip{min-height:40px}
+  .btn.sm{min-height:40px;padding:9px 12px;font-size:13px}
+  input,select,textarea{min-height:40px}
+  .panel{border-radius:14px}
+  /* a phone card: the label right, the value flush to the far edge, the row's
+     checkbox a full 40px tap even though the box it draws is 17px */
+  tbody td .who-cell{min-width:0;align-items:flex-end}
+  .selwrap{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin-inline-start:-11px}
+  .selwrap input[type=checkbox]{width:20px;height:20px}
+  #toasts{z-index:90}
+  /* one card per subscriber: each cell shows its own label above the value */
+  .tablewrap{overflow:visible;max-height:none}
+  .tablewrap table{display:block;min-width:0}
+  .tablewrap thead{display:none}
+  .tablewrap tbody{display:block}
+  .tablewrap tr{display:block;border:1px solid var(--line);border-radius:14px;padding:10px 12px;
+    margin-bottom:10px;background:var(--card)}
+  .tablewrap td{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:5px 0;border:0;width:auto;text-align:start}
+  .tablewrap td::before{content:attr(data-label);color:var(--muted);font-weight:700;font-size:12.5px;flex:none}
+  .tablewrap td:first-child{justify-content:flex-end;padding-bottom:2px}
+  .tablewrap td:first-child::before{content:none}
+  .tablewrap td:first-child input{width:22px;height:22px}
+  .stafftable th,.stafftable td{border:0}
+  .stafftable .actcell{min-width:0}
+}
+
 </style>
 </head>
 <body class="notranslate">
@@ -375,6 +443,11 @@ const I18N = {
     'filter.expired': 'منتهي',
     'filter.suspended': 'موقوف',
     'filter.problems': 'محتاج مراجعة',
+    'nav.menu': 'القائمة',
+    'nav.grp.subs': 'المشتركون',
+    'nav.grp.content': 'المحتوى',
+    'nav.grp.team': 'الفريق',
+    'nav.grp.system': 'النظام',
     'th.name': 'الاسم',
     'th.user': 'اليوزر',
     'th.packages': 'الباكدجات',
@@ -466,6 +539,9 @@ const I18N = {
     'add.badUser': 'اسم المستخدم لازم ٣ حروف على الأقل، حروف إنجليزي أو أرقام أو . أو - أو _.',
     'add.badDevices': 'عدد الأجهزة لازم يكون رقم صحيح من ١ لـ ٥.',
     'add.done': 'تم إنشاء {user}',
+    'add.pickPkg': 'اختار باقة واحدة على الأقل قبل الإنشاء.',
+    'add.pkgMissing': 'الباقة دي مش موجودة في قايمة الباقات: {ids}. اعمل الباقة الأول أو اختار باقة موجودة.',
+    'add.pkgNoKey': 'الباقة دي من غير مفتاح: {ids}. المشترك هيتعمل، بس التطبيق مش هيفتح محتواها لحد ما المفتاح يتحمّل.',
     'add.rolledBack': 'الإضافة ماتمتش ({why}). رجّعت كل اللي اتعمل، ومفيش أي أثر باقي.',
     'add.rollbackBad': 'الإضافة ماتمتش ({why})، والتراجع محتاج مراجعة: {left}. راجع السلة والصلاحيات.',
     'staff.rolledBack': 'إضافة الستاف ماتمتش ({why}). رجّعت كل اللي اتعمل، ومفيش أي أثر باقي.',
@@ -497,8 +573,6 @@ const I18N = {
     'date.p12': '+ سنة',
     'date.done': 'تم تحديث تاريخ {user} إلى {d}',
     'pkg.title': 'باكدجات — {user}',
-    'pkg.full': 'كل الباكدجات (full)',
-    'pkg.fullHint': 'تفتح كل الباكدجات المتاحة',
     'pkg.save': 'حفظ',
     'pkg.done': 'تم تحديث باكدجات {user}',
     'pkg.manual': 'أو اكتب المعرّفات مفصولة بفاصلة',
@@ -585,7 +659,7 @@ const I18N = {
     'la.staffdel': 'حذف ستاف',
     'la.binrestore': 'استرجاع من المحذوفين',
     'la.binpurge': 'حذف نهائي من السلة',
-    'nav.staff': 'الستاف',
+    'nav.staff': 'الموظفون',
     'nav.bin': 'المحذوفون',
     'stm.google': 'جوجل',
     'stm.password': 'إيميل وباسورد',
@@ -600,6 +674,10 @@ const I18N = {
     'stu.sAll': 'الكل',
     'stu.export': 'تصدير',
     'stu.col.name': 'الاسم',
+    'stu.kind.user': 'مستخدم',
+    'stu.kind.sub': 'مشترك',
+    'stu.kind.staff': 'موظف',
+    'stu.kind.test': 'اختبار',
     'stu.col.mail': 'الإيميل',
     'stu.col.method': 'طريقة التسجيل',
     'stu.col.created': 'تاريخ الإنشاء',
@@ -722,6 +800,10 @@ const I18N = {
     'bin.purge.title': 'حذف نهائي من السلة',
     'bin.purge.body': 'هيتشال نهائيًا ومالوش رجوع: سطر السلة، الباسورد المخزّن، وثيقة الاشتراك أو الحساب، القايمة بتاعته في كل باكدج، وحساب الدخول نفسه لو لسه موجود. مش هيبقى فيه أي أثر إن الشخص ده كان موجود، والاسترجاع بيبقى مستحيل بعد كده.',
     'bin.purge.type': 'اكتب {v} للتأكيد',
+    'bin.purge.word': 'حذف',
+    'bin.purge.ask': 'هل أنت متأكد من الحذف؟',
+    'bin.col.what': 'الصف',
+    'bin.res.emptyRow': 'الصف ده مفيهوش اسم ولا إيميل ولا بيانات حساب، فمفيش حاجة تترجع. امسحه نهائي بدل كده.',
     'bin.purge.done': 'اتمسح نهائي',
     'bin.purge.gone': 'اللي اتشال من السيرفر:',
     'bin.purge.left': 'اللي مقصود إنه يفضل: عدّاد الستاف اللي كان أضافه، وسجل الحركات.',
@@ -1051,6 +1133,11 @@ const I18N = {
     'filter.expired': 'Expired',
     'filter.suspended': 'Suspended',
     'filter.problems': 'Needs a look',
+    'nav.menu': 'Menu',
+    'nav.grp.subs': 'Subscribers',
+    'nav.grp.content': 'Content',
+    'nav.grp.team': 'Team',
+    'nav.grp.system': 'System',
     'th.name': 'Name',
     'th.user': 'Username',
     'th.packages': 'Packages',
@@ -1107,6 +1194,9 @@ const I18N = {
     'add.badUser': 'Username must be 3+ characters: English letters, digits, dot, dash or underscore.',
     'add.badDevices': 'Devices allowed must be a whole number from 1 to 5.',
     'add.done': 'Created {user}',
+    'add.pickPkg': 'Pick at least one package before creating.',
+    'add.pkgMissing': 'That package is not in the packages list: {ids}. Create the package first or pick one that exists.',
+    'add.pkgNoKey': 'No key for this package: {ids}. The subscriber is created, but the app will not open its content until the key is loaded.',
     'add.rolledBack': 'The add did not go through ({why}). Everything it did was taken back, nothing is left.',
     'add.rollbackBad': 'The add did not go through ({why}) and the rollback needs a look: {left}. Check the bin and the permissions.',
     'staff.rolledBack': 'The staff add did not go through ({why}). Everything it did was taken back, nothing is left.',
@@ -1138,8 +1228,6 @@ const I18N = {
     'date.p12': '+ year',
     'date.done': '{user} now ends {d}',
     'pkg.title': 'Packages \u2014 {user}',
-    'pkg.full': 'Every package (full)',
-    'pkg.fullHint': 'Opens everything that is available',
     'pkg.save': 'Save',
     'pkg.done': 'Packages updated for {user}',
     'pkg.manual': 'Or type the ids, comma separated',
@@ -1241,6 +1329,10 @@ const I18N = {
     'stu.sAll': 'All',
     'stu.export': 'Export',
     'stu.col.name': 'Name',
+    'stu.kind.user': 'user',
+    'stu.kind.sub': 'subscriber',
+    'stu.kind.staff': 'staff',
+    'stu.kind.test': 'test',
     'stu.col.mail': 'Email',
     'stu.col.method': 'Sign-up',
     'stu.col.created': 'Created',
@@ -1363,6 +1455,10 @@ const I18N = {
     'bin.purge.title': 'Delete from the bin for good',
     'bin.purge.body': 'This removes it for good: the bin row, the stored password, the subscription or account document, its entry in every package, and the sign-in account itself if it is still there. Nothing will show the person ever existed, and a restore becomes impossible.',
     'bin.purge.type': 'Type {v} to confirm',
+    'bin.purge.word': 'delete',
+    'bin.purge.ask': 'Are you sure you want to delete this?',
+    'bin.col.what': 'Row',
+    'bin.res.emptyRow': 'This row has no name, no e-mail and no account data, so there is nothing to bring back. Delete it for good instead.',
     'bin.purge.done': 'Gone for good',
     'bin.purge.gone': 'Taken off the server:',
     'bin.purge.left': 'Left in place on purpose: the counter of the staff member who added them, and the activity log.',
@@ -1666,6 +1762,8 @@ Object.assign(I18N.ar, {
   'imp.failed': 'فشل',
   'imp.copyNote': 'بيانات الدخول بتظهر مرة واحدة — نزّلها وابعتها للطلبة.',
   'imp.download': 'تنزيل بيانات الدخول CSV',
+  'imp.noPkg': 'مفيش باقة في السطر — اكتب باقة واحدة على الأقل من الباقات الموجودة.',
+  'imp.badPkg': 'باقة مش موجودة: {ids} — الاستيراد بيسيب صفوف من غير باقة.',
   'prof.open': 'بروفايل المستخدم',
   'prof.title': 'بروفايل {user}',
   'prof.phone': 'الموبايل',
@@ -1786,6 +1884,8 @@ Object.assign(I18N.en, {
   'imp.failed': 'Failed',
   'imp.copyNote': 'The sign-in details show once — download them and send them to the students.',
   'imp.download': 'Download the sign-in details',
+  'imp.noPkg': 'No package on this row — write at least one package that exists.',
+  'imp.badPkg': 'Unknown package: {ids} — the import skips rows with no real package.',
   'prof.open': 'User profile',
   'prof.title': 'Profile of {user}',
   'prof.phone': 'Phone',
@@ -2007,6 +2107,7 @@ Object.assign(I18N.en, {
 /* Strings for the keys list screen and key deletion. */
 Object.assign(I18N.ar, {
   'nav.keylist': 'قايمة المفاتيح',
+  'kl.newKey': 'مفتاح جديد',
   'c.refresh': 'تحديث',
   'kl.intro': 'كل المفاتيح المرفوعة على السيرفر، من مجموعة packageKeys. من هنا تقدر تشوف مين عليه مفتاح ومين لأ، وأول حروف المفتاح، والكورسات اللي على الباكدج، وآخر مرة اتلمس فيها المفتاح.',
   'kl.sum': '{n} مفتاح مرفوع · {miss} باكدج من غير مفتاح',
@@ -2035,6 +2136,7 @@ Object.assign(I18N.ar, {
 
 Object.assign(I18N.en, {
   'nav.keylist': 'Keys list',
+  'kl.newKey': 'New key',
   'c.refresh': 'Refresh',
   'kl.intro': 'Every key uploaded to the server, from the packageKeys collection. Here you can see which package has a key and which does not, the start of the key, the courses on that package, and when the key last changed.',
   'kl.sum': '{n} keys uploaded · {miss} packages without a key',
@@ -2143,7 +2245,7 @@ Object.assign(I18N.en, {
 
 /* ---------- «إشعار للتطبيق» ---------- */
 Object.assign(I18N.ar, {
-  'nav.notify': 'إشعار للتطبيق',
+  'nav.notify': 'إشعارات تطبيق M.Shaban',
   'ntf.intro': 'رسالة واحدة بتوصل لتطبيق M.Shaban على موبايل المشتركين. لو النص طويل، المشترك بيدوس على الإشعار وبيقراه كامل في صفحة الإشعارات جوه التطبيق.',
   'ntf.title': 'العنوان',
   'ntf.titlePh': 'عنوان قصير يبان في الإشعار',
@@ -2220,7 +2322,7 @@ Object.assign(I18N.ar, {
 });
 
 Object.assign(I18N.en, {
-  'nav.notify': 'App notification',
+  'nav.notify': 'M.Shaban app notifications',
   'ntf.intro': 'One message that reaches the M.Shaban app on the subscribers phones. If the text is long, the subscriber taps the notification and reads it in full on the app notifications page.',
   'ntf.title': 'Title',
   'ntf.titlePh': 'A short title shown in the notification',
@@ -2307,7 +2409,7 @@ const CFG = {
   adminEmail: 'eng.m.shaban.kfs@gmail.com',
   domain: 'subscribers.mshaban.app',
   staffDomain: 'staff.mshaban.app',
-  version: '2.6.8',
+  version: '2.6.18',
   scopes: [
     'https://www.googleapis.com/auth/cloud-platform',
     'https://www.googleapis.com/auth/identitytoolkit',
@@ -2692,13 +2794,20 @@ async function fsPatch(collection, id, fields) {
 }
 
 /* several documents in one write: all of them land, or none does. A document
-   name inside a commit body is a plain path, never a URL — the id goes in
-   exactly as it is stored. */
+   name inside a commit body is the full name (projects/…/documents/…), built
+   with fsDocName, and the id goes in exactly as it is stored. */
 async function fsCommit(writes) {
   return googleFetch(CFG.fsBase + ':commit', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ writes }),
   });
+}
+
+/* the full document name a :commit write needs, built from the same base:
+   Firestore refuses a name that does not start with projects/..., and the id
+   goes in exactly as it is stored (no percent-escapes inside a name). */
+function fsDocName(path) {
+  return CFG.fsBase.replace('https://firestore.googleapis.com/v1/', '') + '/' + path;
 }
 
 /* one document by full path, e.g. packages/hvac/members/x@y */
@@ -3016,6 +3125,7 @@ const state = {
   filter: 'all',
   sort: 'until',
   drawer: null,
+  navOpen: false,      // the drawer on a phone
   busy: false,
   bin: [],              // المحذوفون — the recycle bin
   ntfTitle: '',         // «إشعار للتطبيق» — the draft and the send state
@@ -3193,7 +3303,7 @@ async function loadAll(opts) {
     // the main app's own accounts: /users/{uid} + the Auth record
     state.userDocs = {};
     (userDocs || []).forEach((d) => { const u = String(d._id || ''); if (u) state.userDocs[u] = d; });
-    state.students = mergeStudents(users || []);
+    state.students = mergeStudents();
     // المحذوفون: every deleted account, newest first
     state.bin = mergeBin(binDocs || []);
     // the subscribers' sign-in passwords, kept for the admin alone
@@ -3574,7 +3684,7 @@ async function actSetPassword(row, password) {
 async function actFixDoc(row, password, until) {
   return write('createdoc', row.username, until || '', async () => {
     const uid = (row.auth && row.auth.localId) || '';
-    const fields = { name: strV(row.name || row.username), active: boolV(true), packages: arrV(['full']), uid: strV(uid) };
+    const fields = { name: strV(row.name || row.username), active: boolV(true), packages: arrV([]), uid: strV(uid) };
     if (until) Object.assign(fields, untilFields(until));
     await fsCreate('subscriptions', row.email, fields);
     if (uid) { try { await fsCreate('users', uid, { email: strV(row.email) }); } catch (e) { /* already there */ } }
@@ -4345,18 +4455,29 @@ function notAnAppAccount(email, uid) {
   return (state.staff || []).some((s) => s.uid && String(s.uid) === String(uid));
 }
 
-function mergeStudents(authUsers) {
+/* the M.Shaban tab lists every account there is, so each row says what it is:
+   a plain app user, a subscriber, an employee, or a test row */
+function accountKind(email, uid) {
+  const mail = String(email || '').trim().toLowerCase();
+  const local = mail.split('@')[0];
+  const subMail = '@' + String(CFG.domain || 'subscribers.mshaban.app').toLowerCase();
+  const staffMail = '@' + String(CFG.staffDomain || 'staff.mshaban.app').toLowerCase();
+  if ((state.staff || []).some((x) => x.uid && String(x.uid) === String(uid))) return 'staff';
+  if (/^zz[.\-_]/i.test(local)) return 'test';
+  if (mail && mail.slice(-subMail.length) === subMail) return 'subscriber';
+  if (mail && mail.slice(-staffMail.length) === staffMail) return 'staff';
+  return 'user';
+}
+
+function mergeStudents() {
+  /* the M.Shaban tab is the app's own accounts and nothing else: one row per
+     document in the users collection. No Auth union, no domain filter, so the
+     count on the tab is the count of documents that are actually there. */
   const out = [];
-  const seen = {};
-  (authUsers || []).forEach((u) => {
-    if (!u || !u.localId) return;
-    seen[u.localId] = true;
-    if (notAnAppAccount(u.email, u.localId)) return;
-    out.push(studentRow(u, state.userDocs[u.localId] || null));
-  });
   Object.keys(state.userDocs || {}).forEach((uid) => {
-    if (seen[uid]) return;
     const doc = state.userDocs[uid] || {};
+    /* a subscriber's or an employee's own document belongs to the subscribers
+       and the staff tabs; this one is the app's plain accounts */
     if (notAnAppAccount(doc.email, uid)) return;
     out.push(studentRow({ localId: uid, email: '', name: '', disabled: false, created: null, lastLogin: null, provider: '' }, doc));
   });
@@ -4379,6 +4500,7 @@ function studentRow(auth, doc) {
     note: d.note || '',
     maxDevices: Number.isFinite(Number(d.maxDevices)) && Number(d.maxDevices) > 0 ? Number(d.maxDevices) : 0,
     hasDoc: !!doc,
+    kind: accountKind(d.email || auth.email, auth.localId),
   };
 }
 
@@ -4701,7 +4823,7 @@ async function seatFor(uid) {
 
 /* one atomic write: the subscription, its place in every package, the employee's
    counter and the bin row all land together, or none of them does */
-async function restoreSubscriberCommit(entry, sn, seat, override, loginUid) {
+async function restoreSubscriberCommit(entry, sn, seat, override, loginUid, dupes) {
   const email = String(sn.email || entry.email || '').toLowerCase();
   const now = new Date().toISOString();
   const subFields = {
@@ -4720,13 +4842,13 @@ async function restoreSubscriberCommit(entry, sn, seat, override, loginUid) {
   const writes = [];
   const have = await fsGetDoc('subscriptions', email).catch(() => null);
   writes.push({
-    update: { name: 'subscriptions/' + email, fields: subFields },
+    update: { name: fsDocName('subscriptions/' + email), fields: subFields },
     currentDocument: have ? { updateTime: have._updateTime } : { exists: false },
   });
   (sn.packages || []).forEach((p) => {
     writes.push({
       update: {
-        name: 'packages/' + p + '/members/' + email,
+        name: fsDocName('packages/' + p + '/members/' + email),
         fields: {
           email: strV(email), name: strV(sn.name || ''), active: boolV(sn.active !== false),
           until: strV(sn.until || ''), packages: arrV(sn.packages || []),
@@ -4738,11 +4860,16 @@ async function restoreSubscriberCommit(entry, sn, seat, override, loginUid) {
   if (seat && seat.uid) {
     const next = seat.used + 1;
     writes.push({
-      update: { name: 'staffQuota/' + seat.uid, fields: { used: intV(next), updatedAt: strV(now) } },
+      update: { name: fsDocName('staffQuota/' + seat.uid), fields: { used: intV(next), updatedAt: strV(now) } },
       currentDocument: seat.exists ? { updateTime: seat.updateTime } : { exists: false },
     });
   }
-  writes.push({ delete: 'deleted/' + entry.id });
+  writes.push({ delete: fsDocName('deleted/' + entry.id) });
+  /* two bin rows can carry the same subscriber; the restore clears both, or the
+     screen keeps offering a restore for an account that is already back */
+  (dupes || []).forEach((d) => {
+    if (d && d.id && d.id !== entry.id) writes.push({ delete: fsDocName('deleted/' + d.id) });
+  });
   await fsCommit(writes);
   return seat && seat.uid ? { from: seat.used, to: seat.used + 1, override: !!override } : null;
 }
@@ -4750,6 +4877,10 @@ async function restoreSubscriberCommit(entry, sn, seat, override, loginUid) {
 async function actBinRestore(entry, opts) {
   const sn = entry.snapshot || {};
   const target = entry.email || entry.username || entry.id;
+  /* a bin row that kept no e-mail and no account data cannot be brought back;
+     saying so beats a thrown error the admin cannot read */
+  const hasData = !!(entry.email || sn.email || entry.username || sn.username);
+  if (!hasData) throw new AppError('binrestore', t('bin.res.emptyRow'));
   if (state.testMode) { logEntry('binrestore', target, '', 'dry'); toast(t('c.dry')); return { dry: true }; }
   try {
     const out = await (async () => {
@@ -4791,29 +4922,43 @@ async function actBinRestore(entry, opts) {
       if (seat && seat.atLimit && !(opts && opts.override)) {
         throw new AppError('binrestore', t('bin.res.noSeat', { name: seat.name, used: seat.used, max: seat.max }));
       }
+      /* the same subscriber can sit in the bin twice: the restore clears every
+         row that carries this email, not only the one that was clicked */
+      const dupes = (state.bin || []).filter((b) => b && b.id !== entry.id
+        && String(b.email || '').toLowerCase() === String(entry.email || email).toLowerCase());
       const acc = await recreateLogin(email, pass, sn.name || '');
       out.email = email; out.password = pass; out.created = acc.created;
       out.freshPassword = !kept;
+      /* the documents go first. A restore that never lands leaves no new login
+         behind and no password the subscriber never had: the app's own copy and
+         the stored password are written only after the commit succeeds. */
+      let moved = null;
+      try {
+        for (let attempt = 0; attempt < 3 && !moved; attempt++) {
+          try {
+            moved = await restoreSubscriberCommit(entry, sn, seat, opts && opts.override, acc.uid, dupes);
+          } catch (e) {
+            // the counter moved under us: read it again and try once more
+            seat = sn.addedBy ? await seatFor(sn.addedBy) : null;
+            if (seat && seat.atLimit && !(opts && opts.override)) {
+              throw new AppError('binrestore', t('bin.res.noSeat', { name: seat.name, used: seat.used, max: seat.max }));
+            }
+            if (attempt === 2) throw e;
+          }
+        }
+      } catch (e) {
+        // nothing landed: take back the login this attempt created
+        if (acc.created && acc.uid) { try { await adminDeleteUser(acc.uid); } catch (e2) { /* best effort */ } }
+        throw e;
+      }
       /* the app's own copy gets the email the staff rule reads, so the device cap
          reaches it without a later pass */
       if (acc.uid) { try { await fsCreate('users', acc.uid, { email: strV(email) }); } catch (e) { /* there already */ } }
       // the stored copy follows the password that was actually set, even when
       // the login already existed and only its password changed
       await saveSubSecretStrict(email, pass);
-      let moved = null;
-      for (let attempt = 0; attempt < 3 && !moved; attempt++) {
-        try {
-          moved = await restoreSubscriberCommit(entry, sn, seat, opts && opts.override, acc.uid);
-        } catch (e) {
-          // the counter moved under us: read it again and try once more
-          seat = sn.addedBy ? await seatFor(sn.addedBy) : null;
-          if (seat && seat.atLimit && !(opts && opts.override)) {
-            throw new AppError('binrestore', t('bin.res.noSeat', { name: seat.name, used: seat.used, max: seat.max }));
-          }
-          if (attempt === 2) throw e;
-        }
-      }
       out.seat = moved;
+      out.dupesCleared = dupes.length;
     } else {
       const email = String(sn.email || entry.email || '').toLowerCase();
       const pass = (opts && opts.password) || randomPass();
@@ -4877,28 +5022,39 @@ async function actBinPurge(entry) {
       await drop('staffSecrets', uid, 'staffSecrets');
       await drop('staffQuota', uid, 'staffQuota');
     } else {
-      // a login that a half-finished delete may have left behind
-      const found = await adminLookup([email]).catch(() => []);
-      const one = (found || [])[0];
-      if (one && one.localId) {
-        try { await adminDeleteUser(one.localId); gone.push('auth'); } catch (e) { }
+      // a row with nothing in it has no login, no password and no mirror to clean
+      if (email) {
+        const found = await adminLookup([email]).catch(() => []);
+        const one = (found || [])[0];
+        if (one && one.localId) {
+          try { await adminDeleteUser(one.localId); gone.push('auth'); } catch (e) { }
+        }
       }
       await drop('subSecrets', email, 'subSecrets');
       await drop('applock', email, 'applock');
       if (entry.kind === 'student') await drop('users', uid, 'users');
       else await drop('subscriptions', email, 'subscriptions');
       // the per-package list he was copied into
-      const pkgs = Array.from(new Set((state.packages || []).map((p) => p && p.id).filter((id) => id && id.indexOf('/') < 0)));
-      for (const p of pkgs) {
-        try {
-          await googleFetch(CFG.fsBase + memberPath(p, email), { method: 'DELETE' });
-          gone.push('mirror:' + p);
-        } catch (e) { /* not in that package */ }
+      if (email) {
+        const pkgs = Array.from(new Set((state.packages || []).map((p) => p && p.id).filter((id) => id && id.indexOf('/') < 0)));
+        for (const p of pkgs) {
+          try {
+            await googleFetch(CFG.fsBase + memberPath(p, email), { method: 'DELETE' });
+            gone.push('mirror:' + p);
+          } catch (e) { /* not in that package */ }
+        }
       }
     }
-    await fsDelete('deleted', entry.id);
-    gone.push('bin');
-    return { removed: gone };
+    /* the bin row itself goes last and by its own id, so a row that carries no
+       name and no e-mail still leaves: nothing above can stop it */
+    try {
+      await fsDelete('deleted', entry.id);
+      gone.push('bin');
+    } catch (e) {
+      if (String(e && e.status) !== '404') throw e;
+      gone.push('bin');
+    }
+    return { removed: gone, nothingElse: gone.length <= 1 };
     })();
     logEntry('binpurge', target, [sn.name, email].filter(Boolean).join(' · '), 'ok');
     return out;
@@ -5489,10 +5645,8 @@ function renderShell() {
   const nav = [
     ['subs', 'users', t('nav.subs'), counts.subs],
     ['expired', 'warn', t('nav.expired'), expGone],
-    ['add', 'plus', t('nav.add'), ''],
     ['packages', 'box', t('nav.packages'), state.packages.length || ''],
     ['courses', 'play', t('nav.courses'), state.courses.length || ''],
-    ['keys', 'key', t('nav.keys'), ''],
     ['keylist', 'list', t('nav.keylist'), state.keys.length || ''],
     ['staff', 'staff', t('nav.staff'), (state.staff || []).length || ''],
     ['students', 'app', t('app.users'), (state.students || []).length || ''],
@@ -5502,14 +5656,20 @@ function renderShell() {
     ['log', 'list', t('nav.log'), counts.log],
     ['settings', 'gear', t('nav.settings'), ''],
   ];
-  const tabs = nav.map(([id, ic, label, count]) => `
+  /* one label per section, written before the first row of that section */
+  const groups = [['subs', 'nav.grp.subs'], ['packages', 'nav.grp.content'], ['staff', 'nav.grp.team'], ['bin', 'nav.grp.system']];
+  const tabs = nav.map(([id, ic, label, count]) => {
+    const g = groups.find((x) => x[0] === id);
+    return (g ? `<div class="vgrp">${esc(t(g[1]))}</div>` : '') + `
     <button data-act="tab" data-tab="${id}" class="${state.tab === id ? 'on' : ''}">
       ${ICON[ic]}<span>${esc(label)}</span>${count && id !== 'expired' ? `<span class="count">${count}</span>` : ''}${id === 'expired' && count ? `<span class="count warn" title="${esc(t('exp.badgeTip'))}">${count}</span>` : ''}${id === 'subs' && expSoon ? `<span class="count warn" title="${esc(t('exp.badgeTip'))}">${expSoon}</span>` : ''}
-    </button>`).join('');
+    </button>`;
+  }).join('');
 
   return `
   <div class="shell">
-    <aside class="side">
+    ${state.navOpen ? `<div class="navback" data-act="navclose"></div>` : ''}
+    <aside class="side${state.navOpen ? ' open' : ''}">
       <div class="brand">
         <div class="mark">MS</div>
         <div><h1>${esc(t('app.name'))}</h1><p>${esc(t('app.sub'))}</p></div>
@@ -5526,6 +5686,7 @@ function renderShell() {
     </aside>
     <main class="main">
       <div class="top">
+        <button class="btn sm ghost navbtn" data-act="navopen" title="${esc(t('nav.menu'))}">${ICON.list}</button>
         <div>
           <h2>${esc(tabTitle())}</h2>
           <div class="sub">${state.tab === 'subs' ? esc(t('c.stale', { t: state.lastLoad ? relTime(state.lastLoad) : t('c.never') })) : state.tab === 'log' ? esc(t('log.sub')) : ''}</div>
@@ -5670,12 +5831,12 @@ function renderSubs(c) {
             const dl = daysLeft(r.until);
             const left = dl == null ? t('left.none') : dl < 0 ? '—' : t('left.days', { n: dl });
             return `<tr data-act="row" data-email="${esc(r.email)}" class="${state.sel.has(r.email) ? 'sel' : ''}">
-              <td><input type="checkbox" data-act="sel" data-email="${esc(r.email)}" ${state.sel.has(r.email) ? 'checked' : ''}></td>
-              <td><div class="who-cell"><b>${esc(r.name || r.username)}</b><small>${esc(r.username)}</small></div></td>
-              <td><div class="pkg">${(r.packages && r.packages.length ? r.packages : ['—']).map((p) => `<span>${esc(p)}</span>`).join('')}</div></td>
-              <td>${statusBadge(r)}</td>
-              <td>${esc(r.until ? fmtDayNice(r.until) : '—')}</td>
-              <td style="color:var(--muted);font-weight:600">${esc(left)}</td>
+              <td><label class="selwrap"><input type="checkbox" data-act="sel" data-email="${esc(r.email)}" ${state.sel.has(r.email) ? 'checked' : ''}></label></td>
+              <td data-label="${esc(t('th.name'))}"><div class="who-cell"><b>${esc(r.name || r.username)}</b><small>${esc(r.username)}</small></div></td>
+              <td data-label="${esc(t('th.packages'))}"><div class="pkg">${(r.packages && r.packages.length ? r.packages : ['—']).map((p) => `<span>${esc(p)}</span>`).join('')}</div></td>
+              <td data-label="${esc(t('th.status'))}">${statusBadge(r)}</td>
+              <td data-label="${esc(t('th.until'))}">${esc(r.until ? fmtDayNice(r.until) : '—')}</td>
+              <td data-label="${esc(t('th.left'))}" style="color:var(--muted);font-weight:600">${esc(left)}</td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -5746,18 +5907,26 @@ function renderPinLock() {
 /* ============================================================
    Rendering — add subscriber, activity log, settings
    ============================================================ */
+/* the packages on offer are exactly the documents in `packages`: nothing is
+   invented here, so a subscriber can never land on a package the server does
+   not have and the staff build cannot list */
 function pkgOptions(selected) {
   const list = (state.packages || []).slice();
-  const hasFull = list.some((p) => p.id === 'full');
-  if (!hasFull) list.unshift({ id: 'full', title: t('pkg.full') });
   return list.map((p) => {
     const on = (selected || []).includes(p.id);
     return `<label class="checkline">
       <input type="checkbox" data-pkg="${esc(p.id)}" ${on ? 'checked' : ''}>
-      <span><span class="t">${esc(p.id === 'full' ? t('pkg.full') : (p.title || p.id))}</span>
-      ${p.id === 'full' ? `<span class="d"> — ${esc(t('pkg.fullHint'))}</span>` : `<span class="d mono"> ${esc(p.id)}</span>`}</span>
+      <span><span class="t">${esc(p.title || p.id)}</span>
+      <span class="d mono"> ${esc(p.id)}</span></span>
     </label>`;
   }).join('');
+}
+
+/* a package that exists but has no key yet is a warning, not a wall: the
+   subscriber is real, the videos simply will not open until the key is there */
+function pkgKeyWarnings(ids) {
+  const keys = (state.keys || []).map((k) => String(k._id || k.id || ''));
+  return (ids || []).filter((id) => keys.indexOf(id) < 0);
 }
 
 function renderAdd() {
@@ -5776,7 +5945,8 @@ function renderAdd() {
       <p class="hint" id="nu-email" style="margin:-4px 0 12px" dir="ltr">${esc(t('add.emailWillBe', { email: '…@' + CFG.domain }))}</p>
 
       <div class="field"><span>${esc(t('add.packages'))}</span></div>
-      <div id="nu-pkgs">${pkgOptions(['full'])}</div>
+      <div id="nu-pkgs">${pkgOptions([])}</div>
+      <div id="nu-pkgwarn"></div>
 
       <div class="grid2" style="margin-top:14px">
         <label class="field"><span>${esc(t('add.devices'))}</span>
@@ -6832,7 +7002,10 @@ function parseImport(text) {
     if (!name) { errors.push((i + 1) + ': ' + username + ' — ' + t('c.name')); continue; }
     if (until === null) { errors.push((i + 1) + ': ' + username + ' — date'); continue; }
     if (password.length < 6) { errors.push((i + 1) + ': ' + username + ' — ' + t('e.weak')); continue; }
-    rows.push({ username, name, packages: packages.length ? packages : ['full'], until, password });
+    if (!packages.length) { errors.push((i + 1) + ': ' + username + ' — ' + t('imp.noPkg')); continue; }
+    const unknownPkg = packages.filter((id) => !pkgList().some((x) => x.id === id));
+    if (unknownPkg.length) { errors.push((i + 1) + ': ' + username + ' — ' + t('imp.badPkg', { ids: unknownPkg.join(', ') })); continue; }
+    rows.push({ username, name, packages, until, password });
   }
   return { rows, errors };
 }
@@ -7181,6 +7354,29 @@ function buildKeyPreview(src) {
   return items;
 }
 
+/* «مفتاح جديد»: the same import screen, opened as a dialog from the keys list */
+function dlgKeysImport() {
+  openModal(`
+    <div class="sheet" style="max-width:1080px">
+      <div class="sheet-head"><h3>${esc(t('kl.newKey'))}</h3></div>
+      <div class="sheet-body" id="keys-modal-body" style="max-height:70vh;overflow:auto">${renderKeys()}</div>
+      <div class="sheet-foot">
+        <button class="btn ghost" data-m="close">${esc(t('c.close'))}</button>
+      </div>
+    </div>`);
+  const m = $('.modal');
+  const close = m.querySelector('[data-m=close]');
+  if (close) close.onclick = closeModal;
+}
+/* when the import screen lives in the dialog, redraw it in place so the
+   preview survives; returns false when the screen is not open */
+function refreshKeys() {
+  const body = $('#keys-modal-body');
+  if (!body) return false;
+  body.innerHTML = renderKeys();
+  return true;
+}
+
 function renderKeys() {
   const items = state.keyPreview || [];
   const src = state.keySrc || {};
@@ -7411,6 +7607,7 @@ function renderKeyList() {
   <div class="banner info">${esc(t('kl.intro'))}</div>
   <div class="toolbar">
     <button class="btn sm ghost" data-act="reload">${ICON.refresh}<span>${esc(t('c.refresh'))}</span></button>
+    <button class="btn sm primary" data-act="keyNew">${ICON.plus}<span>${esc(t('kl.newKey'))}</span></button>
     <span class="hint">${esc(t('kl.sum', { n: keys.length, miss: missing.length }))}</span>
   </div>
   <div class="panel">
@@ -8186,13 +8383,19 @@ function dlgRenewTerm(opts) {
   };
 }
 
+function kindChip(k) {
+  const map = { user: ['stu.kind.user', 'mute'], subscriber: ['stu.kind.sub', 'blue'], staff: ['stu.kind.staff', 'ok'], test: ['stu.kind.test', 'warn'] };
+  const m = map[k] || map.user;
+  return `<span class="badge ${m[1]}">${esc(t(m[0]))}</span>`;
+}
+
 function renderStudents() {
   const c = studentCounts();
   const rows = filteredStudents();
   const cell = (s) => {
     const on = studentState(s) === 'on';
     return `<tr data-act="stuRow" data-uid="${esc(s.uid)}">
-      <td><b>${esc(s.name || '—')}</b></td>
+      <td><b>${esc(s.name || '—')}</b> ${kindChip(s.kind)}</td>
       <td class="mono" dir="ltr" style="font-size:12.5px">${esc(s.email || '—')}</td>
       <td>${esc(studentMethod(s))}</td>
       <td class="hint">${s.createdMs ? esc(fmtTime(new Date(s.createdMs).toISOString())) : '—'}</td>
@@ -8616,37 +8819,49 @@ function dlgBinRestored(r, e) {
   m.querySelector('[data-m=no]').onclick = closeModal;
 }
 
+/* «حذف نهائي»: one plain question and two buttons. No word to type — a row
+   that carries no name and no e-mail could never be confirmed that way. */
 function dlgBinPurge(id) {
   const e = binById(id);
   if (!e) return;
-  const key = String(e.email || e.username || e.name || '');
+  const label = e.name || e.email || e.username || id;
   openModal(`
-    <div class="sheet" style="max-width:520px">
+    <div class="sheet" style="max-width:460px">
       <div class="sheet-head"><h3 style="color:var(--danger)">${esc(t('bin.purge.title'))}</h3></div>
       <div class="sheet-body">
+        <p style="font-weight:700">${esc(t('bin.purge.ask'))}</p>
         <p class="hint">${esc(t('bin.purge.body'))}</p>
-        <label class="field"><span>${esc(t('bin.purge.type', { v: key }))}</span>
-          <input type="text" id="bin-del" dir="ltr" autocomplete="off" spellcheck="false"></label>
+        <div class="kv" style="margin-top:10px">
+          <div class="k">${esc(t('bin.col.what'))}</div>
+          <div class="v mono" dir="ltr">${esc(label)}</div>
+        </div>
       </div>
       <div class="sheet-foot">
         <button class="btn ghost" data-m="no">${esc(t('c.cancel'))}</button>
-        <button class="btn danger" data-m="yes" disabled>${esc(t('bin.purge'))}</button>
+        <button class="btn danger" data-m="yes">${esc(t('bin.purge'))}</button>
       </div>
     </div>`);
   const m = $('.modal');
-  const inp = $('#bin-del');
-  const yes = m.querySelector('[data-m=yes]');
-  inp.oninput = () => { yes.disabled = inp.value.trim().toLowerCase() !== key.toLowerCase(); };
   m.querySelector('[data-m=no]').onclick = closeModal;
-  yes.onclick = async () => {
+  m.querySelector('[data-m=yes]').onclick = async () => {
     closeModal();
-    await run(async () => {
-      const r = await actBinPurge(e);
-      await refreshAll();
-      dlgBinPurged(r && r.removed);
-      toast(t('bin.purge.done'), 'ok');
-    });
+    await runBinPurge(id);
   };
+}
+
+/* «حذف نهائي» runs on the click itself: the admin asked for one press and no
+   confirmation box. The result comes back as a toast, and the list of what was
+   actually removed is shown only when there was more than the row itself. */
+async function runBinPurge(id) {
+  const e = binById(id);
+  if (!e) return;
+  await run(async () => {
+    const r = await actBinPurge(e);
+    await refreshAll();
+    if (r && r.dry) return;
+    toast(t('bin.purge.done'), 'ok');
+    if (r && r.removed && r.removed.length > 1) dlgBinPurged(r.removed);
+  });
 }
 
 /* what a permanent delete actually took with it */
@@ -9038,7 +9253,9 @@ document.addEventListener('click', async (ev) => {
   if (act === 'setlang') { state.lang = el.dataset.lang; savePrefs(); render(); return; }
   if (act === 'theme') { state.theme = state.theme === 'dark' ? 'light' : 'dark'; savePrefs(); render(); return; }
   if (act === 'settheme') { state.theme = el.dataset.theme; savePrefs(); render(); return; }
-  if (act === 'tab') { state.tab = el.dataset.tab; state.drawer = null; render(); return; }
+  if (act === 'navopen') { state.navOpen = true; render(); return; }
+  if (act === 'navclose') { state.navOpen = false; render(); return; }
+  if (act === 'tab') { state.tab = el.dataset.tab; state.drawer = null; state.navOpen = false; render(); return; }
   if (act === 'ntfSave') { ntfSaveToken(); return; }
   if (act === 'ntfDiag') { ntfDiagnose(); return; }
   if (act === 'ntfClear') { ntfClearToken(); return; }
@@ -9094,7 +9311,7 @@ document.addEventListener('click', async (ev) => {
   }
   if (act === 'import') { dlgImport(); return; }
   if (act === 'keyFiles') { const i = $('#kfiles'); if (i) i.click(); return; }
-  if (act === 'keyClear') { state.keySrc = {}; state.keyPreview = []; state.keyImport = null; render(); return; }
+  if (act === 'keyClear') { state.keySrc = {}; state.keyPreview = []; state.keyImport = null; if (!refreshKeys()) render(); return; }
   if (act === 'keyRun') {
     const all = state.keyPreview || [];
     const items = all.filter((x) => (x.status === 'new' || x.status === 'over' || x.status === 'same') && !x.imported);
@@ -9102,7 +9319,8 @@ document.addEventListener('click', async (ev) => {
     if (items.length || (fullItem && fullItem.reason === 'full' && !fullItem.imported)) dlgKeyRun(items, fullItem);
     return;
   }
-  if (act === 'keyGo') { closeModal(); state.tab = 'keys'; render(); return; }
+  if (act === 'keyGo') { dlgKeysImport(); return; }
+  if (act === 'keyNew') { dlgKeysImport(); return; }
   if (act === 'keyList') { closeModal(); state.tab = 'keylist'; render(); return; }
   if (act === 'keyDel') { dlgKeyDelete(el.dataset.id); return; }
   if (act === 'staffNew') { dlgStaffNew(); return; }
@@ -9406,6 +9624,11 @@ document.addEventListener('submit', async (ev) => {
     if (!name) { msg('#add-msg', t('c.required'), 'err'); return; }
     if (pw.length < 6) { msg('#add-msg', t('e.weak'), 'err'); return; }
     if (state.rows.some((r) => r.username === user)) { msg('#add-msg', t('add.exists'), 'err'); return; }
+    if (!pkgs.length) { msg('#add-msg', t('add.pickPkg'), 'err'); return; }
+    /* a package id that is not a document in `packages` would leave a subscriber
+       no staff build can list, so it is refused here instead */
+    const unknown = pkgs.filter((id) => !(state.packages || []).some((p) => p.id === id));
+    if (unknown.length) { msg('#add-msg', t('add.pkgMissing', { ids: unknown.join(', ') }), 'err'); return; }
     await run(async () => {
       await actAdd({ username: user, name, packages: pkgs, until, password: pw, maxDevices });
       toast(t('add.done', { user }), 'ok');
@@ -9426,6 +9649,14 @@ document.addEventListener('input', (ev) => {
     if (c) c.innerHTML = renderSubs(summary());
     const q = $('#q');
     if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) { } }
+  }
+  if (el.dataset && el.dataset.pkg) {
+    const box = $('#nu-pkgwarn');
+    if (box) {
+      const picked = $$('#nu-pkgs input[data-pkg]').filter((i) => i.checked).map((i) => i.dataset.pkg);
+      const noKey = pkgKeyWarnings(picked);
+      box.innerHTML = noKey.length ? `<div class="msg warn">${esc(t('add.pkgNoKey', { ids: noKey.join(', ') }))}</div>` : '';
+    }
   }
   if (el.id === 'nu-user') {
     const p = $('#nu-email');
@@ -9477,7 +9708,7 @@ document.addEventListener('change', (ev) => {
       // a wrong file is the problem, not the packages: no per-package rows for it
       state.keyPreview = src.jsonError ? [] : buildKeyPreview(src);
       state.keyImport = null;
-      render();
+      if (!refreshKeys()) render();
     });
     return;
   }
