@@ -4,9 +4,9 @@ import 'support.dart';
 import 'theme.dart';
 
 /// «سوّق كورسك»: the page for a course owner who wants to put his course on
-/// the platform and sell it to his own students.
+/// the app and sell it to his own students.
 ///
-/// It says what the platform does - the videos are encrypted and cannot be
+/// It says what the app does - the videos are protected and cannot be
 /// downloaded, the course is shown to students in one organised place, and the
 /// owner gets the admin build with the controls we actually built - and it
 /// leaves every number out: prices and terms are the admin's to agree, so the
@@ -231,7 +231,7 @@ class MarketingPage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              ar ? 'فيديو يشرح المنصة' : 'A walkthrough of the platform',
+              ar ? 'فيديو يشرح التطبيق' : 'A walkthrough of the app',
               style: TextStyle(
                   fontSize: 13, fontWeight: FontWeight.w700, color: c.text),
             ),
