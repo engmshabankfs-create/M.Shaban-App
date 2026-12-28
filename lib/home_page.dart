@@ -973,36 +973,11 @@ class ToolCard extends StatelessWidget {
                       Expanded(
                         child: Padding(
                           padding:
-                              const EdgeInsetsDirectional.fromSTEB(12, 7, 8, 6),
+                              const EdgeInsetsDirectional.fromSTEB(10, 25, 8, 6),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              // The star sits in the text half, above the
-                              // name, on the side away from the picture.
-                              GestureDetector(
-                                onTap: onStar,
-                                behavior: HitTestBehavior.opaque,
-                                child: Container(
-                                  width: 19,
-                                  height: 19,
-                                  decoration: BoxDecoration(
-                                    color: c.card,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: c.separator),
-                                  ),
-                                  child: Icon(
-                                    favorite
-                                        ? Icons.star_rounded
-                                        : Icons.star_outline_rounded,
-                                    size: 13,
-                                    color: favorite
-                                        ? kAmber
-                                        : const Color(0xFF9A9A9F),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
                               Text(
                                 tool.name(s.ar),
                                 maxLines: 1,
@@ -1065,6 +1040,30 @@ class ToolCard extends StatelessWidget {
                         ),
                       ),
                     ],
+                  ),
+                  // The star sits on the card's own corner on the words
+                  // side, 4px in, so the words start under it.
+                  PositionedDirectional(
+                    start: 4,
+                    top: 4,
+                    child: GestureDetector(
+                      onTap: onStar,
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        width: 19,
+                        height: 19,
+                        decoration: BoxDecoration(
+                          color: c.card,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.separator),
+                        ),
+                        child: Icon(
+                          favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+                          size: 13,
+                          color: favorite ? kAmber : const Color(0xFF9A9A9F),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
