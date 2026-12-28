@@ -15,6 +15,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:m_shaban_app/main.dart';
 import 'package:m_shaban_app/subscriptions.dart';
 
+/// The Material icon font, so the locks in the badge are drawn in the shot
+/// instead of the empty boxes the harness shows without it.
+Future<void> _icons() async {
+  const path =
+      '/tmp/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
+  final file = File(path);
+  if (!file.existsSync()) return;
+  final bytes = await file.readAsBytes();
+  final loader = FontLoader('MaterialIcons')
+    ..addFont(Future.value(ByteData.view(bytes.buffer)));
+  await loader.load();
+}
+
 Future<void> _fonts() async {
   for (final f in const [
     'assets/SFArabic-Semibold.ttf',
@@ -76,6 +89,7 @@ Future<void> _render(WidgetTester tester, {required bool open}) async {
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.runAsync(_fonts);
+  await tester.runAsync(_icons);
 
   final subs = Subscriptions()..assumeOnlineForTest = true;
   subs.seedForTest(_sub(active: open), _courses, packageList: const [

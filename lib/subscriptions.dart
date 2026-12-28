@@ -3148,9 +3148,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // The banner: the whole picture, with itself blurred behind it. A
-          // course with no picture keeps the app's own navy band.
-          AspectRatio(
-            aspectRatio: 16 / 9,
+          // course with no picture keeps the app's own navy band. It is a
+          // fixed 150 tall rather than a 16:9 frame: he wanted the card
+          // smaller, and the picture still shows whole inside it.
+          SizedBox(
+            height: 150,
             child: course.cover.isEmpty
                 ? const _NoCover()
                 : Stack(
@@ -3210,10 +3212,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // A lock either way, as he asked: the same padlock,
+                      // open and green when the course is open, shut and grey
+                      // while it is not. Only the state of the lock changes.
                       Icon(
-                          open
-                              ? Icons.check_rounded
-                              : Icons.lock_outline_rounded,
+                          open ? Icons.lock_open_rounded : Icons.lock_rounded,
                           size: 12,
                           color: open ? pal.openText : pal.muted),
                       const SizedBox(width: 4),
