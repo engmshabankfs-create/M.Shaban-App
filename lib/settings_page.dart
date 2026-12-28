@@ -110,13 +110,17 @@ class SettingsPage extends StatelessWidget {
                       ),
                     ),
                     Align(
-                      // Far left, whatever the app's direction is.
-                      alignment: Alignment.centerLeft,
+                      // Far left in Arabic, far right in English.
+                      alignment: state.ar
+                          ? Alignment.centerLeft
+                          : Alignment.centerRight,
                       child: IconButton(
                         onPressed:
                             onBack ?? () => Navigator.of(context).maybePop(),
-                        icon: const Icon(
-                          Icons.arrow_back_rounded,
+                        icon: Icon(
+                          state.ar
+                              ? Icons.arrow_back_rounded
+                              : Icons.arrow_forward_rounded,
                           color: Colors.white,
                         ),
                       ),

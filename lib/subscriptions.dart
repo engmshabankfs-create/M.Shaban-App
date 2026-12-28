@@ -2168,13 +2168,15 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           final tight = bar.maxWidth < 470;
           final tiny = bar.maxWidth < 360;
           return Row(
-            // Back at the far left in both languages.
-            textDirection: TextDirection.ltr,
+            // Back at the far left in Arabic, the far right in English.
+            textDirection: ar ? TextDirection.ltr : TextDirection.rtl,
             children: [
               _barChip(
                 onTap: () => Navigator.of(context).maybePop(),
-                child: Icon(Icons.arrow_back_rounded,
-                    size: 18, color: pal.text),
+                child: Icon(
+                    ar ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
+                    size: 18,
+                    color: pal.text),
               ),
               const SizedBox(width: 10),
               // The title takes what is left, so the chips stay at the far end

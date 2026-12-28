@@ -196,7 +196,7 @@ class _ConverterPageState extends State<ConverterPage> {
       // The bar reads left to right so the way back is the first thing on the
       // left; the language switch stays at the other end.
       appBar: Directionality(
-        textDirection: TextDirection.ltr,
+        textDirection: _ar ? TextDirection.ltr : TextDirection.rtl,
         child: AppBar(
         leading: IconButton(
           icon: Icon(

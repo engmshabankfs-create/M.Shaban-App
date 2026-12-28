@@ -540,14 +540,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       height: 54,
       color: Colors.black,
       padding: const EdgeInsets.symmetric(horizontal: 6),
-      // Back at the far left in both languages.
+      // Back at the far left in Arabic, the far right in English.
       child: Row(
-        textDirection: TextDirection.ltr,
+        textDirection: _ar ? TextDirection.ltr : TextDirection.rtl,
         children: [
           IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(
-              Icons.arrow_back,
+            icon: Icon(
+              _ar ? Icons.arrow_back : Icons.arrow_forward,
               color: Colors.white,
             ),
             tooltip: _ar ? 'رجوع' : 'Back',

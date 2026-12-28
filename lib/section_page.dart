@@ -116,13 +116,15 @@ class _Header extends StatelessWidget {
       // The way back sits at the far left of every screen, in both languages:
       // the row reads left to right so the button is the first thing on the
       // left, and the title keeps the direction it is written in.
+      // The way back sits at the far end of the bar's reading direction: the
+      // far left in Arabic, the far right in English.
       child: Row(
-        textDirection: TextDirection.ltr,
+        textDirection: rtl ? TextDirection.ltr : TextDirection.rtl,
         children: [
           IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
             icon: Icon(
-              Icons.chevron_left_rounded,
+              rtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
               size: 30,
               color: c.text,
             ),

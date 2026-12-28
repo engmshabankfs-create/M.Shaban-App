@@ -386,7 +386,13 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           // direction is: in an Arabic page a right-to-left row put the back
           // arrow on the right, with the arrows the app adds sitting before
           // it. Read one way, from the left: back, undo, redo, print.
-          '#appbar .ab-start{direction:ltr!important}' +
+          // His rule for the way back, tied to the page's own direction: the
+          // far left in an Arabic bar, the far right in an English one. The
+          // bar itself mirrors with it, so the other controls keep their
+          // places on the opposite side.
+          'html[dir="rtl"] #appbar .ab-start{direction:ltr!important}' +
+          'html:not([dir="rtl"]) #appbar .ab-start{direction:rtl!important}' +
+          'html:not([dir="rtl"]) #appbar{flex-direction:row-reverse!important}' +
           '#appbar .ab-start > *{order:9}' +
           '#appbar .ab-start > #backBtn,#appbar .ab-start > #btnBack,' +
           '#appbar .ab-start > .back-btn,#appbar .ab-start > .ios-back{order:1}' +
