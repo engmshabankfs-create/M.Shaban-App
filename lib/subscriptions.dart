@@ -3095,235 +3095,141 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  /// One course, the way his file draws it: the picture on the card's edge, the
-  /// name and its one line, the lock, the number, the bar and the ratio. The
-  /// whole card is the button - there is nothing else on it to press.
+  /// One course card, the design he picked: the cover across the top of the
+  /// card, then one row holding the name, the state and the number of lessons.
+  ///
+  /// The picture is never cut. The whole 16:9 frame is drawn with `contain` and
+  /// a blurred copy of the same picture fills what is left on either side, so a
+  /// tall photo reads as itself instead of a slice of itself.
   Widget _catalogCard(AppColors c, Course course, bool open,
       {bool hovered = false}) {
     final lessons = course.lessons;
     final pkg = course.package.isEmpty ? '' : _packageName(course.package);
-    // No cover, no picture: the card's edge keeps the app's own navy. The
-    // package's photo belongs to the package, not to every course in it.
-    const band = _NoCover();
-    final cover = course.cover.isEmpty
-        ? band
-        : (course.cover.startsWith('assets/')
-            ? Image.asset(course.cover,
-                fit: BoxFit.cover, errorBuilder: (_, __, ___) => band)
-            : Image.network(course.cover,
-                fit: BoxFit.cover, errorBuilder: (_, __, ___) => band));
+    final title = course.title.isEmpty
+        ? (ar ? 'كورس بدون اسم' : 'Untitled course')
+        : course.title;
+    final line = lessons == 0
+        ? (pkg.isEmpty
+            ? (ar ? 'لا توجد دروس' : 'No lessons yet')
+            : '$pkg • ${ar ? 'لا توجد دروس' : 'no lessons yet'}')
+        : (pkg.isEmpty
+            ? '$lessons ${ar ? 'دروس' : 'lessons'}'
+            : '$pkg • $lessons ${ar ? 'دروس' : 'lessons'}');
+
+    Widget picture({required BoxFit fit}) {
+      if (course.cover.isEmpty) return const _NoCover();
+      Widget fallback(BuildContext _, Object __, StackTrace? ___) =>
+          const _NoCover();
+      return course.cover.startsWith('assets/')
+          ? Image.asset(course.cover, fit: fit, errorBuilder: fallback)
+          : Image.network(course.cover, fit: fit, errorBuilder: fallback);
+    }
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       curve: Curves.easeOut,
-      height: 186,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: pal.card,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
             color: (Theme.of(context).brightness == Brightness.dark
                     ? Colors.black
                     : const Color(0xFF0A3A8A))
-                .withValues(alpha: hovered ? 0.18 : 0.12),
-            blurRadius: hovered ? 26 : 16,
-            offset: Offset(0, hovered ? 10 : 4),
+                .withValues(alpha: hovered ? 0.16 : 0.10),
+            blurRadius: hovered ? 24 : 14,
+            offset: Offset(0, hovered ? 9 : 4),
           ),
         ],
       ),
-      child: Stack(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The pale band that runs behind the picture's slanted edge.
-          Positioned(
-            top: 0,
-            bottom: 0,
-            right: 66,
-            width: 30,
-            child: Transform(
-              // Sheared about its own middle, the way the design's CSS does
-              // it: about the top corner it would lean the other way.
-              alignment: Alignment.center,
-              transform: Matrix4.skewX(-24 * 3.1415926535 / 180),
-              child: Container(color: const Color(0x332F86F0)),
-            ),
-          ),
-          // The picture rides the card's own edge and runs in on a slant,
-          // softening into the card along its left and bottom edges.
-          Positioned(
-            top: 0,
-            bottom: 0,
-            right: 0,
-            width: 110,
-            child: ClipPath(
-              clipper: const _SlantedEdge(),
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (r) => const LinearGradient(
-                  begin: Alignment.centerRight,
-                  end: Alignment.centerLeft,
-                  colors: [Colors.black, Colors.black, Colors.transparent],
-                  stops: [0, 0.7, 1],
-                ).createShader(r),
-                child: ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (r) => const LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [Colors.transparent, Colors.black, Colors.black],
-                    stops: [0, 0.3, 1],
-                  ).createShader(r),
-                  // A photo is lit for a light page; on a dark one it is
-                  // taken down a step so it does not glow out of the card.
-                  child: Opacity(
-                    opacity: Theme.of(context).brightness == Brightness.dark
-                        ? 0.88
-                        : 1,
-                    child: cover,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            bottom: 0,
-            left: 0,
-            right: 100,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 12),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          // The banner: the whole picture, with itself blurred behind it. A
+          // course with no picture keeps the app's own navy band.
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: course.cover.isEmpty
+                ? const _NoCover()
+                : Stack(
+                    fit: StackFit.expand,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              course.title.isEmpty
-                                  ? (ar ? 'كورس بدون اسم' : 'Untitled course')
-                                  : course.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                  color: pal.text),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '$pkg • $lessons ${ar ? 'دروس' : 'lessons'}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 13, color: pal.muted),
-                            ),
-                          ],
+                      // Blown up past the edges, so no sharp border shows
+                      // through the blur.
+                      Transform.scale(
+                        scale: 1.18,
+                        child: ImageFiltered(
+                          imageFilter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                          child: picture(fit: BoxFit.cover),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      // His chip: a check on green once the package is open,
-                      // a lock on the pale plate while it is not.
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: open ? pal.open : pal.soft,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                                open
-                                    ? Icons.check_rounded
-                                    : Icons.lock_outline_rounded,
-                                size: 14,
-                                color: open ? pal.openText : pal.muted),
-                            const SizedBox(width: 4),
-                            Text(
-                              open
-                                  ? (ar ? 'مفتوح' : 'Open')
-                                  : (ar ? 'مقفول' : 'Locked'),
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: open ? pal.openText : pal.muted),
-                            ),
-                          ],
-                        ),
+                      picture(fit: BoxFit.contain),
+                    ],
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 7, 12, 9),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: pal.text),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        line,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, color: pal.muted),
                       ),
                     ],
                   ),
-                  Container(
-                    padding: const EdgeInsets.only(top: 12),
-                    decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: pal.soft)),
-                    ),
-                    child: Row(
-                      children: [
-                        Text(
-                          '$lessons',
-                          style: TextStyle(
-                              fontSize: 30,
-                              fontWeight: FontWeight.w800,
-                              height: 1,
-                              color: pal.text),
-                        ),
-                        Expanded(
-                          child: Text(
-                            lessons == 0
-                                ? (ar ? 'لا توجد دروس' : 'No lessons yet')
-                                : open
-                                    ? ''
-                                    : (ar
-                                        ? 'اشترك عشان تفتح الدروس'
-                                        : 'Subscribe to open the lessons'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.end,
-                            style: TextStyle(fontSize: 13, color: pal.muted),
-                          ),
-                        ),
-                      ],
-                    ),
+                ),
+                const SizedBox(width: 8),
+                // The state in one chip: a check on green while it is open, a
+                // lock on the pale plate while it is not.
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: open ? pal.open : pal.soft,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  SizedBox(
-                    height: 30,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: [
-                        Container(
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: pal.soft,
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                        ),
-                        if (lessons > 0) ...[
-                          const SizedBox(height: 4),
-                          Align(
-                            // The design puts the ratio at the card's left
-                            // edge, whatever the page's direction.
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              '0 / $lessons',
-                              // Numbers read left to right: without this the
-                              // ratio comes out as "10 / 0" on an Arabic page.
-                              textDirection: TextDirection.ltr,
-                              style: TextStyle(fontSize: 11, color: pal.muted),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                          open
+                              ? Icons.check_rounded
+                              : Icons.lock_outline_rounded,
+                          size: 12,
+                          color: open ? pal.openText : pal.muted),
+                      const SizedBox(width: 4),
+                      Text(
+                        open
+                            ? (ar ? 'مفتوح' : 'Open')
+                            : (ar ? 'مقفول' : 'Locked'),
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: open ? pal.openText : pal.muted),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ],
@@ -3847,22 +3753,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
 }
 
 /// The picture's inner edge runs on a slant, the way the design draws it.
-class _SlantedEdge extends CustomClipper<Path> {
-  const _SlantedEdge();
-  @override
-  Path getClip(Size size) {
-    return Path()
-      ..moveTo(size.width * 0.40, 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..lineTo(0, size.height * 0.70)
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
-}
 
 /// A card that lifts a little under the mouse and settles back when it leaves.
 /// Paints a CSS `linear-gradient(<deg>, …)` the way a browser does: the line
