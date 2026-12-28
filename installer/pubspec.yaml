@@ -1,0 +1,36 @@
+name: m_shaban_installer
+description: The M.Shaban installer window - the UI the Windows update shows.
+publish_to: 'none'
+# The installer's own version means nothing to anyone: the window carries no
+# version number, and this line only exists because a pubspec needs one.
+version: 1.0.0
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # The window itself: no frame, one size, its own title bar. Pinned to the
+  # 0.5 line on purpose: 0.6 and 0.7 pull in a native-assets build hook that
+  # needs the whole GTK/X11 toolchain to compile, and this window needs none
+  # of what that buys.
+  window_manager: ^0.5.2
+  # The gear in the middle of the installing state is the design's own path.
+  flutter_svg: ^2.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo_flat_white.png
+    - assets/gear.svg
+  fonts:
+    # The app's own typeface, Arabic and Latin together, so the installer and
+    # the app it installs are written in the same hand.
+    - family: SFArabic
+      fonts:
+        - asset: assets/SFArabic-Semibold.ttf
