@@ -1620,6 +1620,43 @@ class Subscriptions extends ChangeNotifier {
 /// The band a card shows when a course has no picture at all: the app's own
 /// navy and its own mark. Nothing of the package's, and no invented photo -
 /// a course with no cover is the default, not a guess at what it looks like.
+/// The line between a ticket card's picture and its facts: a dotted line with
+/// a semicircular bite out of the card at each end.
+class _TicketPerforation extends CustomPainter {
+  const _TicketPerforation({
+    required this.line,
+    required this.bite,
+    required this.dot,
+  });
+
+  final Color line;
+  final Color bite;
+  final Color dot;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width / 2;
+    const notch = 7.0;
+    // The two bites: circles centred on the card's own top and bottom edges,
+    // filled with the page behind it.
+    final cut = Paint()..color = bite;
+    canvas.drawCircle(Offset(x, 0), notch, cut);
+    canvas.drawCircle(Offset(x, size.height), notch, cut);
+    // The dotted line between them.
+    final stroke = Paint()
+      ..color = dot
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    for (var y = notch + 5; y < size.height - notch - 5; y += 7) {
+      canvas.drawLine(Offset(x, y), Offset(x, y + 3.5), stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TicketPerforation old) =>
+      old.line != line || old.bite != bite || old.dot != dot;
+}
+
 class _NoCover extends StatelessWidget {
   const _NoCover();
 
@@ -3095,12 +3132,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
-  /// One course card, the design he picked: the cover across the top of the
-  /// card, then one row holding the name, the state and the number of lessons.
-  ///
-  /// The picture is never cut. The whole 16:9 frame is drawn with `contain` and
-  /// a blurred copy of the same picture fills what is left on either side, so a
-  /// tall photo reads as itself instead of a slice of itself.
+  /// One course card, the ticket he picked (design 10): the picture down one
+  /// side, a perforation with a notch at each end, and the course's own facts
+  /// on the other side. The colours are the app's, not the mock's.
   Widget _catalogCard(AppColors c, Course course, bool open,
       {bool hovered = false}) {
     final lessons = course.lessons;
@@ -3108,13 +3142,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     final title = course.title.isEmpty
         ? (ar ? 'كورس بدون اسم' : 'Untitled course')
         : course.title;
-    final line = lessons == 0
-        ? (pkg.isEmpty
-            ? (ar ? 'لا توجد دروس' : 'No lessons yet')
-            : '$pkg • ${ar ? 'لا توجد دروس' : 'no lessons yet'}')
-        : (pkg.isEmpty
-            ? '$lessons ${ar ? 'دروس' : 'lessons'}'
-            : '$pkg • $lessons ${ar ? 'دروس' : 'lessons'}');
 
     Widget picture({required BoxFit fit}) {
       if (course.cover.isEmpty) return const _NoCover();
@@ -3128,117 +3155,201 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       curve: Curves.easeOut,
+      height: 144,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: pal.card,
         borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: pal.soft),
         boxShadow: [
           BoxShadow(
             color: (Theme.of(context).brightness == Brightness.dark
                     ? Colors.black
                     : const Color(0xFF0A3A8A))
-                .withValues(alpha: hovered ? 0.16 : 0.10),
-            blurRadius: hovered ? 24 : 14,
-            offset: Offset(0, hovered ? 9 : 4),
+                .withValues(alpha: hovered ? 0.16 : 0.08),
+            blurRadius: hovered ? 22 : 12,
+            offset: Offset(0, hovered ? 8 : 3),
           ),
         ],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          // The banner: the whole picture, with itself blurred behind it. A
-          // course with no picture keeps the app's own navy band. It is a
-          // fixed 150 tall rather than a 16:9 frame: he wanted the card
-          // smaller, and the picture still shows whole inside it.
+          // The facts. In an Arabic page this column sits on the right and the
+          // picture on the left, the way his mock draws it.
+          Expanded(
+            flex: 60,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: pal.text),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      // A lock either way: open and green, or shut and grey.
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: open ? pal.open : pal.soft,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                                open
+                                    ? Icons.lock_open_rounded
+                                    : Icons.lock_rounded,
+                                size: 12,
+                                color: open ? pal.openText : pal.muted),
+                            const SizedBox(width: 4),
+                            Text(
+                              open
+                                  ? (ar ? 'مفتوح' : 'Open')
+                                  : (ar ? 'مقفول' : 'Locked'),
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: open ? pal.openText : pal.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (pkg.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: pal.blue,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            pkg,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                TextStyle(fontSize: 11.5, color: pal.muted),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const Spacer(),
+                  // The lessons, the way the mock shows them: one small plate
+                  // with the count, then the progress under it.
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: pal.soft,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.format_list_bulleted_rounded,
+                                size: 12, color: pal.muted),
+                            const SizedBox(width: 4),
+                            Text(
+                              lessons == 0
+                                  ? (ar ? 'لا توجد دروس' : 'No lessons')
+                                  : '$lessons ${ar ? 'دروس' : 'lessons'}',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: pal.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: Container(
+                            height: 5,
+                            color: pal.soft,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: FractionallySizedBox(
+                              widthFactor: 0,
+                              child: Container(color: pal.blue),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '0 / $lessons',
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(fontSize: 10.5, color: pal.muted),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // The perforation: a dotted line with a bite out of the card at each
+          // end, so the two halves read as one ticket.
           SizedBox(
-            height: 150,
-            // ClipRect: the blurred copy is drawn larger than the banner so
-            // no sharp edge shows through it, and without this it paints down
-            // over the white bar underneath.
+            width: 16,
+            height: double.infinity,
+            child: CustomPaint(
+              painter: _TicketPerforation(
+                line: pal.soft,
+                bite: pal.bg,
+                dot: pal.muted.withValues(alpha: 0.55),
+              ),
+            ),
+          ),
+          // The picture: whole, centred in its own half, with a blurred copy
+          // of itself behind it. A course with no link keeps the logo band.
+          Expanded(
+            flex: 34,
             child: course.cover.isEmpty
                 ? const _NoCover()
                 : ClipRect(
                     child: Stack(
                       fit: StackFit.expand,
-                    children: [
-                      // Blown up past the edges, so no sharp border shows
-                      // through the blur.
-                      Transform.scale(
-                        scale: 1.18,
-                        child: ImageFiltered(
-                          imageFilter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                          child: picture(fit: BoxFit.cover),
+                      children: [
+                        Transform.scale(
+                          scale: 1.18,
+                          child: ImageFiltered(
+                            imageFilter:
+                                ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                            child: picture(fit: BoxFit.cover),
+                          ),
                         ),
-                      ),
-                      picture(fit: BoxFit.contain),
-                    ],
+                        picture(fit: BoxFit.contain),
+                      ],
+                    ),
                   ),
-                  ),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(12, 7, 12, 9),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: pal.text),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        line,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11.5, color: pal.muted),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // The state in one chip: a check on green while it is open, a
-                // lock on the pale plate while it is not.
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: open ? pal.open : pal.soft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // A lock either way, as he asked: the same padlock,
-                      // open and green when the course is open, shut and grey
-                      // while it is not. Only the state of the lock changes.
-                      Icon(
-                          open ? Icons.lock_open_rounded : Icons.lock_rounded,
-                          size: 12,
-                          color: open ? pal.openText : pal.muted),
-                      const SizedBox(width: 4),
-                      Text(
-                        open
-                            ? (ar ? 'مفتوح' : 'Open')
-                            : (ar ? 'مقفول' : 'Locked'),
-                        style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: open ? pal.openText : pal.muted),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),
