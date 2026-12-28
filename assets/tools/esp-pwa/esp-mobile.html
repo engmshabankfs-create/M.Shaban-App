@@ -2087,7 +2087,7 @@ html body #appbar .ab-back svg:not(.ab-chev):not(:only-of-type){display:none!imp
 html body #appbar .ab-back .ab-chev{display:block!important;width:17px;height:17px}
 @media (max-width:560px){#appbar{padding-inline:7px;gap:4px}#appbar .ab-group{gap:5px}html body #appbar .ab-pill{width:33px!important;min-width:33px!important;padding:0!important;font-size:0!important;gap:0}}
 @media print{#appbar{display:none!important}}
-body{padding-top:calc(var(--ab-h) + 8px)}
+body{padding-top:calc(var(--swh,0px) + var(--ab-h) + 8px)}
 </style>
 <script id="appbar-js">(function(){
 var PFX='esp-',FILES=["./esp.html","./esp-mobile.html","./manifest.webmanifest"];
