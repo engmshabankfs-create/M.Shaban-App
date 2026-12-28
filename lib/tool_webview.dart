@@ -315,8 +315,12 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       try {
         var hide = document.createElement('style');
         hide.id = 'ms-no-theme-btn';
+        // The home button goes too: it only navigates to the site's index,
+        // which inside the app means the website opening in a tool window.
+        // Every tool draws its own, so it is hidden here once instead of in
+        // five files.
         hide.textContent = '#themeBtn,#btnTheme,#themeToggle,.theme-btn,' +
-          '.theme-toggle,.esp-themebtn{display:none!important}';
+          '.theme-toggle,.esp-themebtn,#homeBtn,.home-btn{display:none!important}';
         (document.head || document.documentElement).appendChild(hide);
       } catch (e) {}
       // Where a tool writes its theme, in the order tools actually do it: the
@@ -789,3 +793,8 @@ String stripViewportCover(String html) => html
     .replaceAll(', viewport-fit=cover', '')
     .replaceAll(',viewport-fit=cover', '')
     .replaceAll(' viewport-fit=cover', '');
+
+/// The script the app injects into every tool page, as text, so a test can
+/// read the rules it applies without a webview.
+@visibleForTesting
+String get toolThemeScript => _ToolWebViewPageState._themeJs;
