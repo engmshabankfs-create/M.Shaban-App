@@ -545,8 +545,19 @@ class VideoServer {
      font-family:inherit}
   .b:active{background:rgba(255,255,255,.26)}
   #pp{background:#0A84FF}
-  #speeds{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;
-          margin-inline-start:auto;margin-inline-end:2px}
+  #rate{margin-inline-start:auto;margin-inline-end:2px;min-width:52px;
+        font-variant-numeric:tabular-nums}
+  /* The speeds are a list, not a row of buttons: on a phone seven of them in
+     the bar took the whole line and left the rest of the controls squeezed. */
+  #rates{position:fixed;z-index:6;bottom:58px;inset-inline-end:12px;display:none;
+         flex-direction:column;gap:2px;padding:6px;border-radius:12px;
+         background:rgba(28,28,30,.97);border:1px solid rgba(255,255,255,.14);
+         box-shadow:0 10px 30px rgba(0,0,0,.45);min-width:78px}
+  #rates.open{display:flex}
+  #rates .sp{background:transparent;color:#e5e5ea;height:30px;min-width:66px;
+             border-radius:8px;text-align:center;font-size:12.5px}
+  #rates .sp:hover{background:rgba(255,255,255,.10)}
+  #rates .sp.on{background:#0A84FF;color:#fff}
   .sp{background:rgba(255,255,255,.10);color:#d1d1d6;height:30px;min-width:36px;
       padding:0 4px;border-radius:8px;font-size:11.5px;font-weight:700;border:0;
       font-family:inherit}
@@ -567,6 +578,15 @@ class VideoServer {
 <video id="v" playsinline autoplay preload="metadata" poster="__POSTER__"></video>
 <div id="msg">جاري التحميل…</div>
 <div id="mark">__WATERMARK__</div>
+<div id="rates" dir="ltr">
+  <button class="sp on" data-rate="1">1×</button>
+  <button class="sp" data-rate="1.25">1.25×</button>
+  <button class="sp" data-rate="1.5">1.5×</button>
+  <button class="sp" data-rate="2">2×</button>
+  <button class="sp" data-rate="2.25">2.25×</button>
+  <button class="sp" data-rate="2.5">2.5×</button>
+  <button class="sp" data-rate="3">3×</button>
+</div>
 <div id="ui">
   <div id="row1">
     <input id="seek" type="range" min="0" max="1000" step="1" value="0">
@@ -576,15 +596,7 @@ class VideoServer {
     <button id="pp" class="b">▶</button>
     <button id="back" class="b" dir="ltr">-10</button>
     <button id="fwd" class="b" dir="ltr">+10</button>
-    <div id="speeds" dir="ltr">
-      <button class="sp on" data-rate="1">1×</button>
-      <button class="sp" data-rate="1.25">1.25×</button>
-      <button class="sp" data-rate="1.5">1.5×</button>
-      <button class="sp" data-rate="2">2×</button>
-      <button class="sp" data-rate="2.25">2.25×</button>
-      <button class="sp" data-rate="2.5">2.5×</button>
-      <button class="sp" data-rate="3">3×</button>
-    </div>
+    <button id="rate" class="b" dir="ltr">1×</button>
     <button id="fs" class="b">⛶</button>
   </div>
 </div>
@@ -697,13 +709,32 @@ class VideoServer {
   var RATES = [1, 1.25, 1.5, 2, 2.25, 2.5, 3];
   var rate = parseFloat(window.__msRate || '1');
   if (RATES.indexOf(rate) < 0) rate = 1;
+  var rateBtn = document.getElementById('rate');
+  var rateList = document.getElementById('rates');
   function paintRate(){
     var sps = document.querySelectorAll('.sp');
     for(var i = 0; i < sps.length; i++){
       var r = parseFloat(sps[i].getAttribute('data-rate'));
       sps[i].className = (r === rate) ? 'sp on' : 'sp';
     }
+    // The bar carries the speed that is running, so he never has to open the
+    // list to know what he is watching at.
+    if(rateBtn){ rateBtn.textContent = rate + '×'; }
   }
+  function closeRates(){ if(rateList){ rateList.classList.remove('open'); } }
+  if(rateBtn){
+    rateBtn.addEventListener('click', function(e){
+      e.stopPropagation();
+      if(!rateList) return;
+      rateList.classList.toggle('open');
+      // While the list is open the bar stays: the auto-hide would take the
+      // button away under his finger.
+      show();
+      if(rateList.classList.contains('open')){ clearTimeout(hideT); }
+    });
+  }
+  document.addEventListener('click', function(){ closeRates(); });
+  if(rateList){ rateList.addEventListener('click', function(e){ e.stopPropagation(); }); }
   function setRate(r, tell){
     rate = r;
     // load() puts playbackRate back to defaultPlaybackRate, so both are set:
@@ -724,6 +755,7 @@ class VideoServer {
   for(var i = 0; i < sps.length; i++){
     sps[i].addEventListener('click', function(){
       setRate(parseFloat(this.getAttribute('data-rate')), true);
+      closeRates();
       show();
     });
   }

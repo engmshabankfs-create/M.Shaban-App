@@ -6,6 +6,7 @@ import 'brand_icon.dart';
 import 'capture_guard.dart';
 
 import 'account_page.dart';
+import 'marketing_page.dart';
 import 'auth_service.dart';
 import 'lock_screen.dart';
 import 'main.dart' show AppScope, AppState;
@@ -129,8 +130,7 @@ class SettingsPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
               children: [
-                _GroupLabel(
-                    text: state.ar ? 'الحساب' : 'Account', c: c),
+                _GroupLabel(text: state.ar ? 'الحساب' : 'Account', c: c),
                 _Group(
                   c: c,
                   children: [
@@ -172,13 +172,31 @@ class SettingsPage extends StatelessWidget {
                       icon: Icons.play_circle_outline_rounded,
                       color: kBlue,
                       title: state.ar ? 'الاشتراكات' : 'Subscriptions',
-                      value: state.ar ? 'الكورسات والفيديوهات' : 'Courses and videos',
+                      value: state.ar
+                          ? 'الكورسات والفيديوهات'
+                          : 'Courses and videos',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => SubscriptionsPage(
                             ar: state.ar,
                             accountId: state.auth.user?.id ?? '',
                           ),
+                        ),
+                      ),
+                    ),
+                    // Straight under it, the page for a course owner who wants
+                    // his course on the platform.
+                    _Row(
+                      c: c,
+                      icon: Icons.campaign_rounded,
+                      color: const Color(0xFF30B0C7),
+                      title: state.ar ? 'سوّق كورسك' : 'Market your course',
+                      value: state.ar
+                          ? 'حط كورسك على المنصة'
+                          : 'Put your course on the platform',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => MarketingPage(ar: state.ar),
                         ),
                       ),
                     ),
@@ -248,9 +266,8 @@ class SettingsPage extends StatelessWidget {
                       c: c,
                       icon: Icons.system_update_alt_rounded,
                       color: kGreen,
-                      title: state.ar
-                          ? 'تحقق من وجود تحديث'
-                          : 'Check for updates',
+                      title:
+                          state.ar ? 'تحقق من وجود تحديث' : 'Check for updates',
                       value: '',
                       onTap: () => _checkUpdate(context, state),
                     ),
@@ -308,8 +325,6 @@ class SettingsPage extends StatelessWidget {
       ),
     );
   }
-
-
 
   /// What the background check is, why the phone may delay it, and the two
   /// screens that help. One line of explanation, one button, one honest note
@@ -389,9 +404,7 @@ class SettingsPage extends StatelessWidget {
       if (context.mounted) {
         _toast(
           context,
-          ar
-              ? 'كلمتا المرور غير متطابقتين'
-              : 'The two passwords do not match',
+          ar ? 'كلمتا المرور غير متطابقتين' : 'The two passwords do not match',
         );
       }
       return;
@@ -408,7 +421,8 @@ class SettingsPage extends StatelessWidget {
       if (context.mounted) _toast(context, e.message);
     } catch (_) {
       if (context.mounted) {
-        _toast(context, ar ? 'تعذّر تغيير كلمة المرور الآن' : 'Could not change it now');
+        _toast(context,
+            ar ? 'تعذّر تغيير كلمة المرور الآن' : 'Could not change it now');
       }
     }
   }
@@ -421,7 +435,8 @@ class SettingsPage extends StatelessWidget {
     final update = await findAppUpdate();
     if (!context.mounted) return;
     if (update == null) {
-      _toast(context, ar ? 'إنت على آخر إصدار' : 'You are on the latest version');
+      _toast(
+          context, ar ? 'إنت على آخر إصدار' : 'You are on the latest version');
       return;
     }
     await maybeShowAppUpdate(context, ar: ar);
@@ -546,7 +561,8 @@ class SettingsPage extends StatelessWidget {
             Expanded(
               child: Text(
                 ar ? 'حذف الحساب نهائيًا؟' : 'Delete the account for good?',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -629,7 +645,8 @@ class SettingsPage extends StatelessWidget {
       if (context.mounted) _toast(context, e.message);
     } catch (_) {
       if (context.mounted) {
-        _toast(context, ar ? 'تعذّر حذف الحساب الآن' : 'Could not delete the account now');
+        _toast(context,
+            ar ? 'تعذّر حذف الحساب الآن' : 'Could not delete the account now');
       }
     }
   }
@@ -660,8 +677,8 @@ class SettingsPage extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           title,
-          style:
-              TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c.text),
+          style: TextStyle(
+              fontSize: 15, fontWeight: FontWeight.w700, color: c.text),
         ),
         children: [
           for (var i = 0; i < options.length; i++)
@@ -706,7 +723,11 @@ class SettingsPage extends StatelessWidget {
     final picked = await _choose(
       context,
       s.appearance,
-      [s.ar ? 'زي الجهاز' : 'System', s.ar ? 'فاتح' : 'Light', s.ar ? 'غامق' : 'Dark'],
+      [
+        s.ar ? 'زي الجهاز' : 'System',
+        s.ar ? 'فاتح' : 'Light',
+        s.ar ? 'غامق' : 'Dark'
+      ],
       modes.indexOf(state.themeMode).clamp(0, 2),
       c,
     );
@@ -806,7 +827,6 @@ class SettingsPage extends StatelessWidget {
       ),
     );
   }
-
 }
 
 /// His lockup as the header itself: the same drawing the phone header
@@ -943,41 +963,41 @@ class _Row extends StatelessWidget {
       radius: 11,
       shadow: false,
       child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 18, color: color),
               ),
-              child: Icon(icon, size: 18, color: color),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: c.text,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: c.text,
+                  ),
                 ),
               ),
-            ),
-            if (value != null)
-              Text(
-                value!,
-                style: TextStyle(fontSize: 11.5, color: c.secondary),
-              ),
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right_rounded, size: 18, color: c.secondary),
-          ],
+              if (value != null)
+                Text(
+                  value!,
+                  style: TextStyle(fontSize: 11.5, color: c.secondary),
+                ),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, size: 18, color: c.secondary),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
