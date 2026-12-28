@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'account_scope.dart';
+
 /// The name a lesson's place is kept under: the course it belongs to and the
 /// file itself. The same file picked again is the same lesson, wherever on the
 /// disk it sits. The title is not used, because a course can carry more than
@@ -23,6 +25,11 @@ class LessonPosition {
 
   static const String _posPrefix = 'ms_lesson_pos_';
   static const String _donePrefix = 'ms_lesson_done_';
+  /// The device-level name this list had before it was kept per account.
+  static const String _watchedBase = 'ms_lesson_watched';
+  /// Set once, when the device-level progress has been handed to the account
+  /// that was signed in at that moment.
+  static const String _adopted = 'ms_lesson_progress_scoped';
 
   /// Under this many seconds nothing is worth remembering. Opening a lesson by
   /// mistake and leaving it does not move the place he actually stopped at.
@@ -33,15 +40,22 @@ class LessonPosition {
   /// would mean the lesson never starts again.
   static const int endSlack = 3;
 
-  static const String _watchedKey = 'ms_lesson_watched';
+  /// Progress is the student's, not the device's: it is kept under the account
+  /// that watched it, so a new account opens with nothing watched and signing
+  /// back in brings that account's own progress with it.
+  static String get _watchedKey => AccountScope.scoped(_watchedBase);
 
   /// The lessons that have been watched, kept in memory as well so a card can
   /// ask without waiting on the disk.
   static Set<String>? _watchedCache;
 
-  static String _posKey(String lesson) => '$_posPrefix$lesson';
+  /// Whose list [_watchedCache] is, so signing out and in as somebody else does
+  /// not keep showing the first one's progress.
+  static String? _watchedFor;
 
-  static String _doneKey(String lesson) => '$_donePrefix$lesson';
+  static String _posKey(String lesson) => AccountScope.scoped('$_posPrefix$lesson');
+
+  static String _doneKey(String lesson) => AccountScope.scoped('$_donePrefix$lesson');
 
   /// The second the lesson should open on. Zero means the beginning: either it
   /// was never opened, or it was watched to the end and a new watch starts
@@ -96,14 +110,43 @@ class LessonPosition {
   /// not answer leaves it empty: a card then shows no progress, which is what
   /// a fresh install shows anyway.
   static Future<void> loadWatched() async {
-    if (_watchedCache != null) return;
+    final ns = AccountScope.namespace;
+    if (_watchedCache != null && _watchedFor == ns) return;
     try {
       final prefs = await SharedPreferences.getInstance();
+      await _adoptDeviceProgress(prefs);
       _watchedCache = (prefs.getStringList(_watchedKey) ?? const <String>[])
           .toSet();
     } catch (_) {
       _watchedCache = <String>{};
     }
+    _watchedFor = ns;
+  }
+
+  /// Hands progress written before this build to the account signed in right
+  /// now, once. A second account on the same phone never inherits it, which is
+  /// the whole point of keeping it per account.
+  static Future<void> _adoptDeviceProgress(SharedPreferences prefs) async {
+    if (prefs.getBool(_adopted) == true) return;
+    final legacy = prefs.getStringList(_watchedBase);
+    if (legacy != null && legacy.isNotEmpty) {
+      await prefs.setStringList(_watchedKey, legacy);
+      for (final lesson in legacy) {
+        final pos = prefs.getInt('$_posPrefix$lesson');
+        if (pos != null) await prefs.setInt(_posKey(lesson), pos);
+        final done = prefs.getBool('$_donePrefix$lesson');
+        if (done != null) await prefs.setBool(_doneKey(lesson), done);
+      }
+      for (final k in prefs.getKeys().toList()) {
+        if (k.contains('@')) continue;
+        if (k == _watchedBase ||
+            k.startsWith(_posPrefix) ||
+            k.startsWith(_donePrefix)) {
+          await prefs.remove(k);
+        }
+      }
+    }
+    await prefs.setBool(_adopted, true);
   }
 
   /// Test only: forgets the in-memory list and reads it from the disk again,
@@ -111,6 +154,7 @@ class LessonPosition {
   @visibleForTesting
   static Future<int> reloadForTest() async {
     _watchedCache = null;
+    _watchedFor = null;
     await loadWatched();
     return _watchedCache?.length ?? 0;
   }

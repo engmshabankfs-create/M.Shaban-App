@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:m_shaban_app/account_scope.dart';
 import 'package:m_shaban_app/lesson_position.dart';
 import 'package:m_shaban_app/mshv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,8 +30,9 @@ void main() {
     expect(await LessonPosition.resumeFor(lesson), 0);
     // The stored second is gone too, not hidden behind the finished mark.
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getInt('ms_lesson_pos_$lesson'), isNull);
-    expect(prefs.getBool('ms_lesson_done_$lesson'), isTrue);
+    expect(prefs.getInt(AccountScope.scoped('ms_lesson_pos_$lesson')), isNull);
+    expect(
+        prefs.getBool(AccountScope.scoped('ms_lesson_done_$lesson')), isTrue);
   });
 
   test('the last three seconds count as the end', () async {
