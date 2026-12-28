@@ -461,9 +461,18 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
     if (assetPath == null) return null;
     try {
       final data = await rootBundle.load(assetPath);
+      final bytes = data.buffer.asUint8List();
       return WebResourceResponse(
         contentType: _contentType(assetPath),
-        data: data.buffer.asUint8List(),
+        // A tool page inside the app is already below the status bar (the
+        // webview sits in a SafeArea), so `viewport-fit=cover` makes the page
+        // add that height a second time: a band of empty white above its bar.
+        // The page keeps the meta for the browser, and the app takes the cover
+        // out as it hands the file over.
+        data: assetPath.endsWith('.html')
+            ? Uint8List.fromList(
+                utf8.encode(stripViewportCover(utf8.decode(bytes))))
+            : bytes,
         headers: {'Access-Control-Allow-Origin': '*'},
       );
     } catch (_) {
@@ -769,3 +778,14 @@ class _LoadingCard extends StatelessWidget {
     );
   }
 }
+
+/// A page's HTML with `viewport-fit=cover` taken out of its viewport meta.
+///
+/// The app puts the webview inside a SafeArea, so the status bar is already
+/// excluded once. With cover, `env(safe-area-inset-top)` reports that height
+/// again and every tool that pads its bar by it draws a band of empty white at
+/// the top of the screen.
+String stripViewportCover(String html) => html
+    .replaceAll(', viewport-fit=cover', '')
+    .replaceAll(',viewport-fit=cover', '')
+    .replaceAll(' viewport-fit=cover', '');
