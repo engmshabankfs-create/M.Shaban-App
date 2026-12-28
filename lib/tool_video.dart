@@ -125,14 +125,23 @@ function (URL_, OWN) {
     e.stopPropagation();
     failed(e.target);
   }, true);
-  ['waiting', 'stalled'].forEach(function (name) {
-    document.addEventListener(name, function (e) {
-      if (isOurs(e.target) && navigator.onLine === false) {
-        e.target.pause();
-        show(e.target, 'offline');
-      }
-    }, true);
-  });
+  // The connection dropping half way: the player just waits. Give it a few
+  // seconds, then ask the site; only a request that cannot leave the phone
+  // puts the message up.
+  document.addEventListener('waiting', function (e) {
+    var v = e.target;
+    if (!isOurs(v) || v.__msWait) return;
+    v.__msWait = setTimeout(function () {
+      v.__msWait = null;
+      if (!isOurs(v) || v.__msBox || v.readyState >= 3) return;
+      fetch(URL_, {method: 'HEAD', cache: 'no-store'}).then(function () {},
+          function () {
+            if (!isOurs(v) || v.readyState >= 3) return;
+            v.pause();
+            show(v, 'offline');
+          });
+    }, 4000);
+  }, true);
 
   function sweep() {
     var list = document.getElementsByTagName('video');
