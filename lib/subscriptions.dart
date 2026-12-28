@@ -3180,7 +3180,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           ),
         ],
       ),
+      // Stretch: without it the picture side takes its own height from the
+      // picture's shape and leaves white above and below it inside the block.
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // The facts. In an Arabic page this column sits on the right and the
           // picture on the left, the way his mock draws it.
