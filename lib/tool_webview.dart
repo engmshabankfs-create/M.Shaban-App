@@ -15,6 +15,7 @@ import 'theme_bridge.dart';
 import 'tool_server.dart';
 import 'tools_data.dart';
 import 'tool_transfer.dart';
+import 'tool_video.dart';
 
 /// Shows one of his web tools inside the app, offline.
 ///
@@ -850,6 +851,13 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
                     ToolTransfer.userScript(interceptPrint: !_onWindows),
                     hideChromeScript,
                     themeScript,
+                    if (toolVideoJs(widget.toolId) case final String js)
+                      UserScript(
+                        source: js,
+                        injectionTime:
+                            UserScriptInjectionTime.AT_DOCUMENT_START,
+                        forMainFrameOnly: true,
+                      ),
                   ],
                 ),
                 // Windows is served by ToolServer instead; the plugin there does
