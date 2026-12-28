@@ -352,6 +352,17 @@ class NotificationsPage extends StatelessWidget {
     AppColors c, {
     bool focused = false,
   }) {
+    // An update notice reads the same whatever build wrote it: the words he
+    // chose, with no version number in them. The old ones are already stored
+    // with a number in their text, so the words are chosen here, at the
+    // moment the list draws them, and the stored text is only used to tell
+    // whether that update is history by now.
+    final (title, body) = notice.kind == NoticeKind.update
+        ? (s.ar ? 'التطبيق اتحدّث' : 'The app has been updated',
+           s.ar
+               ? 'نزّل النسخة الجديدة عشان الأدوات الجديدة توصلك.'
+               : 'Download the new version to get the new tools.')
+        : (notice.title, notice.body);
     final (icon, colour) = switch (notice.kind) {
       NoticeKind.update => (Icons.system_update_alt_rounded, kGreen),
       NoticeKind.tool => (Icons.grid_view_rounded, kBlue),
@@ -388,7 +399,7 @@ class NotificationsPage extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            notice.title,
+                            title,
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
@@ -409,7 +420,7 @@ class NotificationsPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      notice.body,
+                      body,
                       style: TextStyle(
                         fontSize: 11.5,
                         height: 1.6,
