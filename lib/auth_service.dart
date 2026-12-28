@@ -106,8 +106,14 @@ class AuthService extends ChangeNotifier {
   static const String _kPhoto = 'ms_auth_photo';
   static const String _kAvatar = 'ms_avatar_local';
   static const String _kAvatarOff = 'ms_avatar_off';
-  /// The picture in `users/<uid>`, the copy that belongs to the account.
-  static const String _kPhotoField = 'photoUrl';
+
+  /// Where this account's picture is kept on the device.
+  ///
+  /// One key per account, not one for the phone: the picture used to sit under
+  /// a single name, so the next student to sign in on the same phone opened
+  /// onto the face of the one before him.
+  static String _avatarKey(String base, String uid) =>
+      uid.isEmpty ? '$base@local' : '$base@u.$uid';
 
   bool ready = false;
   AuthUser? user;
@@ -151,15 +157,19 @@ class AuthService extends ChangeNotifier {
     final removing = dataUrl == null || dataUrl.isEmpty;
     localAvatar = removing ? null : dataUrl;
     avatarOff = removing;
+    final uid = user?.id ?? '';
     try {
       final prefs = await SharedPreferences.getInstance();
       if (removing) {
-        await prefs.remove(_kAvatar);
-        await prefs.setBool(_kAvatarOff, true);
+        await prefs.remove(_avatarKey(_kAvatar, uid));
+        await prefs.setBool(_avatarKey(_kAvatarOff, uid), true);
       } else {
-        await prefs.setString(_kAvatar, localAvatar!);
-        await prefs.remove(_kAvatarOff);
+        await prefs.setString(_avatarKey(_kAvatar, uid), localAvatar!);
+        await prefs.remove(_avatarKey(_kAvatarOff, uid));
       }
+      // The one shared name older builds wrote, whoever it belonged to.
+      await prefs.remove(_kAvatar);
+      await prefs.remove(_kAvatarOff);
     } catch (_) {}
     final u = user;
     if (u != null) {
@@ -172,52 +182,6 @@ class AuthService extends ChangeNotifier {
       ));
     }
     notifyListeners();
-    // Kept in the account's document as well as on the phone: a picture that
-    // lived only on the device was still there for the next account that
-    // signed in, and missing when the same student signed in elsewhere.
-    unawaited(_savePhotoToAccount(localAvatar));
-  }
-
-  /// Writes the picture, or its removal, to `users/<uid>`.
-  ///
-  /// Best effort, like the profile write: a database or a rule that refuses it
-  /// leaves the app working with the copy on the device.
-  Future<void> _savePhotoToAccount(String? dataUrl) async {
-    final u = user;
-    if (u == null || u.id.isEmpty) return;
-    try {
-      var token = _idToken;
-      if (token == null || token.isEmpty) {
-        final refresh = await _store.read(key: _kRefresh);
-        if (refresh == null || refresh.isEmpty) return;
-        await refreshToken(refresh);
-        token = _idToken;
-      }
-      if (token == null || token.isEmpty) return;
-      final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 15);
-      try {
-        final request = await client.patchUrl(Uri.parse(
-            'https://firestore.googleapis.com/v1/projects/mshaban-app/'
-            'databases/(default)/documents/users/${u.id}'
-            '?updateMask.fieldPaths=$_kPhotoField'));
-        request.headers.contentType = ContentType.json;
-        request.headers.set('Authorization', 'Bearer $token');
-        request.write(jsonEncode({
-          'fields': {
-            _kPhotoField: dataUrl == null || dataUrl.isEmpty
-                ? {'nullValue': null}
-                : {'stringValue': dataUrl},
-          },
-        }));
-        final response = await request.close();
-        await response.drain<void>();
-      } finally {
-        client.close(force: true);
-      }
-    } catch (e) {
-      debugPrint('photo write failed: $e');
-    }
   }
 
   /// True when this account signs in with Google, where the address belongs to
@@ -244,10 +208,13 @@ class AuthService extends ChangeNotifier {
   /// out, not a broken app.
   Future<void> init() async {
     try {
+      final storedUid = await _store.read(key: _kUid) ?? '';
       try {
         final prefs = await SharedPreferences.getInstance();
-        localAvatar = prefs.getString(_kAvatar);
-        avatarOff = prefs.getBool(_kAvatarOff) ?? false;
+        localAvatar = prefs.getString(_avatarKey(_kAvatar, storedUid)) ??
+            prefs.getString(_kAvatar);
+        avatarOff = prefs.getBool(_avatarKey(_kAvatarOff, storedUid)) ??
+            (prefs.getBool(_kAvatarOff) ?? false);
       } catch (_) {}
       final email = await _store.read(key: _kEmail);
       final refresh = await _store.read(key: _kRefresh);
@@ -574,15 +541,13 @@ class AuthService extends ChangeNotifier {
         final name = read('name');
         final email = read('email');
         final phone = read('phone');
-        final photo = read(_kPhotoField);
         if (name.isEmpty && email.isEmpty && phone.isEmpty) return null;
-        final mine = account.photo ?? '';
         return AuthUser(
           id: account.id,
           email: account.email.isNotEmpty ? account.email : email,
           name: account.name.isNotEmpty ? account.name : name,
           phone: account.phone.isNotEmpty ? account.phone : phone,
-          photo: photo.isNotEmpty ? photo : (mine.isNotEmpty ? mine : null),
+          photo: account.photo,
         );
       } finally {
         client.close(force: true);
@@ -595,11 +560,7 @@ class AuthService extends ChangeNotifier {
   /// Fills what this device is missing from the account's own document, then
   /// saves it, which also writes the merged profile back up.
   Future<AuthUser> _withRemoteProfile(AuthUser account) async {
-    if (account.phone.isNotEmpty &&
-        account.name.isNotEmpty &&
-        (account.photo ?? '').isNotEmpty) {
-      return account;
-    }
+    if (account.phone.isNotEmpty && account.name.isNotEmpty) return account;
     final remote = await _readProfileFromAccount(account);
     return remote ?? account;
   }
@@ -899,6 +860,7 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    final uid = user?.id ?? '';
     user = null;
     _idToken = null;
     notifyListeners();
@@ -920,14 +882,15 @@ class AuthService extends ChangeNotifier {
         await _store.delete(key: k);
       } catch (_) {}
     }
-    // His picture belongs to the account, not to the phone: signing out takes
-    // it with him, so the next account that signs in here never opens onto the
-    // previous student's face. It is in the account's own document, and comes
-    // back with that account.
+    // His picture is his: signing out takes it off the screen, and the keys it
+    // was kept under go with it, so the next account that signs in here never
+    // opens onto the previous student's face.
     localAvatar = null;
     avatarOff = false;
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_avatarKey(_kAvatar, uid));
+      await prefs.remove(_avatarKey(_kAvatarOff, uid));
       await prefs.remove(_kAvatar);
       await prefs.remove(_kAvatarOff);
     } catch (_) {}
@@ -996,27 +959,6 @@ class AuthService extends ChangeNotifier {
         // Could not read it: leave the account exactly as it is rather than
         // block somebody on a failed read.
         return;
-      }
-
-      // The account's own picture, when it has one, is the one he picked:
-      // it comes back with the account on any phone, and the provider's
-      // picture only shows until he picks his own.
-      final photoField = fields[_kPhotoField];
-      final docPhoto =
-          photoField is Map ? '${photoField['stringValue'] ?? ''}' : '';
-      final shown = user;
-      if (docPhoto.isNotEmpty && shown != null && shown.photo != docPhoto) {
-        user = AuthUser(
-          id: shown.id,
-          email: shown.email,
-          name: shown.name,
-          phone: shown.phone,
-          photo: docPhoto,
-        );
-        notifyListeners();
-        try {
-          await _store.write(key: _kPhoto, value: docPhoto);
-        } catch (_) {}
       }
 
       bool isTrue(String key) {
