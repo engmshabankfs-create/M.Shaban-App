@@ -566,17 +566,20 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           var isUndo = k === 'z' && !e.shiftKey;
           var isRedo = k === 'y' || (k === 'z' && e.shiftKey);
           if (!isUndo && !isRedo) return;
-          setTimeout(function () {
-            if (e.defaultPrevented) return;
-            var sel = isUndo
-              ? '#msUndo,#btnUndo,#undoBtn,.hist-undo'
-              : '#msRedo,#btnRedo,#redoBtn,.hist-redo';
-            var b = document.querySelector(sel);
-            if (!b || b.disabled) return;
-            try { e.preventDefault(); } catch (err) {}
-            b.click();
-          }, 0);
-        }, true);
+          // Bubble phase, not capture: a tool that handles the key itself
+          // has already called preventDefault by now, and this stays out of
+          // its way. Otherwise the browser's own character-by-character
+          // undo is stopped before it runs, so the shortcut does one thing
+          // only - the same thing the arrow does.
+          if (e.defaultPrevented) return;
+          var sel = isUndo
+            ? '#msUndo,#btnUndo,#undoBtn,.hist-undo'
+            : '#msRedo,#btnRedo,#redoBtn,.hist-redo';
+          var b = document.querySelector(sel);
+          if (!b || b.disabled) return;
+          try { e.preventDefault(); } catch (err) {}
+          b.click();
+        }, false);
         document.addEventListener('input', record, true);
         document.addEventListener('change', record, true);
         document.addEventListener('DOMContentLoaded', install);
