@@ -318,7 +318,7 @@ class _InstallerWindowState extends State<InstallerWindow>
             const SizedBox(height: 2),
             SizedBox(
               height: 10,
-              child: CustomPaint(painter: _Track(fill: _shown)),
+              child: CustomPaint(painter: _Track(fill: _shown, rtl: widget.ar)),
             ),
             const SizedBox(height: 12),
             Text(
@@ -647,6 +647,37 @@ class _Button extends StatefulWidget {
 class _ButtonState extends State<_Button> {
   bool _hover = false;
 
+  /// The label, with room around the Latin name in Arabic.
+  ///
+  /// The app's typeface gives a space between two Arabic words about 4px at
+  /// this size, and the same space between Arabic and Latin reads as none:
+  /// «فتحM.Shabanالآن». So the name is laid out between two gaps instead of
+  /// between two spaces.
+  Widget _label(Color colour) {
+    final style = _text(
+      widget.ar ? 17 : 16,
+      weight: FontWeight.w800,
+      color: colour,
+    );
+    const brand = 'M.Shaban';
+    if (!widget.ar || !widget.label.contains(brand)) {
+      return Text(widget.label, style: style);
+    }
+    final parts = widget.label.split(brand);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(parts.first.trim(), style: style),
+        const SizedBox(width: 7),
+        Text(brand, style: style),
+        if (parts.length > 1 && parts[1].trim().isNotEmpty) ...[
+          const SizedBox(width: 7),
+          Text(parts[1].trim(), style: style),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final Color background;
@@ -681,14 +712,7 @@ class _ButtonState extends State<_Button> {
           // No alignment here on purpose: a Container with one fills the
           // width it is given, and a button that stretches across the window
           // is not the button the design drew.
-          child: Text(
-            widget.label,
-            style: _text(
-              widget.ar ? 17 : 16,
-              weight: FontWeight.w800,
-              color: foreground,
-            ),
-          ),
+          child: _label(foreground),
         ),
       ),
     );
@@ -988,9 +1012,13 @@ class _Ruler extends CustomPainter {
 /// The progress line: a hairline box, the accent fill from the start edge,
 /// and a soft glow under the fill the way the design drew it.
 class _Track extends CustomPainter {
-  const _Track({required this.fill});
+  const _Track({required this.fill, required this.rtl});
 
   final double fill;
+
+  /// In Arabic the bar fills from the right, the way the sentence above it is
+  /// read: a bar that grows from the other end reads as running backwards.
+  final bool rtl;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1001,7 +1029,12 @@ class _Track extends CustomPainter {
     canvas.drawRRect(rrect, Paint()..color = const Color(0x14FFFFFF));
     final width = (size.width - 2) * fill.clamp(0.0, 1.0);
     if (width > 0) {
-      final bar = Rect.fromLTWH(1, 1, width, size.height - 2);
+      final bar = Rect.fromLTWH(
+        rtl ? size.width - 1 - width : 1,
+        1,
+        width,
+        size.height - 2,
+      );
       // The glow: the same bar, blurred, behind the bar itself.
       canvas.drawRect(
         bar,
@@ -1021,5 +1054,6 @@ class _Track extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _Track old) => old.fill != fill;
+  bool shouldRepaint(covariant _Track old) =>
+      old.fill != fill || old.rtl != rtl;
 }
