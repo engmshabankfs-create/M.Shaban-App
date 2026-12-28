@@ -36,14 +36,6 @@ class MarketingPage extends StatelessWidget {
             ? 'يجد الطلبة الباقات والدروس مرتبة، بالصور والأسماء وعدد الدروس، ولا يفتحون إلا ما سُمح لهم به.'
             : 'Students find the packages and lessons laid out, with covers, names and lesson counts, and open only what they are allowed to.',
       ),
-      _Point(
-        Icons.verified_user_rounded,
-        const Color(0xFF34C759),
-        ar ? 'التحكم في إيدك' : 'The controls stay yours',
-        ar
-            ? 'الموظفين اللي تضيفهم بيشوفوا المشتركين بس، وكل حركة بيعملوها بتتسجل باسمهم، وتقدر تحدد لكل واحد عدد مشتركين.'
-            : 'The staff you add see subscribers only, every move they make is logged under their name, and you set how many subscribers each one may hold.',
-      ),
     ];
 
     return Scaffold(
