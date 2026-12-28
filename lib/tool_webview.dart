@@ -713,6 +713,56 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         document.addEventListener('DOMContentLoaded', guideMark);
         window.addEventListener('load', guideMark);
         setInterval(guideMark, 1200);
+        // The two history arrows and the back chevron are drawn by the page in
+        // some tools and by the app in others; they are the same drawing
+        // everywhere now, so a bar reads as one bar whichever tool is open.
+        var ARROWS = [
+          ['#undoBtn,#btnUndo,.hist-undo,#msUndo',
+            'M9.5 14.5L4 9l5.5-5.5M4 9h10.2a5.8 5.8 0 0 1 0 11.6H9.4'],
+          ['#redoBtn,#btnRedo,.hist-redo,#msRedo',
+            'M14.5 14.5L20 9l-5.5-5.5M20 9H9.8a5.8 5.8 0 0 0 0 11.6h4.8']
+        ];
+        var CHEV = 'M15 18l-6-6 6-6';
+        function svgFor(d) {
+          return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+            'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
+            'aria-hidden="true"><path d="' + d + '"/></svg>';
+        }
+        function markIcons() {
+          for (var a = 0; a < ARROWS.length; a++) {
+            var list = document.querySelectorAll(ARROWS[a][0]);
+            for (var k = 0; k < list.length; k++) {
+              var b = list[k];
+              if (b.getAttribute('data-ms-arrow')) continue;
+              var svg = b.querySelector('svg');
+              if (!svg) continue;
+              var box = document.createElement('span');
+              box.innerHTML = svgFor(ARROWS[a][1]);
+              var fresh = box.firstChild;
+              fresh.setAttribute('data-ms-arrow', '1');
+              svg.parentNode.replaceChild(fresh, svg);
+              b.setAttribute('data-ms-arrow', '1');
+            }
+          }
+          var backs = document.querySelectorAll(
+            '#backBtn,#btnBack,.back-btn,.ios-back,.ab-back');
+          for (var j = 0; j < backs.length; j++) {
+            var back = backs[j];
+            if (back.getAttribute('data-ms-chev')) continue;
+            var c = back.querySelector('.ab-chev');
+            if (!c) continue;
+            var b2 = document.createElement('span');
+            b2.innerHTML = svgFor(CHEV);
+            var f2 = b2.firstChild;
+            f2.setAttribute('class', 'ab-chev');
+            f2.setAttribute('data-ms-chev', '1');
+            c.parentNode.replaceChild(f2, c);
+            back.setAttribute('data-ms-chev', '1');
+          }
+        }
+        document.addEventListener('DOMContentLoaded', markIcons);
+        window.addEventListener('load', markIcons);
+        setInterval(markIcons, 1200);
         document.addEventListener('DOMContentLoaded', printMark);
         window.addEventListener('load', printMark);
         setInterval(printMark, 1200);
