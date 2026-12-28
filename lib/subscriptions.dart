@@ -3153,10 +3153,14 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           // smaller, and the picture still shows whole inside it.
           SizedBox(
             height: 150,
+            // ClipRect: the blurred copy is drawn larger than the banner so
+            // no sharp edge shows through it, and without this it paints down
+            // over the white bar underneath.
             child: course.cover.isEmpty
                 ? const _NoCover()
-                : Stack(
-                    fit: StackFit.expand,
+                : ClipRect(
+                    child: Stack(
+                      fit: StackFit.expand,
                     children: [
                       // Blown up past the edges, so no sharp border shows
                       // through the blur.
@@ -3169,6 +3173,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                       ),
                       picture(fit: BoxFit.contain),
                     ],
+                  ),
                   ),
           ),
           Padding(
