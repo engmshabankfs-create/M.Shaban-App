@@ -63,7 +63,9 @@ class _HomePageState extends State<HomePage> {
     return LayoutBuilder(builder: (context, box) {
       // On a desktop window the same cards fill the row instead of being
       // stretched across it: two on a phone, up to four when there is room.
-      final columns = (box.maxWidth / 300).floor().clamp(2, 4);
+      // Design 7 he picked: the card is split in half, so it needs less
+      // width before the next one fits. Five across a Windows window.
+      final columns = (box.maxWidth / 205).floor().clamp(2, 6);
       return GridView.builder(
         padding: EdgeInsets.zero,
         shrinkWrap: true,
@@ -72,7 +74,7 @@ class _HomePageState extends State<HomePage> {
           crossAxisCount: columns,
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          mainAxisExtent: 128,
+          mainAxisExtent: 68,
         ),
         itemCount: cards.length,
         itemBuilder: (context, i) => ToolCard(
@@ -933,133 +935,113 @@ class ToolCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors(dark);
-    // The same lift the course cards use: it comes up four pixels and grows a
-    // little under the pointer, and its shadow deepens with it.
+    // Design 7: the card is split in half - the two lines on one side, the
+    // picture filling the other - and it is short enough that five fit
+    // across a Windows window. The star keeps its place and its tap: it is
+    // the same badge over the card, so the gesture he already uses still
+    // lands where it did.
     return HoverLift(
       onTap: onTap,
       builder: (hovered) => Container(
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: hovered ? 0.10 : 0.06),
-            blurRadius: 3,
-            offset: const Offset(0, 1),
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: hovered ? 0.09 : 0.05),
-            blurRadius: hovered ? 28 : 24,
-            offset: Offset(0, hovered ? 11 : 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: 88,
-                  child: Stack(
-                    fit: StackFit.expand,
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: hovered ? 0.10 : 0.06),
+              blurRadius: 3,
+              offset: const Offset(0, 1),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: hovered ? 0.09 : 0.05),
+              blurRadius: hovered ? 24 : 18,
+              offset: Offset(0, hovered ? 9 : 6),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              child: Stack(
+                children: [
+                  Row(
                     children: [
-                      // Edge to edge, no bars and no filler.
-                      Image.asset(tool.photo, fit: BoxFit.cover),
-                      // One tap stars the tool, another takes it back.
-                      PositionedDirectional(
-                        end: 6,
-                        top: 6,
-                        child: GestureDetector(
-                          onTap: onStar,
-                          behavior: HitTestBehavior.opaque,
-                          child: Container(
-                            width: 26,
-                            height: 26,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.94),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              favorite
-                                  ? Icons.star_rounded
-                                  : Icons.star_outline_rounded,
-                              size: 17,
-                              color: favorite ? kAmber : const Color(0xFF9A9A9F),
-                            ),
+                      Expanded(
+                        child: Padding(
+                          padding:
+                              const EdgeInsetsDirectional.fromSTEB(10, 6, 6, 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                tool.name(s.ar),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.2,
+                                  color: dark ? c.text : kNavy,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                s.ar ? tool.subEn : tool.subAr,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.2,
+                                  color: c.secondary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      PositionedDirectional(
-                        start: 7,
-                        top: 7,
-                        child: Container(
-                          width: 22,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.92),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: SizedBox(
-                              width: 8,
-                              height: 12,
-                              child: CustomPaint(
-                                painter: _ChevronPainter(
-                                  color: kBlue,
-                                  left: s.ar,
-                                ),
-                              ),
-                            ),
-                          ),
+                      // Half the card is the picture, edge to edge.
+                      Expanded(
+                        child: SizedBox.expand(
+                          child: Image.asset(tool.photo, fit: BoxFit.cover),
                         ),
                       ),
                     ],
                   ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(9, 6, 9, 7),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          tool.name(s.ar),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            height: 1.2,
-                            color: dark ? c.text : kNavy,
-                          ),
+                  // One tap stars the tool, another takes it back.
+                  PositionedDirectional(
+                    end: 5,
+                    top: 5,
+                    child: GestureDetector(
+                      onTap: onStar,
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.94),
+                          shape: BoxShape.circle,
                         ),
-                        const SizedBox(height: 1),
-                        Text(
-                          s.ar ? tool.subEn : tool.subAr,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w500,
-                            height: 1.2,
-                            color: c.secondary,
-                          ),
+                        child: Icon(
+                          favorite
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          size: 15,
+                          color: favorite ? kAmber : const Color(0xFF9A9A9F),
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
     );
   }
 }
