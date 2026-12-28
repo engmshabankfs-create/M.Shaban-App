@@ -13,10 +13,6 @@ class InstallerCopy {
   /// wrong end of the name.
   static const String _brand = '\u2066M.Shaban\u2069';
 
-  /// The same name on a button, where nothing follows it: the isolate there
-  /// swallowed the spaces around it and the three words ran together, so this
-  /// one leans on the spaces the sentence already has.
-  static const String _brandPlain = 'M.Shaban';
 
   String get appName => 'M.Shaban';
   String get appSubtitle =>
@@ -50,8 +46,7 @@ class InstallerCopy {
   String get stepCopying =>
       ar ? 'جارٍ نسخ ملفات التطبيق…' : 'Copying application files…';
 
-  String get openNow =>
-      ar ? 'فتح $_brandPlain الآن' : 'Open $_brandPlain now';
+  String get openNow => ar ? 'فتح التطبيق الآن' : 'Open the app now';
   String get openingAutomatically =>
       ar ? 'جارٍ الفتح تلقائيًا…' : 'Opening automatically…';
   String get close => ar ? 'إغلاق' : 'Close';
