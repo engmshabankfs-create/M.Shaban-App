@@ -158,3 +158,119 @@ Future<String?> askPasscode(
     ),
   );
 }
+
+/// Sets a new passcode: the two fields in one dialog, stacked, each with an eye
+/// that shows what was typed. The mismatch is said in the same window, so a
+/// typo does not close the one he already filled in and make him start over.
+/// Returns the code when both match, null when he cancels.
+Future<String?> askNewPasscode(
+  BuildContext context,
+  S s, {
+  required String title,
+  required String confirmTitle,
+}) {
+  final first = TextEditingController();
+  final second = TextEditingController();
+  var showFirst = false;
+  var showSecond = false;
+  String? error;
+  return showDialog<String>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setLocal) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _passcodeField(
+              controller: first,
+              s: s,
+              hint: s.passcodeHint,
+              visible: showFirst,
+              autofocus: true,
+              onEye: () => setLocal(() => showFirst = !showFirst),
+            ),
+            const SizedBox(height: 12),
+            _passcodeField(
+              controller: second,
+              s: s,
+              hint: confirmTitle,
+              visible: showSecond,
+              autofocus: false,
+              onEye: () => setLocal(() => showSecond = !showSecond),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  error!,
+                  style: const TextStyle(fontSize: 11.5, color: kRed),
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              final a = first.text.trim();
+              final b = second.text.trim();
+              if (a.length < 4 || b.length < 4) {
+                setLocal(() => error = s.passcodeHint);
+                return;
+              }
+              if (a != b) {
+                setLocal(() => error = s.passcodeMismatch);
+                return;
+              }
+              Navigator.of(dialogContext).pop(a);
+            },
+            child: Text(s.confirm),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// One passcode box with its eye. The eye is the only way to see what was
+/// typed: the box stays hidden until he asks, and hiding it again is one tap.
+Widget _passcodeField({
+  required TextEditingController controller,
+  required S s,
+  required String hint,
+  required bool visible,
+  required bool autofocus,
+  required VoidCallback onEye,
+}) {
+  return TextField(
+    controller: controller,
+    autofocus: autofocus,
+    keyboardType: TextInputType.number,
+    obscureText: !visible,
+    maxLength: 6,
+    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+    decoration: InputDecoration(
+      counterText: '',
+      hintText: hint,
+      border: const OutlineInputBorder(),
+      suffixIcon: IconButton(
+        onPressed: onEye,
+        tooltip: visible ? (s.ar ? 'إخفاء' : 'Hide') : (s.ar ? 'إظهار' : 'Show'),
+        icon: Icon(
+          visible ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+          size: 20,
+        ),
+      ),
+    ),
+  );
+}

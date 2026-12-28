@@ -195,7 +195,11 @@ class _ToolCard extends StatelessWidget {
 
     return SizedBox(
       width: width,
-      height: 171,
+      // Tall enough for two lines of the name and two of the other language:
+      // at 171 the second line was cut off on the English names, which are
+      // longer than the Arabic ones. The boxes below add up to 190, so the
+      // card leaves two pixels of slack rather than an overflow band.
+      height: 192,
       child: Container(
         decoration: BoxDecoration(
           color: c.card,
@@ -228,34 +232,49 @@ class _ToolCard extends StatelessWidget {
                         logo,
                         const SizedBox(height: 12),
                         SizedBox(
-                          height: 36,
+                          height: 40,
                           child: Center(
-                            child: Text(
-                              sub.name(s.ar),
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                height: 1.3,
-                                color: dark ? c.text : kNavy,
+                            // Shrunk to fit rather than cut: a long name is
+                            // drawn whole, a little smaller, and the ellipsis
+                            // never eats the end of it.
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: SizedBox(
+                                width: width - 24,
+                                child: Text(
+                                  sub.name(s.ar),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.3,
+                                    color: dark ? c.text : kNavy,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                         const SizedBox(height: 2),
                         SizedBox(
-                          height: 26,
-                          child: Text(
-                            s.ar ? sub.en : sub.ar,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w500,
-                              color: c.secondary,
+                          height: 30,
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: SizedBox(
+                                width: width - 24,
+                                child: Text(
+                                  s.ar ? sub.en : sub.ar,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: c.secondary,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),

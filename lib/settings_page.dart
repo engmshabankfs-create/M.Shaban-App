@@ -477,15 +477,15 @@ class SettingsPage extends StatelessWidget {
   Future<void> _enableLock(BuildContext context, AppState state, S s) async {
     final lock = state.lock;
     if (!lock.hasPasscode) {
-      final first = await askPasscode(context, s, title: s.setPasscodeTitle);
+      // One window, both fields: the eye shows what was typed, and a mismatch
+      // is said there instead of closing what he already entered.
+      final first = await askNewPasscode(
+        context,
+        s,
+        title: s.setPasscodeTitle,
+        confirmTitle: s.confirmPasscodeTitle,
+      );
       if (first == null || !context.mounted) return;
-      final second =
-          await askPasscode(context, s, title: s.confirmPasscodeTitle);
-      if (second == null || !context.mounted) return;
-      if (first != second) {
-        _toast(context, s.passcodeMismatch);
-        return;
-      }
       await lock.setPasscode(first);
       // The same code goes to the student's own document, so support can read
       // it back to him if he forgets it. A failed write changes nothing here:
@@ -532,14 +532,13 @@ class SettingsPage extends StatelessWidget {
 
   Future<void> _changePasscode(
       BuildContext context, AppState state, S s) async {
-    final first = await askPasscode(context, s, title: s.setPasscodeTitle);
+    final first = await askNewPasscode(
+      context,
+      s,
+      title: s.setPasscodeTitle,
+      confirmTitle: s.confirmPasscodeTitle,
+    );
     if (first == null || !context.mounted) return;
-    final second = await askPasscode(context, s, title: s.confirmPasscodeTitle);
-    if (second == null || !context.mounted) return;
-    if (first != second) {
-      _toast(context, s.passcodeMismatch);
-      return;
-    }
     await state.lock.setPasscode(first);
     unawaited(saveBackupCode(first));
     if (context.mounted) _toast(context, s.lockOnToast);
