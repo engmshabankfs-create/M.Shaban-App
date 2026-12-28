@@ -350,6 +350,9 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           // The back button is the arrow, nothing else: a word beside it is
           // what made the five bars read differently.
           '#backLabel{display:none!important}' +
+          // No refresh control in any bar: the tool reloads itself when it has
+          // to, and the button only ever invited a half-typed form to be lost.
+          '#refreshBtn,#btnRefresh,.refresh-btn{display:none!important}' +
           // ESP's reset is the only one drawn with its word beside the icon:
           // the rest of the bars show a tile, so the word goes and the icon
           // stays.
@@ -380,6 +383,10 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           '#appbar .ab-start > .back-btn,#appbar .ab-start > .ios-back{order:1}' +
           '#appbar .ab-start > .hist-undo,#appbar .ab-start > #undoBtn,' +
           '#appbar .ab-start > #btnUndo,#appbar .ab-start > #msUndo{order:2}' +
+          '#appbar .ab-start > #printBtn,#appbar .ab-start > #btnPrint,' +
+          '#appbar .ab-start > #btnPrintBar,#appbar .ab-start > #ms-print-button,' +
+          '#appbar .ab-end > #printBtn,#appbar .ab-end > #btnPrint,' +
+          '#appbar .ab-end > #btnPrintBar{order:4}' +
           '#appbar .ab-start > .hist-redo,#appbar .ab-start > #redoBtn,' +
           '#appbar .ab-start > #btnRedo,#appbar .ab-start > #msRedo{order:3}' +
           '#appbar .ab-start > #printBtn,#appbar .ab-start > #btnPrint,' +
@@ -387,10 +394,10 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           '#appbar .ab-end > *{order:9}' +
           '#appbar .ab-end > #guideBtn,#appbar .ab-end > #btnGuide,' +
           '#appbar .ab-end > #videoBtn,#appbar .ab-end > .guide-btn,' +
-          '#appbar .ab-end > .vid-pill{order:1}' +
-          '#appbar .ab-end > #refreshBtn,#appbar .ab-end > .refresh-btn{order:2}' +
+          '#appbar .ab-end > .vid-pill{order:5}' +
           '#appbar .ab-end > #langBtn,#appbar .ab-end > #btnLang,' +
-          '#appbar .ab-end > #langToggle,#appbar .ab-end > .lang-btn{order:3}' +
+          '#appbar .ab-end > #langToggle,#appbar .ab-end > .lang-btn,' +
+          '#appbar .ab-end > .lg-pill{order:6}' +
           // The bar sits as wide as its buttons: the two groups next to each
           // other instead of pinned to the far corners with a gap between.
           '#appbar{justify-content:center!important;gap:10px!important}' +
@@ -443,7 +450,8 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         var TILES = '#appbar .bar-tile,#appbar .cbtn,#appbar .ab-round,' +
           '#appbar .ab-pill,#appbar .hist-btn,#appbar .back-btn,' +
           '#appbar .lang-btn,#appbar .guide-btn,#appbar .refresh-btn,' +
-          '#appbar .ab-item';
+          '#appbar .ab-item,#appbar #ms-print-button,#appbar .lg-pill,' +
+          '#appbar .vid-pill,#appbar .ab-reset';
         function tiles() {
           var list = document.querySelectorAll(TILES);
           for (var i = 0; i < list.length; i++) {
@@ -656,6 +664,28 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
           'aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" ' +
           'rx="2.5"/><path d="M15.5 10.2l6-3.2v10l-6-3.2"/></svg>';
+        // The print control is one icon in every tool: ESP's bar script draws
+        // its own, and the rest draw a printer already.
+        var PRINT = '#printBtn,#btnPrint,#btnPrintBar,#ms-print-button';
+        var PRN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+          'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
+          'aria-hidden="true"><path d="M7 8.2V3.5h10v4.7"/>' +
+          '<path d="M7 18H5a2 2 0 0 1-2-2v-4.7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2' +
+          'V16a2 2 0 0 1-2 2h-2"/><rect x="7" y="14.2" width="10" height="6.3" ' +
+          'rx="1.2"/></svg>';
+        function printMark() {
+          var list = document.querySelectorAll(PRINT);
+          for (var k = 0; k < list.length; k++) {
+            var b = list[k];
+            var svg = b.querySelector('svg');
+            if (!svg || svg.getAttribute('data-ms-print')) continue;
+            var box = document.createElement('span');
+            box.innerHTML = PRN;
+            var fresh = box.firstChild;
+            fresh.setAttribute('data-ms-print', '1');
+            svg.parentNode.replaceChild(fresh, svg);
+          }
+        }
         function guideMark() {
           var list = document.querySelectorAll(GUIDE);
           for (var k = 0; k < list.length; k++) {
@@ -674,6 +704,9 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         document.addEventListener('DOMContentLoaded', guideMark);
         window.addEventListener('load', guideMark);
         setInterval(guideMark, 1200);
+        document.addEventListener('DOMContentLoaded', printMark);
+        window.addEventListener('load', printMark);
+        setInterval(printMark, 1200);
         document.addEventListener('click', function (e) {
           if (e.target && e.target.closest && e.target.closest(LANG)) {
             setTimeout(langMark, 30);
