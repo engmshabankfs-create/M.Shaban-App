@@ -190,7 +190,7 @@ class SettingsPage extends StatelessWidget {
                       c: c,
                       icon: Icons.campaign_rounded,
                       color: const Color(0xFF30B0C7),
-                      title: state.ar ? 'سوّق كورسك' : 'Market your course',
+                      title: state.ar ? 'احمي كورسك' : 'Protect your course',
                       value: state.ar
                           ? 'حط كورسك على المنصة'
                           : 'Put your course on the platform',

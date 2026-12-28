@@ -25,8 +25,8 @@ class MarketingPage extends StatelessWidget {
         const Color(0xFF0A84FF),
         ar ? 'فيديوهاتك محمية' : 'Your videos are protected',
         ar
-            ? 'دروسك بتتفرج عليها من جوه التطبيق بس، ومفيش نسخة تتنزّل ولا ملف بيطلع منه. الكورس بيفضل في مكانه اللي انت حددته.'
-            : 'Your lessons play inside the app only. There is no copy to download and no file that leaves it; the course stays where you put it.',
+            ? 'دروسك بتتفرج عليها من جوه التطبيق بس، ومفيش نسخة تتنزّل ولا ملف بيطلع منه. ووقت الدرس، الشاشة ممنوعة تتصور أو تتسجل على أندرويد وعلى ويندوز 10 المحدث.'
+            : 'Your lessons play inside the app only, with no copy to download and no file that leaves it. While a lesson plays, the screen cannot be captured or recorded on Android and on an up-to-date Windows 10.',
       ),
       _Point(
         Icons.play_circle_outline_rounded,
@@ -59,7 +59,7 @@ class MarketingPage extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: c.page,
         title: Text(
-          ar ? 'سوّق كورسك' : 'Market your course',
+          ar ? 'احمي كورسك' : 'Protect your course',
           style: TextStyle(
               fontSize: 16, fontWeight: FontWeight.w700, color: c.text),
         ),

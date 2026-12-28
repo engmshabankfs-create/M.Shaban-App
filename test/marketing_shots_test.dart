@@ -116,8 +116,8 @@ void main() {
     await _shot(tester, 'settings-marketing-row');
 
     // The row opens the page.
-    await tester.ensureVisible(find.text('سوّق كورسك'));
-    await tester.tap(find.text('سوّق كورسك'));
+    await tester.ensureVisible(find.text('احمي كورسك'));
+    await tester.tap(find.text('احمي كورسك'));
     await tester.pumpAndSettle();
     expect(find.text('حط كورسك على المنصة'), findsOneWidget);
   });
