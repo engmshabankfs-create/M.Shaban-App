@@ -119,6 +119,6 @@ void main() {
     await tester.ensureVisible(find.text('احمي كورسك'));
     await tester.tap(find.text('احمي كورسك'));
     await tester.pumpAndSettle();
-    expect(find.text('نسخة أدمن لك'), findsOneWidget);
+    expect(find.text('نسخة ستاف ليك'), findsOneWidget);
   });
 }

@@ -39,14 +39,6 @@ class MarketingPage extends StatelessWidget {
       _Point(
         Icons.verified_user_rounded,
         const Color(0xFF34C759),
-        ar ? 'التحكم في يدك' : 'The controls stay yours',
-        ar
-            ? 'الموظفون الذين تضيفهم يرون المشتركين فقط، وكل حركة يقومون بها تُسجَّل بأسمائهم، ويمكنك تحديد عدد المشتركين لكل واحد منهم.'
-            : 'The staff you add see subscribers only, every move they make is logged under their name, and you set how many subscribers each one may hold.',
-      ),
-      _Point(
-        Icons.verified_user_rounded,
-        const Color(0xFF34C759),
         ar ? 'التحكم في إيدك' : 'The controls stay yours',
         ar
             ? 'الموظفين اللي تضيفهم بيشوفوا المشتركين بس، وكل حركة بيعملوها بتتسجل باسمهم، وتقدر تحدد لكل واحد عدد مشتركين.'
@@ -67,16 +59,13 @@ class MarketingPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
-          for (final p in points.take(2)) ...[
+          for (final p in points) ...[
             _point(c, p),
             const SizedBox(height: 10),
           ],
-          // The admin build comes before the staff card: it is the whole of
-          // what the owner gets, and the staff rules sit under it.
-          _admin(c),
-          const SizedBox(height: 10),
-          _point(c, points[2]),
-          const SizedBox(height: 10),
+          // What a staff account really does, in his own words.
+          _staff(c),
+          const SizedBox(height: 14),
           _videoSlot(c),
           const SizedBox(height: 18),
           _terms(c),
@@ -134,29 +123,27 @@ class MarketingPage extends StatelessWidget {
     );
   }
 
-  /// The admin build, written out: every one of these is a screen we built
-  /// and he uses today, so the page can promise it without a footnote.
-  Widget _admin(AppColors c) {
+  /// The staff build, written out in his own words: what a staff account
+  /// really does today, and nothing it does not.
+  Widget _staff(AppColors c) {
     final items = ar
         ? const <String>[
-            'الطلبة: إضافة طالب، وإيقافه وإعادته، وتعديل بياناته وملاحظاته.',
-            'الباقات والكورسات: إنشاء باقة وإضافة دروسها وترتيبها وتغيير صورها.',
-            'التواريخ: تحديد بداية الاشتراك وآخره لكل طالب، والصفحة تحسب المتبقي.',
-            'الأجهزة: تحديد عدد الأجهزة التي يفتح منها كل طالب، ومسح جهاز قديم عند تجاوز الحد.',
-            'الموظفون: إضافة موظف بحد أقصى للمشتركين، وكل حركة تُسجَّل باسمه.',
-            'الإشعارات: إرسال إشعار لطلبة معيّنين أو للجميع من الصفحة نفسها.',
-            'السجل: كل حركة تمت على الحسابات، بمَن ومتى.',
-            'سلة المحذوفين: استرجاع أي حساب حُذف بالخطأ دون إعادة بنائه.',
+            'إضافة مشترك وتوليد بيانات الدخول له.',
+            'إيقاف المشترك أو إرجاعه في أي وقت.',
+            'تحديد بداية الاشتراك وآخره، والباقي محسوب تلقائيًا.',
+            'تحديد الباقات المسموحة لكل مشترك.',
+            'تحديد عدد الأجهزة، ومسح جهاز قديم عند تجاوز الحد.',
+            'تعديل اسم المشترك أو حذفه.',
+            'سجل بكل حركة تمت، باسمك ومتى.',
           ]
         : const <String>[
-            'Students: add a student, suspend and restore them, edit their details and notes.',
-            'Packages and courses: create a package, add its lessons, order them, change the covers.',
-            'Dates: set the start and the end of each student term, and the page counts what is left.',
-            'Devices: decide how many devices each student may open, and clear an old one when they run out.',
-            'Staff: add a staff member with a cap on subscribers, and every move is logged under their name.',
-            'Notifications: send to chosen students or to everyone from the same page.',
-            'The log: every change made to an account, by whom and when.',
-            'The deleted bin: a student removed by mistake comes back without being rebuilt.',
+            'Add a subscriber and generate the sign-in details for them.',
+            'Suspend a subscriber or bring them back at any time.',
+            'Set the start and the end of the term; what is left is counted for you.',
+            'Choose which packages each subscriber may open.',
+            'Set how many devices they may use, and clear an old one when they run out.',
+            'Rename a subscriber or delete them.',
+            'A log of every move made, under your name and with its time.',
           ];
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -177,13 +164,13 @@ class MarketingPage extends StatelessWidget {
                   color: const Color(0xFF5856D6).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(11),
                 ),
-                child: const Icon(Icons.dashboard_customize_rounded,
+                child: const Icon(Icons.badge_rounded,
                     size: 20, color: Color(0xFF5856D6)),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  ar ? 'نسخة أدمن لك' : 'An admin build for you',
+                  ar ? 'نسخة ستاف ليك' : 'A staff build for you',
                   style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
