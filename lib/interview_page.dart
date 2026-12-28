@@ -385,6 +385,7 @@ class _CategoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Material(
       color: c.card,
       borderRadius: BorderRadius.circular(16),
