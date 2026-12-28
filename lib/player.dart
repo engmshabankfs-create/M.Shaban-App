@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'capture_guard.dart';
 import 'demo_lesson.dart';
+import 'lesson_position.dart';
 import 'lesson_sweep.dart';
 import 'mshv.dart';
 import 'subscriptions.dart';
@@ -45,6 +46,8 @@ class PlayerPage extends StatefulWidget {
     required this.title,
     required this.open,
     this.ar = true,
+    this.lessonKey,
+    this.resumeAt = 0,
     this.surfaceBuilder,
   });
 
@@ -55,6 +58,17 @@ class PlayerPage extends StatefulWidget {
   final Future<MshvSource> Function() open;
 
   final bool ar;
+
+  /// Which lesson this is, for the place it was left at. It names the file, not
+  /// the student: the same lesson opened again is the same lesson. Without it
+  /// the title stands in, so a caller that has not been updated still resumes
+  /// within the course it belongs to.
+  final String? lessonKey;
+
+  /// The second this lesson opens on, read by whoever opens the player. It is
+  /// handed in rather than read here, so the player itself never waits on the
+  /// disk before it shows a frame.
+  final int resumeAt;
 
   /// Test only: the harness has no webview, so it draws the video surface
   /// itself. In the app this is null and the webview is used.
@@ -117,6 +131,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   String _console = '';
 
   bool get _ar => widget.ar;
+
+  /// The name this lesson's place is kept under.
+  String get _lesson => widget.lessonKey ?? widget.title;
+
 
   /// How long the page gets to put a frame of video on screen before the
   /// player gives up and says so.
@@ -279,6 +297,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       _stageTo('تشغيل السيرفر الداخلي');
       final server = await VideoServer.start(
         source,
+        // Where he stopped last time, handed in by the screen that opened this
+        // lesson. The page seeks there on its metadata event, before the first
+        // frame is shown, so there is no jump to see.
+        resumeAt: widget.resumeAt,
         // The lesson carries the student's own name across it the whole time.
         // His subscription username is his phone number.
         watermark: widget.subs.username,
@@ -592,6 +614,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           callback: (args) {
             final r = args.isNotEmpty ? double.tryParse('${args.first}') : null;
             if (r != null && r >= 0.5 && r <= 3) _rate = r;
+            return true;
+          },
+        );
+        // The page says where the lesson has got to: every five seconds while
+        // it plays, and at once on a pause or at the end. Kept here, on this
+        // machine, so the next opening of the same lesson carries on.
+        controller.addJavaScriptHandler(
+          handlerName: 'msPos',
+          callback: (args) {
+            final at = args.isNotEmpty ? double.tryParse('${args.first}') : null;
+            final total = args.length > 1 ? double.tryParse('${args[1]}') : null;
+            if (at != null) {
+              unawaited(LessonPosition.save(
+                  lesson: _lesson, seconds: at, duration: total ?? 0));
+            }
             return true;
           },
         );

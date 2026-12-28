@@ -11,6 +11,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'lesson_position.dart';
 import 'mshv.dart';
 import 'player.dart';
 
@@ -1860,12 +1861,20 @@ class _CourseTile extends StatelessWidget {
       return;
     }
     if (!context.mounted) return;
+    // Where this lesson stopped last time, read before the player opens: the
+    // player itself never waits on the disk to show a frame.
+    final resume = await _resumeFor(packageId, path);
+    if (!context.mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlayerPage(
           subs: subs,
           title: course.title,
           ar: ar,
+          // The lesson is the package and the file he picked: opening that
+          // same file again carries on from where he stopped.
+          lessonKey: lessonKeyFor(packageId, path),
+          resumeAt: resume,
           open: () => openLesson(
             subs: subs,
             packageId: packageId,
@@ -3816,12 +3825,16 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       return;
     }
     final packageId = course.package.isEmpty ? '' : course.package;
+    final resume = await _resumeFor(packageId, path);
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlayerPage(
           subs: _subs,
           title: course.title,
           ar: ar,
+          lessonKey: lessonKeyFor(packageId, path),
+          resumeAt: resume,
           open: () => openLesson(
             subs: _subs,
             packageId: packageId,
@@ -3883,4 +3896,15 @@ class _CssGradient extends CustomPainter {
       old.deg != deg ||
       !listEquals(old.colors, colors) ||
       !listEquals(old.stops, stops);
+}
+
+/// The second a lesson should open on: where it was left last time, or zero
+/// when it was never opened or was watched to the end. A disk that will not
+/// answer is not a reason to refuse the lesson.
+Future<int> _resumeFor(String packageId, String path) async {
+  try {
+    return await LessonPosition.resumeFor(lessonKeyFor(packageId, path));
+  } catch (_) {
+    return 0;
+  }
 }

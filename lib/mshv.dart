@@ -296,8 +296,8 @@ class MshvSource {
 /// seeking, buffering, all of it. What it never gets is a file — the bytes are
 /// decrypted as they are handed over, and the server dies with the page.
 class VideoServer {
-  VideoServer._(
-      this._server, this._source, this.token, this.watermark, this.markSize);
+  VideoServer._(this._server, this._source, this.token, this.watermark,
+      this.markSize, this.resumeAt);
 
   final HttpServer _server;
   final MshvSource _source;
@@ -311,6 +311,12 @@ class VideoServer {
   /// window keeps the size it had.
   final String markSize;
 
+  /// The second this lesson opens on, from where it was left last time. Zero
+  /// is the beginning: a lesson never opened, or one already watched to the
+  /// end. The page seeks there itself on the metadata event, before the first
+  /// frame is shown, so there is no jump to see.
+  final int resumeAt;
+
   /// What the server actually did, so the player's failure screen can say
   /// whether the video was ever asked for and how many bytes left the socket.
   int requests = 0;
@@ -323,11 +329,14 @@ class VideoServer {
 
   /// Serves [source] and returns the running server.
   static Future<VideoServer> start(MshvSource source,
-      {String watermark = '', String markSize = '13px'}) async {
+      {String watermark = '',
+      String markSize = '13px',
+      int resumeAt = 0}) async {
     await stop();
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final token = _randomToken();
-    final live = VideoServer._(server, source, token, watermark, markSize);
+    final live =
+        VideoServer._(server, source, token, watermark, markSize, resumeAt);
     server.listen(live._handle);
     _live = live;
     return live;
@@ -402,7 +411,8 @@ class VideoServer {
     request.response.write(_page
         .replaceAll('__WATERMARK__', _escapeHtml(watermark))
         .replaceAll('__MARKSIZE__', markSize)
-        .replaceAll('__POSTER__', posterUri.toString()));
+        .replaceAll('__POSTER__', posterUri.toString())
+        .replaceAll('__RESUME__', '$resumeAt'));
     await request.response.close();
   }
 
@@ -602,6 +612,8 @@ class VideoServer {
 </div>
 <script>
   var v = document.getElementById('v');
+  // Where he stopped last time, put in by the app. Zero means the top.
+  var resumeAt = __RESUME__;
   var msg = document.getElementById('msg');
   var ui = document.getElementById('ui');
   var seek = document.getElementById('seek');
@@ -609,6 +621,21 @@ class VideoServer {
   var pp = document.getElementById('pp');
   v.src = location.href.replace('/play/', '/v/');
   function say(t){ try{ console.log('[msplayer] '+t); }catch(e){} }
+  // The app keeps the place: every five seconds while it plays, and at once
+  // when he pauses or the lesson ends. A closed window loses nothing because
+  // the last note is at most five seconds old.
+  var lastTell = 0;
+  function tellPos(now){
+    var t = Date.now();
+    if(!now && t - lastTell < 5000) return;
+    lastTell = t;
+    if(!isFinite(v.currentTime)) return;
+    try {
+      var b = (window.flutter_inappwebview && window.flutter_inappwebview.callHandler)
+        ? window.flutter_inappwebview : null;
+      if(b){ b.callHandler('msPos', v.currentTime, isFinite(v.duration) ? v.duration : 0); }
+    } catch(e) {}
+  }
   function fmt(s){ if(!isFinite(s)||s<0) s=0; var m=Math.floor(s/60), sec=Math.floor(s%60);
     return m+':'+(sec<10?'0':'')+sec; }
   var dragging = false;
@@ -635,8 +662,9 @@ class VideoServer {
     try { var pr = v.play(); if (pr && pr.catch) pr.catch(function(){}); } catch (e) {}
   });
   v.addEventListener('playing', function(){ say('playing'); msg.style.display = 'none'; paint(); show(); });
-  v.addEventListener('pause', function(){ paint(); show(); });
-  v.addEventListener('timeupdate', function(){ paint(); });
+  v.addEventListener('pause', function(){ paint(); show(); tellPos(true); });
+  v.addEventListener('ended', function(){ tellPos(true); });
+  v.addEventListener('timeupdate', function(){ paint(); tellPos(false); });
   v.addEventListener('waiting', function(){ say('waiting at ' + v.currentTime); msg.style.display = 'flex'; msg.textContent = 'جاري التحميل…'; });
   v.addEventListener('stalled', function(){ say('stalled'); });
   v.addEventListener('suspend', function(){ say('suspend rs=' + v.readyState + ' ns=' + v.networkState); });
@@ -761,7 +789,14 @@ class VideoServer {
   }
   // A rate set before the first frame can be dropped by the element; setting
   // it again on the metadata event is what makes it stick on both platforms.
-  v.addEventListener('loadedmetadata', function(){ v.playbackRate = rate; });
+  v.addEventListener('loadedmetadata', function(){
+    v.playbackRate = rate;
+    // Carry on from where he stopped. A lesson already watched to its end
+    // arrives here as zero, so it starts from the top by itself.
+    if(resumeAt > 0 && isFinite(v.duration) && v.duration > resumeAt + 5){
+      try { v.currentTime = resumeAt; say('resume at ' + resumeAt); } catch(e){}
+    }
+  });
   setRate(rate, false);
   v.addEventListener('click', function(){
     if(ui.classList.contains('hide')){ show(); } else { ui.classList.add('hide'); }
