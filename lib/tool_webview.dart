@@ -614,7 +614,8 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       // translate mark and the other language's name, like the converter
       // page. Tools draw it as a globe with a bare "EN".
       try {
-        var LANG = '#langBtn,#btnLang,#langToggle,.lang-btn,.lang-toggle';
+        var LANG = '#langBtn,#btnLang,#langToggle,.lang-btn,.lang-toggle,' +
+          '.lg-pill';
         var MARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
           'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
           'aria-hidden="true"><path d="M4 5h9M8.5 5V3M11 5c0 4.2-2.9 7.7-7 9"/>' +
@@ -642,8 +643,31 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
             if (NAMES[t] && NAMES[t] !== t) span.textContent = NAMES[t];
           }
         }
+        // The guide control is one icon in every tool. ESP draws its own
+        // video mark, so it is swapped for the camera the rest use, once.
+        var GUIDE = '#btnGuide,#guideBtn,#btnVideo,#videoBtn,.vid-pill';
+        var CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+          'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
+          'aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" ' +
+          'rx="2.5"/><path d="M15.5 10.2l6-3.2v10l-6-3.2"/></svg>';
+        function guideMark() {
+          var list = document.querySelectorAll(GUIDE);
+          for (var k = 0; k < list.length; k++) {
+            var b = list[k];
+            var svg = b.querySelector('svg');
+            if (!svg || svg.getAttribute('data-ms-guide')) continue;
+            var box = document.createElement('span');
+            box.innerHTML = CAM;
+            var fresh = box.firstChild;
+            fresh.setAttribute('data-ms-guide', '1');
+            svg.parentNode.replaceChild(fresh, svg);
+          }
+        }
         document.addEventListener('DOMContentLoaded', langMark);
         window.addEventListener('load', langMark);
+        document.addEventListener('DOMContentLoaded', guideMark);
+        window.addEventListener('load', guideMark);
+        setInterval(guideMark, 1200);
         document.addEventListener('click', function (e) {
           if (e.target && e.target.closest && e.target.closest(LANG)) {
             setTimeout(langMark, 30);
