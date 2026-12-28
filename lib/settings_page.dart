@@ -740,10 +740,10 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
-  /// About shows the app's own icon for the theme it was opened in, the name,
-  /// and the version this build was made from.
+  /// About shows the app's own icon for the theme it was opened in and the
+  /// name. The version is not on it: he does not want the number in front of
+  /// the student. It stays internal, in the build and the admin panel.
   void _about(BuildContext context, S s, AppColors c) {
-    final version = kAppVersion == '0.0.0' ? '' : kAppVersion;
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -787,17 +787,6 @@ class SettingsPage extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, height: 1.6, color: c.secondary),
             ),
-            if (version.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                '${s.ar ? 'الإصدار' : 'Version'} $version',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: c.secondary,
-                ),
-              ),
-            ],
             // What Windows itself holds for this window, not what the app
             // hopes: the runner reads the value back after setting it.
             FutureBuilder<CaptureStatus?>(

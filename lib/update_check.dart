@@ -361,8 +361,9 @@ class _Words {
   /// compare, not for the student to read.
   String body({required bool optional}) {
     final news = ar
-        ? 'نزّل النسخة الجديدة عشان الأدوات الجديدة توصلك.'
-        : 'Download the new version to get the new tools.';
+        ? 'فيه نسخة جديدة من التطبيق. التحديث بيتم من داخل التطبيق في ثواني.'
+        : 'There is a new version of the app. The update happens inside the '
+            'app in seconds.';
     if (!windows) return news;
     final tail = ar
         ? 'التحديث بينزل ويتفتح المثبّت، وبعد ما تكمّل خطوات التثبيت '
