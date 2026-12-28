@@ -43,3 +43,6 @@ test/shots/
 staff-app/test/shots/
 staff-app/pubspec.lock
 assets/generated/
+
+# The installer window test-screenshots, painted by its own test
+installer/test/shots/

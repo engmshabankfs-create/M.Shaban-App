@@ -141,4 +141,50 @@ void main() {
     expect(find.text('بيتثبّت دلوقتي'), findsOneWidget);
     expect(find.text('63%'), findsOneWidget);
   });
+
+  testWidgets('the download window says the app comes back by itself',
+      (tester) async {
+    for (final ar in const [true, false]) {
+      tester.view.physicalSize = const Size(900, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(_fonts);
+      await tester.runAsync(_icons);
+      final progress = ValueNotifier<int>(37);
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Directionality(
+              textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+              child: Scaffold(
+                backgroundColor: const Color(0xFF0A3A8A),
+                body: Center(
+                  child: UpdateDownloadScreen(ar: ar, progress: progress),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        find.text(ar
+            ? 'سَيُغلق التطبيق ويُفتح تلقائيًا بعد اكتمال التحميل — لا حاجة لأي إجراء منك.'
+            : "The app will close and reopen on its own after the download. "
+                "You don't need to do anything."),
+        findsOneWidget,
+      );
+      final boundary =
+          tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+      final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 2));
+      final data = await tester
+          .runAsync(() => image!.toByteData(format: ui.ImageByteFormat.png));
+      final dir = Directory('test/shots')..createSync(recursive: true);
+      File('${dir.path}/update-download-${ar ? 'ar' : 'en'}.png')
+          .writeAsBytesSync(data!.buffer.asUint8List());
+    }
+  });
 }

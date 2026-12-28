@@ -1,0 +1,93 @@
+# The installer's window, built on its own.
+#
+# Separate from the release pipeline on purpose: this job builds an artifact
+# and publishes nothing, so a change to how the installer looks cannot change
+# what the release ships. The exe here is the window only; handing it the real
+# installer and making it the release asset is a separate, approved step.
+name: installer ui
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'installer/**'
+      - '.github/workflows/installer-ui.yml'
+  pull_request:
+    paths:
+      - 'installer/**'
+      - '.github/workflows/installer-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate the Windows project files
+        working-directory: installer
+        run: flutter create --platforms=windows --org com.mshaban --project-name m_shaban_installer .
+
+      - name: The app's own icon on the window and on Setup.exe
+        # The window and the app it installs should wear the same mark.
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp assets/app_icon.ico installer/windows/runner/resources/app_icon.ico
+          test -s installer/windows/runner/resources/app_icon.ico
+
+      - name: Get the packages
+        working-directory: installer
+        run: flutter pub get
+
+      - name: Analyse
+        # The window's own rules, not the app's: this is a separate package.
+        shell: bash
+        working-directory: installer
+        run: |
+          set +e
+          out=$(flutter analyze 2>&1)
+          echo "$out" | tail -30
+          echo "$out" | grep -E '(error|warning) •' | head -15 | while IFS= read -r line; do
+            echo "::error title=analyse::$line"
+          done
+          exit 0
+
+      - name: Paint the six windows
+        # The screenshots are the proof the window draws what was approved:
+        # three states in both languages, from the real widget.
+        working-directory: installer
+        run: flutter test test/installer_shots_test.dart
+
+      - name: Build the window
+        working-directory: installer
+        run: flutter build windows --release
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-window-shots
+          path: installer/test/shots/
+          if-no-files-found: warn
+
+      - name: Keep the window
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-window-windows
+          path: installer/build/windows/x64/runner/Release/
+          if-no-files-found: error

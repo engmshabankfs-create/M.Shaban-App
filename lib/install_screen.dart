@@ -318,6 +318,20 @@ class UpdateDownloadScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 14),
+                // The one thing to know before the window goes away on its
+                // own: nothing is being asked of him, and the app comes back.
+                Text(
+                  ar
+                      ? 'سَيُغلق التطبيق ويُفتح تلقائيًا بعد اكتمال التحميل — لا حاجة لأي إجراء منك.'
+                      : "The app will close and reopen on its own after the download. You don't need to do anything.",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.5,
+                    color: c.text.withValues(alpha: 0.6),
+                  ),
+                ),
               ],
             ),
           ),
