@@ -25,8 +25,8 @@ class MarketingPage extends StatelessWidget {
         const Color(0xFF0A84FF),
         ar ? 'فيديوهاتك محمية' : 'Your videos are protected',
         ar
-            ? 'كل درس بيتشفر ويقفل بمفتاح الباكدج بتاعك، وبيتفرج عليه من جوه التطبيق بس. مفيش نسخة تتنزّل، ومفيش حد يقدر يسرق الكورس.'
-            : 'Every lesson is encrypted and sealed with your package key, and plays inside the app only. There is no copy to download and no way to lift the course.',
+            ? 'دروسك بتتفرج عليها من جوه التطبيق بس، ومفيش نسخة تتنزّل ولا ملف بيطلع منه. الكورس بيفضل في مكانه اللي انت حددته.'
+            : 'Your lessons play inside the app only. There is no copy to download and no file that leaves it; the course stays where you put it.',
       ),
       _Point(
         Icons.play_circle_outline_rounded,
@@ -37,12 +37,12 @@ class MarketingPage extends StatelessWidget {
             : 'Students find the packages and lessons laid out, with covers, names and lesson counts, and open only what they are allowed to.',
       ),
       _Point(
-        Icons.dashboard_customize_rounded,
-        const Color(0xFF5856D6),
-        ar ? 'نسخة أدمن ليك' : 'An admin build for you',
+        Icons.verified_user_rounded,
+        const Color(0xFF34C759),
+        ar ? 'التحكم في إيدك' : 'The controls stay yours',
         ar
-            ? 'بتدير منها الطلبة والباقات والدروس، وتحدد مدة الاشتراك وتاريخه، والأجهزة المسموحة لكل طالب، وتبعت إشعارات، وتشوف سجل بكل حركة، وفي سلة محذوفين ترجّع منها بالغلط.'
-            : 'Manage students, packages and courses, set the term and its dates and how many devices each student may use, send notifications, read a log of every change, and restore from the deleted bin.',
+            ? 'الموظفين اللي تضيفهم بيشوفوا المشتركين بس، وكل حركة بيعملوها بتتسجل باسمهم، وتقدر تحدد لكل واحد عدد مشتركين.'
+            : 'The staff you add see subscribers only, every move they make is logged under their name, and you set how many subscribers each one may hold.',
       ),
       _Point(
         Icons.verified_user_rounded,
@@ -73,7 +73,8 @@ class MarketingPage extends StatelessWidget {
             _point(c, p),
             const SizedBox(height: 10),
           ],
-          const SizedBox(height: 8),
+          _admin(c),
+          const SizedBox(height: 14),
           _videoSlot(c),
           const SizedBox(height: 18),
           _terms(c),
@@ -168,6 +169,99 @@ class MarketingPage extends StatelessWidget {
     );
   }
 
+  /// The admin build, written out: every one of these is a screen we built
+  /// and he uses today, so the page can promise it without a footnote.
+  Widget _admin(AppColors c) {
+    final items = ar
+        ? const <String>[
+            'الطلبة: تضيف طالب، توقفه وترجّعه، وتعدّل بياناته وملاحظاته.',
+            'الباقات والكورسات: تعمل باقة وتضيف فيها دروسها وترتّبها وتغيّر صورها.',
+            'التواريخ: تحدد بداية الاشتراك وآخره لكل طالب، والصفحة تحسب الباقي.',
+            'الأجهزة: تحدد كل طالب يفتح من كام جهاز، وتقدر تمسح جهاز قديم لو عدّى.',
+            'الموظفين: تضيف موظف بحد أقصى للمشتركين، وكل حركة بتتسجل باسمه.',
+            'الإشعارات: تبعت إشعار لطلبة معيّنين أو للكل من نفس الصفحة.',
+            'السجل: كل حركة اتعملت على الحسابات، بمين وامتى.',
+            'سلة المحذوفين: أي حساب اتحذف بالغلط بترجّعه من غير ما تعيد بناءه.',
+          ]
+        : const <String>[
+            'Students: add a student, suspend and restore them, edit their details and notes.',
+            'Packages and courses: create a package, add its lessons, order them, change the covers.',
+            'Dates: set the start and the end of each student term, and the page counts what is left.',
+            'Devices: decide how many devices each student may open, and clear an old one when they run out.',
+            'Staff: add a staff member with a cap on subscribers, and every move is logged under their name.',
+            'Notifications: send to chosen students or to everyone from the same page.',
+            'The log: every change made to an account, by whom and when.',
+            'The deleted bin: a student removed by mistake comes back without being rebuilt.',
+          ];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.separator),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF5856D6).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(Icons.dashboard_customize_rounded,
+                    size: 20, color: Color(0xFF5856D6)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  ar ? 'نسخة أدمن ليك' : 'An admin build for you',
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: c.text,
+                      height: 1.4),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final line in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Container(
+                      width: 5,
+                      height: 5,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF5856D6),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      line,
+                      style: TextStyle(
+                          fontSize: 12.5, height: 1.7, color: c.secondary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// The slot the demo video will sit in. It is deliberately empty: nothing
   /// plays here until he records it, and an empty frame that says so is
   /// better than a video that is not his.
@@ -190,7 +284,8 @@ class MarketingPage extends StatelessWidget {
                 color: c.separator.withValues(alpha: 0.35),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.play_arrow_rounded, size: 26, color: c.secondary),
+              child:
+                  Icon(Icons.play_arrow_rounded, size: 26, color: c.secondary),
             ),
             const SizedBox(height: 10),
             Text(
