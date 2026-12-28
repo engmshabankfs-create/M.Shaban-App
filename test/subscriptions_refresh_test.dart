@@ -22,6 +22,18 @@ void main() {
       (tester) async {
     final subs = Subscriptions();
     subs.seedForTest(_me, const <Course>[], packageList: const <Package>[]);
+    subs.seedCatalogForTest(const <Package>[
+      Package(id: 'fier', title: 'fier', description: '', cover: '', order: 1),
+    ], const <Course>[
+      Course(
+          id: 'c1',
+          title: 'fire',
+          description: '',
+          cover: '',
+          lessons: 10,
+          order: 0,
+          package: 'fier'),
+    ]);
     expect(subs.errorAr, isNull);
 
     await tester.binding.setSurfaceSize(const Size(420, 900));
@@ -33,10 +45,11 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    // His page keeps the catalog up whether or not the account opens it, so
-    // the state to look for is the shelf itself and its locked cards.
+    // His page keeps the catalog up whether or not the account opens it. With
+    // nothing of its own read back, the shelf is the catalog's copy, so the
+    // course that was seeded there is the thing on screen.
     expect(find.text('الكتالوج'), findsOneWidget);
-    expect(find.text('مفيش كورسات على السيرفر لسه'), findsOneWidget);
+    expect(find.text('fire'), findsWidgets);
 
     await tester.runAsync(() async {
       await subs.refresh();

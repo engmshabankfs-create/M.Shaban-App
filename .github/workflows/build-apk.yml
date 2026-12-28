@@ -497,6 +497,12 @@ jobs:
           flutter test test/player_expiry_test.dart
           flutter test test/tool_transfer_test.dart
 
+      - name: Run the tests that hold the 1.3.42 fixes
+        # Two promises: a mandatory update window cannot be walked out of with
+        # «تحميل خارجي», and an account with nothing open still sees the whole
+        # shelf - every course, none of them open, with the way to renew.
+        run: flutter test test/fix142_shots_test.dart
+
       - name: Prepare the launcher icon
         # Android takes the light artwork he asked for: assets/logo.png, the mark
         # on white, with the white knocked out for the adaptive foreground and a

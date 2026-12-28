@@ -38,7 +38,8 @@ const String kSubscriberDomain = 'subscribers.mshaban.app';
 
 const String _kSignInUrl =
     'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword';
-const String _kRefreshUrlDefault = 'https://securetoken.googleapis.com/v1/token';
+const String _kRefreshUrlDefault =
+    'https://securetoken.googleapis.com/v1/token';
 
 /// Where a stored session is exchanged for a fresh token. Only a test ever
 /// changes it.
@@ -73,7 +74,6 @@ const SubError kNeedsConnection = SubError(
   'Needs a connection to confirm; connect and try again',
 );
 
-
 /// What the app knows about the signed-in subscriber.
 class Subscriber {
   const Subscriber({
@@ -98,7 +98,8 @@ class Subscriber {
   /// The package ids this account is open on: plumbing, hvac, fire, full.
   final List<String> packages;
 
-  Subscriber copyWith({String? idToken, String? name, bool? active, String? until}) {
+  Subscriber copyWith(
+      {String? idToken, String? name, bool? active, String? until}) {
     return Subscriber(
       username: username,
       email: email,
@@ -240,7 +241,8 @@ String devicesPatchUrl(String email) => '$_kDocs/subscriptions/$email'
     '?updateMask.fieldPaths=devices&key=$kFirebaseKey';
 
 @visibleForTesting
-Map<String, dynamic> devicesPatchBody(List<String> devices) => <String, dynamic>{
+Map<String, dynamic> devicesPatchBody(List<String> devices) =>
+    <String, dynamic>{
       'fields': <String, dynamic>{
         'devices': <String, dynamic>{
           'arrayValue': <String, dynamic>{
@@ -300,16 +302,15 @@ Future<bool> saveBackupCode(String code) async {
   }
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   try {
-    final refreshRequest = await client.postUrl(
-        Uri.parse('$_kRefreshUrl?key=$kFirebaseKey'));
+    final refreshRequest =
+        await client.postUrl(Uri.parse('$_kRefreshUrl?key=$kFirebaseKey'));
     refreshRequest.headers.contentType = ContentType.json;
     refreshRequest.write(jsonEncode(<String, String>{
       'grant_type': 'refresh_token',
       'refresh_token': refresh,
     }));
     final refreshResponse = await refreshRequest.close();
-    final refreshText =
-        await refreshResponse.transform(utf8.decoder).join();
+    final refreshText = await refreshResponse.transform(utf8.decoder).join();
     if (refreshResponse.statusCode != 200) return false;
     final refreshJson =
         (jsonDecode(refreshText) as Map).cast<String, dynamic>();
@@ -516,7 +517,8 @@ class Subscriptions extends ChangeNotifier {
   Future<bool> signIn(String username, String password) async {
     final email = emailFor(username);
     if (email.isEmpty || password.isEmpty) {
-      _fail('اكتب اسم المستخدم والباسورد', 'Enter the username and the password');
+      _fail(
+          'اكتب اسم المستخدم والباسورد', 'Enter the username and the password');
       return false;
     }
     _start();
@@ -540,7 +542,8 @@ class Subscriptions extends ChangeNotifier {
       _fail(e.ar, e.en);
       return false;
     } catch (_) {
-      _fail('مش قادر أوصل للسيرفر، جرّب تاني', 'Could not reach the server, try again');
+      _fail('مش قادر أوصل للسيرفر، جرّب تاني',
+          'Could not reach the server, try again');
       return false;
     } finally {
       busy = false;
@@ -616,7 +619,14 @@ class Subscriptions extends ChangeNotifier {
     if (!(me?.open ?? false)) {
       errorAr = 'الحساب ده مش مشترك، كلّم خدمة العملاء';
       errorEn = 'This account is not an active subscription';
-      courses = const <Course>[];
+      // The shelf is not the subscription. A term that has run out still sees
+      // every course, and opens none of them: `canOpen` is the gate, not the
+      // read. Emptying the list here is what made the section say the server
+      // had no courses at all.
+      await _loadCourses(idToken);
+      // The account's own token may be refused once the term is over. What a
+      // visitor can read without a token is the same shelf.
+      if (courses.isEmpty) await loadCatalog();
       coursesLoaded = true;
     } else {
       errorAr = null;
@@ -631,7 +641,8 @@ class Subscriptions extends ChangeNotifier {
             deviceBlocked = true;
             deviceBlockedAr =
                 'مش قادر أسجل الجهاز ده على حسابك. كلّم خدمة العملاء.';
-            deviceBlockedEn = 'This device could not be registered. Contact customer support.';
+            deviceBlockedEn =
+                'This device could not be registered. Contact customer support.';
           }
         } else {
           deviceBlocked = true;
@@ -641,12 +652,11 @@ class Subscriptions extends ChangeNotifier {
               'Contact customer support to move it to a new one.';
         }
       }
-      if (deviceBlocked) {
-        courses = const <Course>[];
-        coursesLoaded = true;
-      } else {
-        await _loadCourses(idToken);
-      }
+      // A blocked device opens nothing either, and the shelf is still the
+      // shelf: the header above it says why nothing opens, and every card
+      // stays shut.
+      await _loadCourses(idToken);
+      if (deviceBlocked && courses.isEmpty) await loadCatalog();
     }
     // The answer that just came back is the one the days with no connection
     // run on, and its time is what the grace is counted from.
@@ -728,6 +738,47 @@ class Subscriptions extends ChangeNotifier {
     return list;
   }
 
+  /// «تحديث» on the section: the subscription and the shelf are read again
+  /// with a fresh token, without signing out.
+  ///
+  /// The token is the part that matters. `refresh()` re-reads with the token it
+  /// already has, which is exactly the one that has expired by the time he has
+  /// been sitting on the page; here a new one is minted from the stored refresh
+  /// token first, so a course added in the admin shows up on the tap. True when
+  /// the server answered.
+  Future<bool> reloadNow() async {
+    _start();
+    var ok = true;
+    try {
+      final email = await _store.read(key: kSubNameKey);
+      final refreshToken = await _store.read(key: kSubTokenKey);
+      if (email != null && refreshToken != null) {
+        (String, String?)? token;
+        try {
+          token = await _refreshToken(refreshToken);
+        } catch (_) {
+          token = null;
+        }
+        if (token == null) {
+          ok = false;
+        } else {
+          _boundFor = accountId;
+          // Throws when the server refuses: a refused read is not a state the
+          // page may keep pretending is current.
+          await _load(token.$1, email, token.$2);
+        }
+      }
+      await loadCatalog();
+      if (catalogErrorAr != null) ok = false;
+    } catch (_) {
+      ok = false;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+    return ok;
+  }
+
   /// Reads /packages and /courses with no token at all, for the catalog the
   /// section shows before sign-in.
   ///
@@ -749,7 +800,8 @@ class Subscriptions extends ChangeNotifier {
         return;
       }
       if (cs != 200) {
-        throw const SubError('مش قادر أجيب الكتالوج', 'Could not load the catalog');
+        throw const SubError(
+            'مش قادر أجيب الكتالوج', 'Could not load the catalog');
       }
       final (ps, pbody) = await _getPublic('$_kDocs/packages');
       if (ps == 401 || ps == 403) {
@@ -757,7 +809,8 @@ class Subscriptions extends ChangeNotifier {
         return;
       }
       if (ps != 200) {
-        throw const SubError('مش قادر أجيب الكتالوج', 'Could not load the catalog');
+        throw const SubError(
+            'مش قادر أجيب الكتالوج', 'Could not load the catalog');
       }
       catalogCourses = _coursesFrom(cbody);
       catalogPackages = _packagesFrom(pbody);
@@ -848,7 +901,8 @@ class Subscriptions extends ChangeNotifier {
     final life = WidgetsBinding.instance.lifecycleState;
     if (!force && life != null && life != AppLifecycleState.resumed) return;
     final now = DateTime.now();
-    if (!force && _lastCheck != null &&
+    if (!force &&
+        _lastCheck != null &&
         now.difference(_lastCheck!) < watchInterval) {
       return;
     }
@@ -921,7 +975,8 @@ class Subscriptions extends ChangeNotifier {
       String idToken, String email, List<String> devices) async {
     final url = devicesPatchUrl(email);
     final body = jsonEncode(devicesPatchBody(devices));
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.patchUrl(Uri.parse(url));
       request.headers.contentType = ContentType.json;
@@ -980,7 +1035,8 @@ class Subscriptions extends ChangeNotifier {
       // cannot answer leaves the remembered key in place.
       return _rememberedMaterial(packageId);
     }
-    final raw = _stringField(doc, 'key').replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
+    final raw =
+        _stringField(doc, 'key').replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
     Uint8List? key;
     if (raw.length == 64) {
       key = Uint8List(32);
@@ -1086,7 +1142,8 @@ class Subscriptions extends ChangeNotifier {
     if (state == null) return false;
     final at = DateTime.tryParse(_flat(state, 'at'));
     if (at == null) return false;
-    if (subscriptionClock().toUtc().difference(at) >= kOfflineGrace) return false;
+    if (subscriptionClock().toUtc().difference(at) >= kOfflineGrace)
+      return false;
     if (state['active'] != true) return false;
     final until = _flat(state, 'until');
     final restored = Subscriber(
@@ -1201,7 +1258,10 @@ class Subscriptions extends ChangeNotifier {
   static List<String> _flatList(Map<String, dynamic>? map, String key) {
     final value = map == null ? null : map[key];
     if (value is! List) return const <String>[];
-    return [for (final e in value) if (e is String) e];
+    return [
+      for (final e in value)
+        if (e is String) e
+    ];
   }
 
   static List<Course> _coursesFromCache(Object? raw) {
@@ -1262,12 +1322,14 @@ class Subscriptions extends ChangeNotifier {
     final current = me;
     if (current == null || !current.open) return null;
     try {
-      final (status, doc) = await _getWithStatus('$_kDocs/packageKeys/full', current.idToken);
+      final (status, doc) =
+          await _getWithStatus('$_kDocs/packageKeys/full', current.idToken);
       if (status != 200 || doc == null) return null;
       final pkg = _stringField(doc, 'pkg');
       if (pkg.isEmpty) return null;
       final envelope = jsonDecode(pkg) as Map<String, dynamic>;
-      final raw = _stringField(doc, 'key').replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
+      final raw =
+          _stringField(doc, 'key').replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
       if (raw.length != 64) return null;
       final key = Uint8List(32);
       for (var i = 0; i < 32; i++) {
@@ -1290,7 +1352,8 @@ class Subscriptions extends ChangeNotifier {
   /// The courses inside one package.
   List<Course> coursesOf(String packageId) {
     final open = me?.packages ?? const <String>[];
-    if (!open.contains('full') && !open.contains(packageId)) return const <Course>[];
+    if (!open.contains('full') && !open.contains(packageId))
+      return const <Course>[];
     return courses.where((c) => c.package == packageId).toList();
   }
 
@@ -1361,8 +1424,10 @@ class Subscriptions extends ChangeNotifier {
     errorEn = en;
   }
 
-  Future<Map<String, dynamic>> _post(String url, Map<String, dynamic> body) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  Future<Map<String, dynamic>> _post(
+      String url, Map<String, dynamic> body) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.postUrl(Uri.parse(url));
       request.headers.contentType = ContentType.json;
@@ -1381,14 +1446,18 @@ class Subscriptions extends ChangeNotifier {
 
   /// The document and the status that came with it, for the calls that must
   /// tell a refusal apart from a network failure.
-  Future<(int, Map<String, dynamic>?)> _getWithStatus(String url, String idToken) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  Future<(int, Map<String, dynamic>?)> _getWithStatus(
+      String url, String idToken) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.getUrl(Uri.parse('$url?key=$kFirebaseKey'));
       request.headers.set('Authorization', 'Bearer $idToken');
       final response = await request.close();
       final text = await response.transform(utf8.decoder).join();
-      final doc = text.isEmpty ? null : (jsonDecode(text) as Map).cast<String, dynamic>();
+      final doc = text.isEmpty
+          ? null
+          : (jsonDecode(text) as Map).cast<String, dynamic>();
       return (response.statusCode, doc);
     } finally {
       client.close(force: true);
@@ -1396,7 +1465,8 @@ class Subscriptions extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>?> _get(String url, String idToken) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.getUrl(Uri.parse('$url?key=$kFirebaseKey'));
       request.headers.set('Authorization', 'Bearer $idToken');
@@ -1407,9 +1477,12 @@ class Subscriptions extends ChangeNotifier {
       // same thing to the student: no active subscription, not a broken app.
       if (response.statusCode == 404 || response.statusCode == 403) return null;
       if (response.statusCode != 200) {
-        throw const SubError('مش قادر أقرا بيانات الاشتراك', 'Could not read the subscription');
+        throw const SubError(
+            'مش قادر أقرا بيانات الاشتراك', 'Could not read the subscription');
       }
-      return text.isEmpty ? null : (jsonDecode(text) as Map).cast<String, dynamic>();
+      return text.isEmpty
+          ? null
+          : (jsonDecode(text) as Map).cast<String, dynamic>();
     } finally {
       client.close(force: true);
     }
@@ -1419,12 +1492,15 @@ class Subscriptions extends ChangeNotifier {
   /// has not signed in can see. The status comes back with it, because a
   /// refusal here is a rules decision, not a broken connection.
   Future<(int, Map<String, dynamic>?)> _getPublic(String url) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.getUrl(Uri.parse('$url?key=$kFirebaseKey'));
       final response = await request.close();
       final text = await response.transform(utf8.decoder).join();
-      final doc = text.isEmpty ? null : (jsonDecode(text) as Map).cast<String, dynamic>();
+      final doc = text.isEmpty
+          ? null
+          : (jsonDecode(text) as Map).cast<String, dynamic>();
       return (response.statusCode, doc);
     } finally {
       client.close(force: true);
@@ -1469,13 +1545,15 @@ class Subscriptions extends ChangeNotifier {
     if (code.contains('INVALID_LOGIN_CREDENTIALS') ||
         code.contains('INVALID_PASSWORD') ||
         code.contains('EMAIL_NOT_FOUND')) {
-      return const SubError('اسم المستخدم أو الباسورد غلط', 'Wrong username or password');
+      return const SubError(
+          'اسم المستخدم أو الباسورد غلط', 'Wrong username or password');
     }
     if (code.contains('USER_DISABLED')) {
       return const SubError('الحساب ده موقوف', 'This account is disabled');
     }
     if (code.contains('TOO_MANY_ATTEMPTS')) {
-      return const SubError('محاولات كتير، استنى شوية وجرّب', 'Too many attempts, wait a moment');
+      return const SubError(
+          'محاولات كتير، استنى شوية وجرّب', 'Too many attempts, wait a moment');
     }
     return const SubError('الدخول فشل، جرّب تاني', 'Sign-in failed, try again');
   }
@@ -1593,7 +1671,8 @@ class PackagePage extends StatelessWidget {
         elevation: 0,
         title: Text(
           title.isEmpty ? (ar ? 'باكدج' : 'Package') : title,
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.text),
+          style: TextStyle(
+              fontSize: 17, fontWeight: FontWeight.w800, color: c.text),
         ),
         iconTheme: IconThemeData(color: c.text),
       ),
@@ -1605,31 +1684,32 @@ class PackagePage extends StatelessWidget {
             // picture the height of the screen.
             constraints: const BoxConstraints(maxWidth: 620),
             child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-          children: [
-            if (courses.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Text(
-                  ar
-                      ? 'الكورسات جوه الباكدج ده هتظهر هنا.'
-                      : 'The courses inside this package will appear here.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12.5, height: 1.6, color: c.secondary),
-                ),
-              )
-            else
-              for (final course in courses)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _CourseTile(
-                    ar: ar,
-                    course: course,
-                    subs: subs,
-                    packageId: packageId,
-                  ),
-                ),
-          ],
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              children: [
+                if (courses.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 40),
+                    child: Text(
+                      ar
+                          ? 'الكورسات جوه الباكدج ده هتظهر هنا.'
+                          : 'The courses inside this package will appear here.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 12.5, height: 1.6, color: c.secondary),
+                    ),
+                  )
+                else
+                  for (final course in courses)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _CourseTile(
+                        ar: ar,
+                        course: course,
+                        subs: subs,
+                        packageId: packageId,
+                      ),
+                    ),
+              ],
             ),
           ),
         ),
@@ -1674,8 +1754,12 @@ class _CourseTile extends StatelessWidget {
             child: course.cover.isEmpty
                 ? _fallback()
                 : (course.cover.startsWith('assets/')
-                    ? Image.asset(course.cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _fallback())
-                    : Image.network(course.cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _fallback())),
+                    ? Image.asset(course.cover,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => _fallback())
+                    : Image.network(course.cover,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => _fallback())),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
@@ -1683,10 +1767,13 @@ class _CourseTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  course.title.isEmpty ? (ar ? 'كورس بدون اسم' : 'Untitled course') : course.title,
+                  course.title.isEmpty
+                      ? (ar ? 'كورس بدون اسم' : 'Untitled course')
+                      : course.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.text),
+                  style: TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w800, color: c.text),
                 ),
                 if (course.description.isNotEmpty) ...[
                   const SizedBox(height: 4),
@@ -1694,14 +1781,17 @@ class _CourseTile extends StatelessWidget {
                     course.description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, height: 1.55, color: c.secondary),
+                    style: TextStyle(
+                        fontSize: 11.5, height: 1.55, color: c.secondary),
                   ),
                 ],
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     Text(
-                      ar ? '${course.lessons} درس' : '${course.lessons} lessons',
+                      ar
+                          ? '${course.lessons} درس'
+                          : '${course.lessons} lessons',
                       style: TextStyle(fontSize: 11, color: c.secondary),
                     ),
                     const Spacer(),
@@ -1712,11 +1802,13 @@ class _CourseTile extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           backgroundColor: c.accent,
                           padding: const EdgeInsets.symmetric(horizontal: 18),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
                         ),
                         child: Text(
                           ar ? 'شغّل' : 'Play',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w800),
                         ),
                       ),
                     ),
@@ -1794,7 +1886,8 @@ class _CourseTile extends StatelessWidget {
         course.title.isEmpty ? (ar ? 'كورس' : 'Course') : course.title,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
+        style: const TextStyle(
+            fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
       ),
     );
   }
@@ -1919,6 +2012,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   final TextEditingController _search = TextEditingController();
   String _q = '';
   String _pkg = '';
+
   /// Only the courses this account may open. Nothing to filter when nobody is
   /// signed in, so the chip is not drawn at all.
   bool _mine = false;
@@ -1950,6 +2044,27 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     _pass.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  /// True while «تحديث» is working, so the bar shows the wait where the button
+  /// was instead of going quiet for a second and a half.
+  bool _refreshing = false;
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    var ok = false;
+    try {
+      ok = await _subs.reloadNow();
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+    if (!mounted || ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ar
+          ? 'مش قادر أجيب آخر حاجة، اتأكد من النت وجرّب تاني'
+          : 'Could not get the latest, check the connection and try again'),
+    ));
   }
 
   void _changed() {
@@ -1985,65 +2100,80 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           final tight = bar.maxWidth < 470;
           final tiny = bar.maxWidth < 360;
           return Row(
-          children: [
-            _barChip(
-              onTap: () => Navigator.of(context).maybePop(),
-              child: Icon(Icons.arrow_forward_rounded,
-                  size: 18,
-                  color: pal.text,
-                  // Right, in RTL: the way back, and a directional icon would
-                  // be mirrored to point the other way.
-                  textDirection: TextDirection.ltr),
-            ),
-            const SizedBox(width: 10),
-            // The title takes what is left, so the chips stay at the far end
-            // however narrow the window gets.
-            Expanded(
-              child: Text(
-                ar ? 'الاشتراكات' : 'Subscriptions',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.w800, color: pal.text),
+            children: [
+              _barChip(
+                onTap: () => Navigator.of(context).maybePop(),
+                child: Icon(Icons.arrow_forward_rounded,
+                    size: 18,
+                    color: pal.text,
+                    // Right, in RTL: the way back, and a directional icon would
+                    // be mirrored to point the other way.
+                    textDirection: TextDirection.ltr),
               ),
-            ),
-            // His order in the bar, read from the far end: the profile, then
-            // the state, then the way out on its own at the very end.
-            _barChip(
-              onTap: () {
-                try {
-                  Navigator.of(context).maybePop();
-                } catch (_) {}
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.person_outline_rounded,
-                      size: 18, color: pal.text),
-                  if (!tight) ...[
-                    const SizedBox(width: 6),
-                    Text(ar ? 'ملف' : 'Profile',
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: pal.text)),
-                  ],
-                ],
+              const SizedBox(width: 10),
+              // The title takes what is left, so the chips stay at the far end
+              // however narrow the window gets.
+              Expanded(
+                child: Text(
+                  ar ? 'الاشتراكات' : 'Subscriptions',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: pal.text),
+                ),
               ),
-            ),
-            _statusPill(compact: tiny),
-            if (_subs.me != null)
+              // «تحديث»: the page read again in place. He was signing out and
+              // back in to see a course that had just been added to his
+              // account, which is not a thing a page should ask of him.
+              _barChip(
+                onTap: _refreshing ? null : _refresh,
+                child: _refreshing
+                    ? SizedBox(
+                        width: 17,
+                        height: 17,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2.2, color: pal.blue),
+                      )
+                    : Icon(Icons.refresh_rounded, size: 19, color: pal.text),
+              ),
+              // His order in the bar, read from the far end: the profile, then
+              // the state, then the way out on its own at the very end.
               _barChip(
                 onTap: () {
-                  _subs.signOut();
-                  // Back to the catalog: the visitor's view is the read with
-                  // no token, and it is made again on the way out.
-                  unawaited(_subs.loadCatalog());
+                  try {
+                    Navigator.of(context).maybePop();
+                  } catch (_) {}
                 },
-                child: Icon(Icons.logout_rounded,
-                    size: 18, color: pal.text),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.person_outline_rounded,
+                        size: 18, color: pal.text),
+                    if (!tight) ...[
+                      const SizedBox(width: 6),
+                      Text(ar ? 'ملف' : 'Profile',
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: pal.text)),
+                    ],
+                  ],
+                ),
               ),
-          ],
+              _statusPill(compact: tiny),
+              if (_subs.me != null)
+                _barChip(
+                  onTap: () {
+                    _subs.signOut();
+                    // Back to the catalog: the visitor's view is the read with
+                    // no token, and it is made again on the way out.
+                    unawaited(_subs.loadCatalog());
+                  },
+                  child: Icon(Icons.logout_rounded, size: 18, color: pal.text),
+                ),
+            ],
           );
         }),
       ),
@@ -2116,9 +2246,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   Widget _statusPill({bool compact = false}) {
     final open = _subs.me?.open == true;
     // His chip: a dot and a word, green on green once the account is active.
-    final label = open
-        ? (ar ? 'نشط' : 'Active')
-        : (ar ? 'مش مشترك' : 'No subscription');
+    final label =
+        open ? (ar ? 'نشط' : 'Active') : (ar ? 'مش مشترك' : 'No subscription');
     final fg = open ? pal.openText : pal.text;
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 8),
@@ -2165,7 +2294,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: pal.soft),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
     );
   }
 
@@ -2232,7 +2362,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             ? null
             : IconButton(
                 icon: Icon(
-                  obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                  obscure
+                      ? Icons.visibility_off_rounded
+                      : Icons.visibility_rounded,
                   size: 19,
                   color: pal.muted,
                 ),
@@ -2281,9 +2413,12 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     // two documents, the same order, the same cards. That is what the page
     // promises a visitor - "look through the catalog before you subscribe" -
     // and what it showed was nothing at all, because the read was never made.
+    // The same copy stands in when a signed-in account's own read came back
+    // empty: the shelf he sees does not depend on his subscription.
     final catalog = me == null;
-    final packages = catalog ? _subs.catalogPackages : _subs.packages;
-    final allCourses = catalog ? _subs.catalogCourses : _subs.courses;
+    final shelf = catalog || _subs.courses.isEmpty;
+    final packages = shelf ? _subs.catalogPackages : _subs.packages;
+    final allCourses = shelf ? _subs.catalogCourses : _subs.courses;
     String packageTitle(String id) {
       for (final p in packages) {
         if (p.id == id) return p.title;
@@ -2324,9 +2459,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             me == null
                 ? packages.length
                 : (subscribed ? _subs.myPackages.length : 0),
-            me == null
-                ? allCourses.length
-                : (subscribed ? mine.length : 0),
+            me == null ? allCourses.length : (subscribed ? mine.length : 0),
             me == null
                 ? allCourses.fold<int>(0, (sum, x) => sum + x.lessons)
                 : (subscribed
@@ -2335,17 +2468,24 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             onSubscribe: subscribed ? null : () => _subscribeSheet(),
           ),
         ],
+        // Nothing open on this account: say which of the two it is, over the
+        // shelf that is still there, with the one way to fix it.
+        if (me != null && !subscribed && !blocked) ...[
+          const SizedBox(height: 10),
+          _closedNotice(c, ended: me.expiry != null),
+        ],
         const SizedBox(height: 13),
         _catalogHeading(c, packages, allCourses),
         const SizedBox(height: 10),
         _filterRow(c, s, packages, allCourses, mine.length),
         const SizedBox(height: 17),
-        if (allCourses.isEmpty && catalog && _subs.catalogBusy)
+        if (allCourses.isEmpty && shelf && _subs.catalogBusy)
           _card(c, [
             SizedBox(
               width: 26,
               height: 26,
-              child: CircularProgressIndicator(strokeWidth: 2.4, color: pal.blue),
+              child:
+                  CircularProgressIndicator(strokeWidth: 2.4, color: pal.blue),
             ),
             const SizedBox(height: 10),
             Text(
@@ -2355,19 +2495,21 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   fontSize: 14, fontWeight: FontWeight.w700, color: pal.text),
             ),
           ])
-        else if (allCourses.isEmpty && catalog && _subs.catalogClosed)
+        else if (allCourses.isEmpty && shelf && _subs.catalogClosed)
           _card(c, [
             Icon(Icons.lock_outline_rounded, size: 34, color: pal.muted),
             const SizedBox(height: 10),
             Text(
               (ar ? _subs.catalogErrorAr : _subs.catalogErrorEn) ??
-                  (ar ? 'الكتالوج مش متاح للعرض دلوقتي' : 'The catalog is not open'),
+                  (ar
+                      ? 'الكتالوج مش متاح للعرض دلوقتي'
+                      : 'The catalog is not open'),
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontSize: 14, fontWeight: FontWeight.w700, color: pal.text),
             ),
           ])
-        else if (allCourses.isEmpty && catalog && _subs.catalogErrorAr != null)
+        else if (allCourses.isEmpty && shelf && _subs.catalogErrorAr != null)
           _card(c, [
             Icon(Icons.wifi_off_rounded, size: 34, color: pal.muted),
             const SizedBox(height: 10),
@@ -2388,7 +2530,9 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
             Icon(Icons.inventory_2_outlined, size: 36, color: pal.muted),
             const SizedBox(height: 10),
             Text(
-              ar ? 'مفيش كورسات على السيرفر لسه' : 'No courses on the server yet',
+              ar
+                  ? 'مفيش كورسات على السيرفر لسه'
+                  : 'No courses on the server yet',
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontSize: 14, fontWeight: FontWeight.w700, color: pal.text),
@@ -2453,33 +2597,35 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         const SizedBox(width: 14),
         Flexible(
           child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(ar ? 'الاشتراكات' : 'Subscriptions',
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(ar ? 'الاشتراكات' : 'Subscriptions',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: pal.text)),
+              const SizedBox(height: 4),
+              Text(
+                ar
+                    ? 'كورسات وفيديوهاتك في مكان واحد'
+                    : 'Your courses and videos in one place',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800, color: pal.text)),
-            const SizedBox(height: 4),
-            Text(
-              ar
-                  ? 'كورسات وفيديوهاتك في مكان واحد'
-                  : 'Your courses and videos in one place',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: pal.muted),
-            ),
-            const SizedBox(height: 3),
-            Text('M . S H A B A N',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 9,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.w600,
-                    color: pal.muted)),
-          ],
+                style: TextStyle(fontSize: 12, color: pal.muted),
+              ),
+              const SizedBox(height: 3),
+              Text('M . S H A B A N',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 9,
+                      letterSpacing: 2,
+                      fontWeight: FontWeight.w600,
+                      color: pal.muted)),
+            ],
           ),
         ),
       ],
@@ -2584,8 +2730,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 pass,
                 const SizedBox(height: 14),
                 Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: button),
+                    alignment: AlignmentDirectional.centerStart, child: button),
               ],
             );
           }
@@ -2660,8 +2805,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       Text(
         ar ? 'الجهاز ده مش مسجّل' : 'This device is not registered',
         textAlign: TextAlign.center,
-        style:
-            TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: pal.text),
+        style: TextStyle(
+            fontSize: 15, fontWeight: FontWeight.w800, color: pal.text),
       ),
       const SizedBox(height: 6),
       Text(
@@ -2689,6 +2834,44 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         ],
       ),
     ]);
+  }
+
+  /// The line over the shelf for an account with nothing open: the term ran
+  /// out, or it never started. It is what stands where the empty page was - the
+  /// catalog is below it, whole and shut, and the way to open it is the same
+  /// phone number the sheet carries.
+  Widget _closedNotice(AppColors c, {required bool ended}) {
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.separator),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.lock_outline_rounded, size: 18, color: c.secondary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              ended
+                  ? (ar
+                      ? 'اشتراكك خلص، فالكورسات كلها مقفولة. الكتالوج تحت كامل، جدد وافتح اللي انت عايزه.'
+                      : 'Your subscription has ended, so every course is shut. The catalog below is complete: renew and open what you need.')
+                  : (ar
+                      ? 'لسه ما اشتركتش، فالكورسات كلها مقفولة. الكتالوج تحت كامل، اشترك وافتح اللي انت عايزه.'
+                      : 'You are not subscribed yet, so every course is shut. The catalog below is complete: subscribe and open what you need.'),
+              style: TextStyle(fontSize: 12.5, height: 1.5, color: c.secondary),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: _subscribeSheet,
+            child: Text(ar ? 'اشترك' : 'Subscribe'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// The chips and the search field.
@@ -2884,8 +3067,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   onTap: () => canOpen(course)
                       ? _startCourse(course)
                       : _subscribeSheet(),
-                  builder: (hovered) =>
-                      _catalogCard(c, course, canOpen(course), hovered: hovered),
+                  builder: (hovered) => _catalogCard(c, course, canOpen(course),
+                      hovered: hovered),
                 ),
               ),
           ],
@@ -3018,8 +3201,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                               '$pkg • $lessons ${ar ? 'دروس' : 'lessons'}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style:
-                                  TextStyle(fontSize: 13, color: pal.muted),
+                              style: TextStyle(fontSize: 13, color: pal.muted),
                             ),
                           ],
                         ),
@@ -3085,8 +3267,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.end,
-                            style:
-                                TextStyle(fontSize: 13, color: pal.muted),
+                            style: TextStyle(fontSize: 13, color: pal.muted),
                           ),
                         ),
                       ],
@@ -3116,8 +3297,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                               // Numbers read left to right: without this the
                               // ratio comes out as "10 / 0" on an Arabic page.
                               textDirection: TextDirection.ltr,
-                              style: TextStyle(
-                                  fontSize: 11, color: pal.muted),
+                              style: TextStyle(fontSize: 11, color: pal.muted),
                             ),
                           ),
                         ],
@@ -3155,7 +3335,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           height: 54,
           decoration: const BoxDecoration(
               color: Color(0xFF1670F0), shape: BoxShape.circle),
-          child: const Icon(Icons.person_rounded, size: 28, color: Colors.white),
+          child:
+              const Icon(Icons.person_rounded, size: 28, color: Colors.white),
         ),
         const SizedBox(width: 10),
         Flexible(
@@ -3177,7 +3358,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               const SizedBox(height: 2),
               Text(
                 (me == null || !me.open)
-                    ? (ar ? 'مش مشترك في أي باقة' : 'Not subscribed to any package')
+                    ? (me != null && me.expiry != null
+                        ? (ar ? 'اشتراكك خلص' : 'Your subscription has ended')
+                        : (ar
+                            ? 'مش مشترك في أي باقة'
+                            : 'Not subscribed to any package'))
                     : _untilText(me),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -3202,8 +3387,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.lock_outline_rounded,
-                        size: 14, color: pal.deep),
+                    Icon(Icons.lock_outline_rounded, size: 14, color: pal.deep),
                     const SizedBox(width: 6),
                     Text(
                       ar ? 'اشترك دلوقتي' : 'Subscribe now',
@@ -3306,40 +3490,41 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 ),
               ),
               Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-            child: tight
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      greet,
-                      const SizedBox(height: 12),
-                      // Every number on the phone at once: the tiles share
-                      // the width instead of running past it, which is what
-                      // made the last one need a sideways scroll.
-                      Row(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+                child: tight
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (var i = 0; i < stats.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 6),
-                            Expanded(child: stats[i]),
+                          greet,
+                          const SizedBox(height: 12),
+                          // Every number on the phone at once: the tiles share
+                          // the width instead of running past it, which is what
+                          // made the last one need a sideways scroll.
+                          Row(
+                            children: [
+                              for (var i = 0; i < stats.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 6),
+                                Expanded(child: stats[i]),
+                              ],
+                            ],
+                          ),
+                          if (action != null) ...[
+                            const SizedBox(height: 10),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: action,
+                            ),
                           ],
                         ],
+                      )
+                    : Row(
+                        children: [
+                          greet,
+                          const Spacer(),
+                          ...glass,
+                        ],
                       ),
-                      if (action != null) ...[
-                        const SizedBox(height: 10),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: action,
-                        ),
-                      ],
-                    ],
-                  )
-                : Row(
-                    children: [
-                      greet,
-                      const Spacer(),
-                      ...glass,
-                    ],
-                  ),
               ),
             ],
           ),
@@ -3453,8 +3638,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     return arMany;
   }
 
-
-
   /// One sheet, WhatsApp first, and nothing else: no form, no payment, no
   /// email, no Telegram - his words on 26 Dec.
   void _subscribeSheet() {
@@ -3489,9 +3672,16 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                       borderRadius: BorderRadius.circular(9),
                     ),
                     child: Text(
-                      ar
-                          ? 'ليوصل كورس وهو مش مسجل'
-                          : 'To open a course without signing up',
+                      // Signed in with nothing open, the sheet is not an
+                      // invitation to sign up: his term is over and the fix
+                      // is the same phone number.
+                      _subs.me != null
+                          ? (ar
+                              ? 'اشتراكك وقف، جدد من خدمة العملاء'
+                              : 'Your subscription is closed - renew with customer service')
+                          : (ar
+                              ? 'ليوصل كورس وهو مش مسجل'
+                              : 'To open a course without signing up'),
                       style: const TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
@@ -3526,7 +3716,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                 ),
                 const SizedBox(height: 14),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
                     color: c.page,
                     borderRadius: BorderRadius.circular(14),
@@ -3564,7 +3755,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => launchUrl(Uri.parse('tel:+201094517814'),
+                        onPressed: () => launchUrl(
+                            Uri.parse('tel:+201094517814'),
                             mode: LaunchMode.externalApplication),
                         icon: const Icon(Icons.call_rounded, size: 17),
                         label: Text(ar ? 'اتصل' : 'Call'),
@@ -3630,9 +3822,6 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       ),
     );
   }
-
-
-
 }
 
 /// The picture's inner edge runs on a slant, the way the design draws it.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -78,6 +79,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   WebViewEnvironment? _environment;
   InAppWebViewController? _web;
 
+  /// The speed he last picked, kept for the whole run of the app: the page is
+  /// built again for every lesson, and a student who watches at 2x wants the
+  /// next lesson at 2x too. It is not written to disk - it is a thing he is
+  /// doing now, not a setting he made.
+  static double _rate = 1;
+
   /// True while the lesson fills the screen: the app's own bar goes, and the
   /// window (Windows) or the system bars (a phone) follow.
   bool _fullscreen = false;
@@ -127,7 +134,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _guard?.cancel();
     _probe?.cancel();
     _detail = why;
-    _headline = headline ?? (_ar ? 'مش قادر يفتح الدرس' : 'Could not open the lesson');
+    _headline =
+        headline ?? (_ar ? 'مش قادر يفتح الدرس' : 'Could not open the lesson');
     debugPrint('[player] FAILED at "$_stage": $why '
         '(port=${_server?.port} requests=${_server?.requests} '
         'bytes=${_server?.bytesServed} video=$_videoState)');
@@ -373,11 +381,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       final served = _server?.bytesServed ?? 0;
       final reqs = _server?.requests ?? 0;
       if (reqs == 0) {
-        _fail('المشغّل طلب الفيديو ولا مرة — الصفحة نفسها ما وصلتش (WebView2 أو المنفذ)');
+        _fail(
+            'المشغّل طلب الفيديو ولا مرة — الصفحة نفسها ما وصلتش (WebView2 أو المنفذ)');
       } else if (served == 0) {
         _fail('المشغّل طلب الفيديو لكن ولا بايت خرج من السيرفر');
       } else {
-        _fail('الفيديو اتحمّل $served بايت لكن المشغّل ما شغّلهوش: $_videoState');
+        _fail(
+            'الفيديو اتحمّل $served بايت لكن المشغّل ما شغّلهوش: $_videoState');
       }
     });
   }
@@ -448,7 +458,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 fit: StackFit.expand,
                 children: [
                   if (_phase == _Phase.playing) _surface(),
-                  if (_phase == _Phase.checking) _centred(c, _ar ? 'بنتأكد من اشتراكك…' : 'Checking your subscription…'),
+                  if (_phase == _Phase.checking)
+                    _centred(
+                        c,
+                        _ar
+                            ? 'بنتأكد من اشتراكك…'
+                            : 'Checking your subscription…'),
                   if (_phase == _Phase.failed) _failedScreen(c),
                   if (_phase == _Phase.locked) _locked(c),
                   if (_phase == _Phase.playing && !_ready)
@@ -456,7 +471,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       child: SizedBox(
                         width: 26,
                         height: 26,
-                        child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white54),
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2.4, color: Colors.white54),
                       ),
                     ),
                 ],
@@ -551,16 +567,35 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         cacheEnabled: false,
         cacheMode: CacheMode.LOAD_NO_CACHE,
       ),
+      initialUserScripts: UnmodifiableListView<UserScript>([
+        // Before the player's own script, so its first paint shows the right
+        // speed instead of lighting 1x and then jumping.
+        UserScript(
+          source: 'window.__msRate = $_rate;',
+          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        ),
+      ]),
       onWebViewCreated: (controller) {
         _web = controller;
         // The page's fullscreen button asks the app, on both platforms: the
         // window on Windows, the system bars on a phone. The webview's own
         // requestFullscreen() is kept on the page only as the fallback for a
         // host that answers nothing.
+        // The page tells the app which speed it is playing at, so the next
+        // lesson opens on the same one.
+        controller.addJavaScriptHandler(
+          handlerName: 'msRate',
+          callback: (args) {
+            final r = args.isNotEmpty ? double.tryParse('${args.first}') : null;
+            if (r != null && r >= 0.5 && r <= 3) _rate = r;
+            return true;
+          },
+        );
         controller.addJavaScriptHandler(
           handlerName: 'msFullscreen',
           callback: (args) {
-            final on = args.isNotEmpty && (args.first == true || args.first == 'true');
+            final on =
+                args.isNotEmpty && (args.first == true || args.first == 'true');
             _setFullscreen(on);
             return true;
           },
@@ -622,7 +657,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   : _headline,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white),
             ),
             const SizedBox(height: 8),
             Text(
@@ -638,20 +675,23 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       ? 'الملف مش موجود أو النت قطع. جرّب تاني.'
                       : 'The file is missing or the connection dropped. Try again.'),
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12.5, height: 1.7, color: Colors.white54),
+              style: const TextStyle(
+                  fontSize: 12.5, height: 1.7, color: Colors.white54),
             ),
             if (_needsWebView2) ...[
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: () => launchUrl(
-                  Uri.parse('https://go.microsoft.com/fwlink/p/?LinkId=2124703'),
+                  Uri.parse(
+                      'https://go.microsoft.com/fwlink/p/?LinkId=2124703'),
                   mode: LaunchMode.externalApplication,
                 ).catchError((_) => false),
                 child: Text(
                   _ar
                       ? 'نزّل WebView2 من مايكروسوفت'
                       : 'Download WebView2 from Microsoft',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -662,7 +702,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               'المرحلة: $_stage · طلبات: $reqs · بايت: $served',
               textAlign: TextAlign.center,
               textDirection: TextDirection.rtl,
-              style: const TextStyle(fontSize: 11.5, height: 1.6, color: Color(0xFF98989D)),
+              style: const TextStyle(
+                  fontSize: 11.5, height: 1.6, color: Color(0xFF98989D)),
             ),
             if (_console.isNotEmpty)
               Padding(
@@ -671,7 +712,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   _console,
                   textAlign: TextAlign.center,
                   textDirection: TextDirection.ltr,
-                  style: const TextStyle(fontSize: 10.5, color: Color(0xFF6C6C70)),
+                  style:
+                      const TextStyle(fontSize: 10.5, color: Color(0xFF6C6C70)),
                 ),
               ),
             const SizedBox(height: 4),
@@ -725,13 +767,17 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   color: Color(0xFF1C1C1E),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.lock_outline, size: 28, color: Color(0xFF0A84FF)),
+                child: const Icon(Icons.lock_outline,
+                    size: 28, color: Color(0xFF0A84FF)),
               ),
               const SizedBox(height: 18),
               Text(
                 _ar ? 'اشتراكك وقف' : 'Your subscription has stopped',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white),
+                style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white),
               ),
               const SizedBox(height: 10),
               Text(
@@ -739,7 +785,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                     ? 'الدرس وقف لأن الاشتراك مش شغال دلوقتي.\nكلّم خدمة العملاء، وأول ما الاشتراك يرجع هتقدر تكمّل.'
                     : 'The lesson stopped because the subscription is not active.\nTalk to customer support; as soon as it is back you can continue.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12.5, height: 1.8, color: Color(0xFF98989D)),
+                style: const TextStyle(
+                    fontSize: 12.5, height: 1.8, color: Color(0xFF98989D)),
               ),
               const SizedBox(height: 22),
               SizedBox(
@@ -752,11 +799,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF0A84FF),
                     padding: const EdgeInsets.symmetric(horizontal: 26),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11)),
                   ),
                   child: Text(
                     _ar ? 'رجوع للدخول' : 'Back to sign-in',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w800),
                   ),
                 ),
               ),

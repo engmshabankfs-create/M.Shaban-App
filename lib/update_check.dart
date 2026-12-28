@@ -393,9 +393,8 @@ class _Words {
   String get stillOld => ar
       ? 'التطبيق هيفضل على النسخة القديمة لحد ما التحديث يتم.'
       : 'The app stays on the old version until the update goes through.';
-  String get downloadHere => ar
-      ? 'حمّل النسخة من هنا'
-      : 'Download the build from here';
+  String get downloadHere =>
+      ar ? 'حمّل النسخة من هنا' : 'Download the build from here';
   String get downloading => ar ? 'بينزّل التحديث…' : 'Downloading the update…';
   String get downloadFailed => ar
       ? 'تعذّر تنزيل التحديث، يُرجى المحاولة مرة أخرى'
@@ -471,11 +470,30 @@ Future<void> maybeShowAppUpdate(BuildContext context,
   // exactly what he asked to stop.
   _promptOpen = true;
   try {
-    final w = _Words(ar, _onWindows);
-    // The first two days after a release the window offers «تحديث لاحقاً» and
-    // closes with it or with the back gesture. After that it is mandatory: no
-    // later button, no dismissal, no back.
-    final optional = update.optional;
+    await promptForUpdate(context, update, ar: ar);
+  } finally {
+    _promptOpen = false;
+  }
+}
+
+/// The window itself, and what is allowed to end it.
+///
+/// The first two days after a release it offers «تحديث لاحقاً» and closes with
+/// it, with the barrier or with the back gesture. After that it is mandatory:
+/// no later button, no dismissal, no back, and «تحميل خارجي» is not a way out
+/// either - it opens the download page and the window comes straight back. The
+/// only thing that ends a mandatory window is a build that is no longer
+/// behind: installing from inside it, or coming back from the browser on a
+/// copy that has already been updated.
+@visibleForTesting
+Future<void> promptForUpdate(
+  BuildContext context,
+  AppUpdate update, {
+  required bool ar,
+}) async {
+  final w = _Words(ar, _onWindows);
+  final optional = update.optional;
+  while (true) {
     final choice = await showDialog<String>(
       context: context,
       barrierDismissible: optional,
@@ -486,13 +504,16 @@ Future<void> maybeShowAppUpdate(BuildContext context,
       ),
     );
     if (!context.mounted) return;
-    // «تحميل خارجي» opened the download page and «تحديث لاحقاً» closed the
-    // card: only the in-app button goes on to the download.
-    if (choice != 'install') return;
-    await _downloadAndInstall(context, update, w);
-  } finally {
-    _promptOpen = false;
+    if (choice == 'install') break;
+    // «تحديث لاحقاً», the barrier and the back gesture only exist while the
+    // release is optional.
+    if (optional) return;
+    // «تحميل خارجي» opened the page in the browser. He may have installed
+    // from there; if this copy is not behind any more the window is done,
+    // and if it is, it stays in front of him.
+    if (_compare(update.version, kAppVersion) <= 0) return;
   }
+  await _downloadAndInstall(context, update, w);
 }
 
 Future<void> _downloadAndInstall(
@@ -796,8 +817,8 @@ Future<String?> _windowsSelfUpdate(
     // The installer closes this app to replace its files; the wait is for the
     // case where it does not have to. A setup that never answers is a failure,
     // not a reason to hang on the window for ever.
-    final code = await setup.exitCode
-        .timeout(const Duration(minutes: 6), onTimeout: () {
+    final code =
+        await setup.exitCode.timeout(const Duration(minutes: 6), onTimeout: () {
       try {
         setup.kill();
       } catch (_) {}
@@ -1046,7 +1067,8 @@ class _RetryCard extends StatelessWidget {
             ),
             child: Text(
               w.downloadHere,
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+              style:
+                  const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
             ),
           ),
         ),

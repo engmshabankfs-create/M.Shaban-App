@@ -195,7 +195,8 @@ class MshvFull {
   }
 }
 
-Uint8List _openGcm(Uint8List key, Uint8List nonce, Uint8List sealed, Uint8List aad) {
+Uint8List _openGcm(
+    Uint8List key, Uint8List nonce, Uint8List sealed, Uint8List aad) {
   final gcm = GCMBlockCipher(AESEngine())
     ..init(false, AEADParameters(KeyParameter(key), 128, nonce, aad));
   return gcm.process(sealed);
@@ -208,7 +209,8 @@ Uint8List _openGcm(Uint8List key, Uint8List nonce, Uint8List sealed, Uint8List a
 /// the block index to the IV, start there.
 class AesCtr {
   /// XORs [input] with the keystream for plaintext position [offset].
-  static Uint8List xor(Uint8List key, Uint8List iv, Uint8List input, int offset) {
+  static Uint8List xor(
+      Uint8List key, Uint8List iv, Uint8List input, int offset) {
     final engine = AESEngine()..init(true, KeyParameter(key));
     final out = Uint8List(input.length);
     final counter = Uint8List.fromList(iv);
@@ -274,7 +276,8 @@ class MshvSource {
     final end = math.min(start + count, length);
     final memory = _memory;
     if (memory != null) {
-      return AesCtr.xor(_key.key, header.iv, Uint8List.sublistView(memory, start, end), start);
+      return AesCtr.xor(_key.key, header.iv,
+          Uint8List.sublistView(memory, start, end), start);
     }
     final raf = _raf!;
     await raf.setPosition(MshvHeader.length + start);
@@ -293,8 +296,8 @@ class MshvSource {
 /// seeking, buffering, all of it. What it never gets is a file — the bytes are
 /// decrypted as they are handed over, and the server dies with the page.
 class VideoServer {
-  VideoServer._(this._server, this._source, this.token, this.watermark,
-      this.markSize);
+  VideoServer._(
+      this._server, this._source, this.token, this.watermark, this.markSize);
 
   final HttpServer _server;
   final MshvSource _source;
@@ -448,7 +451,8 @@ class VideoServer {
       }
       if (start > end || start >= total) {
         request.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
-        request.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$total');
+        request.response.headers
+            .set(HttpHeaders.contentRangeHeader, 'bytes */$total');
         await request.response.close();
         return;
       }
@@ -469,7 +473,8 @@ class VideoServer {
     response.headers.contentType = ContentType('video', 'mp4');
     response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
     if (partial) {
-      response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
+      response.headers
+          .set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
     }
     response.contentLength = length;
     response.headers.set('Cache-Control', 'no-store');
@@ -540,7 +545,8 @@ class VideoServer {
      font-family:inherit}
   .b:active{background:rgba(255,255,255,.26)}
   #pp{background:#0A84FF}
-  #speeds{display:flex;gap:5px;margin-inline-start:auto;margin-inline-end:2px}
+  #speeds{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;
+          margin-inline-start:auto;margin-inline-end:2px}
   .sp{background:rgba(255,255,255,.10);color:#d1d1d6;height:30px;min-width:36px;
       padding:0 4px;border-radius:8px;font-size:11.5px;font-weight:700;border:0;
       font-family:inherit}
@@ -571,10 +577,13 @@ class VideoServer {
     <button id="back" class="b" dir="ltr">-10</button>
     <button id="fwd" class="b" dir="ltr">+10</button>
     <div id="speeds" dir="ltr">
-      <button class="sp" data-rate="0.5">0.5×</button>
       <button class="sp on" data-rate="1">1×</button>
+      <button class="sp" data-rate="1.25">1.25×</button>
       <button class="sp" data-rate="1.5">1.5×</button>
       <button class="sp" data-rate="2">2×</button>
+      <button class="sp" data-rate="2.25">2.25×</button>
+      <button class="sp" data-rate="2.5">2.5×</button>
+      <button class="sp" data-rate="3">3×</button>
     </div>
     <button id="fs" class="b">⛶</button>
   </div>
@@ -682,17 +691,46 @@ class VideoServer {
       show();
     }
   });
+  // The speed he picked lasts the whole session, not one lesson: this page is
+  // built again for every file, so the app keeps the number and hands it back
+  // in window.__msRate before this script runs.
+  var RATES = [1, 1.25, 1.5, 2, 2.25, 2.5, 3];
+  var rate = parseFloat(window.__msRate || '1');
+  if (RATES.indexOf(rate) < 0) rate = 1;
+  function paintRate(){
+    var sps = document.querySelectorAll('.sp');
+    for(var i = 0; i < sps.length; i++){
+      var r = parseFloat(sps[i].getAttribute('data-rate'));
+      sps[i].className = (r === rate) ? 'sp on' : 'sp';
+    }
+  }
+  function setRate(r, tell){
+    rate = r;
+    // load() puts playbackRate back to defaultPlaybackRate, so both are set:
+    // the next file opens on the same speed instead of jumping to 1x.
+    v.defaultPlaybackRate = r;
+    v.playbackRate = r;
+    paintRate();
+    if(tell){
+      try {
+        var b = (window.flutter_inappwebview && window.flutter_inappwebview.callHandler)
+          ? window.flutter_inappwebview : null;
+        if(b){ b.callHandler('msRate', r); }
+      } catch(e) {}
+    }
+    say('rate ' + r);
+  }
   var sps = document.querySelectorAll('.sp');
   for(var i = 0; i < sps.length; i++){
     sps[i].addEventListener('click', function(){
-      var r = parseFloat(this.getAttribute('data-rate'));
-      v.playbackRate = r;
-      for(var j = 0; j < sps.length; j++){ sps[j].className = 'sp'; }
-      this.className = 'sp on';
-      say('rate ' + r);
+      setRate(parseFloat(this.getAttribute('data-rate')), true);
       show();
     });
   }
+  // A rate set before the first frame can be dropped by the element; setting
+  // it again on the metadata event is what makes it stick on both platforms.
+  v.addEventListener('loadedmetadata', function(){ v.playbackRate = rate; });
+  setRate(rate, false);
   v.addEventListener('click', function(){
     if(ui.classList.contains('hide')){ show(); } else { ui.classList.add('hide'); }
   });
