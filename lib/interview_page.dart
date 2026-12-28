@@ -88,7 +88,8 @@ class _InterviewPageState extends State<InterviewPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _TopBar(title: s.interview, subtitle: s.interviewSub, c: c, rtl: rtl),
+            _TopBar(
+                title: s.interview, subtitle: s.interviewSub, c: c, rtl: rtl),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
               child: _SearchField(
@@ -100,14 +101,17 @@ class _InterviewPageState extends State<InterviewPage> {
             ),
             Expanded(
               child: !_loaded
-                  ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2))
                   : _term.trim().isNotEmpty
                       ? (matches.isEmpty
-                          ? _Empty(title: s.iqNoMatch, body: s.iqEmptyBody, c: c)
+                          ? _Empty(
+                              title: s.iqNoMatch, body: s.iqEmptyBody, c: c)
                           : ListView.separated(
                               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                               itemCount: matches.length,
-                              separatorBuilder: (_, __) => const SizedBox(height: 10),
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
                               itemBuilder: (context, i) {
                                 final q = matches[i];
                                 return _QuestionCard(
@@ -181,8 +185,9 @@ class _InterviewQuestionsPageState extends State<InterviewQuestionsPage> {
 
     final all = widget.bank.inCategory(_categoryId);
     final t = _term.trim().toLowerCase();
-    final list =
-        t.isEmpty ? all : all.where((q) => q.haystack.toLowerCase().contains(t)).toList();
+    final list = t.isEmpty
+        ? all
+        : all.where((q) => q.haystack.toLowerCase().contains(t)).toList();
 
     return Scaffold(
       backgroundColor: c.page,
@@ -422,8 +427,12 @@ class _CategoryCard extends StatelessWidget {
                   color: c.accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(Icons.keyboard_arrow_left_rounded,
-                    size: 22, color: c.accent),
+                child: Icon(
+                    rtl
+                        ? Icons.keyboard_arrow_right_rounded
+                        : Icons.keyboard_arrow_left_rounded,
+                    size: 22,
+                    color: c.accent),
               ),
             ],
           ),
@@ -550,7 +559,9 @@ class _QuestionCardState extends State<_QuestionCard> {
                 iconSize: 20,
                 visualDensity: VisualDensity.compact,
                 icon: Icon(
-                  widget.favorite ? Icons.star_rounded : Icons.star_border_rounded,
+                  widget.favorite
+                      ? Icons.star_rounded
+                      : Icons.star_border_rounded,
                   color: widget.favorite ? kAmber : c.secondary,
                 ),
               ),
@@ -558,13 +569,17 @@ class _QuestionCardState extends State<_QuestionCard> {
           ),
           const SizedBox(height: 6),
           Align(
-            alignment: widget.rtl ? Alignment.centerRight : Alignment.centerLeft,
+            alignment:
+                widget.rtl ? Alignment.centerRight : Alignment.centerLeft,
             child: TextButton(
-              onPressed: hasAnswer ? () => setState(() => _open = !_open) : null,
+              onPressed:
+                  hasAnswer ? () => setState(() => _open = !_open) : null,
               style: TextButton.styleFrom(
-                backgroundColor: _open ? c.accent : c.accent.withValues(alpha: 0.12),
+                backgroundColor:
+                    _open ? c.accent : c.accent.withValues(alpha: 0.12),
                 foregroundColor: _open ? Colors.white : c.accent,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 minimumSize: const Size(0, 34),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 shape: RoundedRectangleBorder(
@@ -573,7 +588,8 @@ class _QuestionCardState extends State<_QuestionCard> {
               ),
               child: Text(
                 _open ? widget.s.iqHide : widget.s.iqAnswer,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
             ),
           ),

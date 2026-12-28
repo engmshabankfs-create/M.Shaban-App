@@ -429,7 +429,8 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
     final controller = _controller;
     if (controller == null) return;
     controller.evaluateJavascript(
-      source: 'window.__msApplyTheme && window.__msApplyTheme(${appDark.value})',
+      source:
+          'window.__msApplyTheme && window.__msApplyTheme(${appDark.value})',
     );
   }
 
@@ -485,165 +486,201 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
       body: SafeArea(
         bottom: false,
         child: Stack(
-        children: [
-          if (_serverReady)
-          InAppWebView(
-            webViewEnvironment: _environment,
-            initialUrlRequest: URLRequest(
-              url: WebUri(_onWindows
-                  ? ToolServer.startUri(widget.toolId).toString()
-                  : ToolWebViewPage.startUri(widget.toolId).toString()),
-            ),
-            initialSettings: InAppWebViewSettings(
-              javaScriptEnabled: true,
-              domStorageEnabled: true,
-              databaseEnabled: true,
-              useShouldInterceptRequest: !_onWindows,
-              transparentBackground: false,
-              supportZoom: false,
-        useWideViewPort: false,
-        loadWithOverviewMode: false,
-              allowFileAccess: false,
-              allowFileAccessFromFileURLs: false,
-              allowUniversalAccessFromFileURLs: false,
-              mediaPlaybackRequiresUserGesture: true,
-              useOnDownloadStart: true,
-            ),
-            initialUserScripts: UnmodifiableListView<UserScript>(
-              [
-                // Windows prints through WebView2 itself; Android needs the
-                // app's print service, so there the page's print is taken.
-                ToolTransfer.userScript(interceptPrint: !_onWindows),
-                hideChromeScript,
-                themeScript,
-              ],
-            ),
-            // Windows is served by ToolServer instead; the plugin there does
-            // not intercept, which is why the tools never opened.
-            shouldInterceptRequest: _onWindows
-                ? null
-                : (controller, request) async => _serve(request),
-            onWebViewCreated: (controller) {
-              _controller = controller;
-              ToolTransfer.attach(
-                controller,
-                s: s,
-                onMessage: _say,
-              );
-              controller.addJavaScriptHandler(
-                handlerName: 'msFav',
-                callback: (args) async {
-                  if (!mounted) return null;
-                  await AppScope.of(context).toggleFavorite(widget.toolId);
-                  await _pushFav();
-                  return null;
-                },
-              );
-              controller.addJavaScriptHandler(
-                handlerName: 'msBack',
-                callback: (args) {
-                  if (mounted) Navigator.of(context).maybePop();
-                  return null;
-                },
-              );
-              // Home leaves the tool entirely and goes back to the hub, which
-              // is the app's own home; there is no site home inside the app.
-              controller.addJavaScriptHandler(
-                handlerName: 'msHome',
-                callback: (args) {
-                  if (!mounted) return null;
-                  Navigator.of(context).popUntil((route) => route.isFirst);
-                  return null;
-                },
-              );
-              controller.addJavaScriptHandler(
-                handlerName: 'msTheme',
-                callback: (args) {
-                  final dark = args.isNotEmpty && args.first == true;
-                  toolDark.value = dark;
-                  return null;
-                },
-              );
-              appDark.addListener(_pushTheme);
-              _pushTheme();
-            },
-            onDownloadStartRequest: (controller, request) async {
-              final url = request.url.toString();
-              // A file the page built itself is handed over by the script.
-              if (url.startsWith('blob:') || url.startsWith('data:')) return;
-              await ToolTransfer.downloadUrl(
-                url,
-                suggested: request.suggestedFilename,
-                mime: request.mimeType,
-                s: s,
-                onMessage: _say,
-              );
-            },
-            onLoadStop: (controller, url) async {
-              _stuck?.cancel();
-              // The page is in; anything that fails while decorating it must
-              // not keep the app on the loading card over a page that did
-              // load (this is what hid every tool on Windows).
-              try {
-                await controller.evaluateJavascript(source: _hideChrome);
-              } catch (_) {}
-              try {
-                _pushTheme();
-              } catch (_) {}
-              try {
-                await _pushFav();
-              } catch (_) {}
-              if (mounted) setState(() => _loading = false);
-            },
-            onProgressChanged: (controller, progress) {
-              // A second way out of the spinner, for a webview whose load-stop
-              // callback never arrives.
-              if (progress >= 100 && mounted && _loading) {
-                _stuck?.cancel();
-                setState(() => _loading = false);
-              }
-            },
-            onReceivedError: (controller, request, error) {
-              if (request.isForMainFrame == true && mounted) {
-                setState(() {
-                  _loading = false;
-                  _error = error.description;
-                });
-              }
-            },
-          ),
-          if (_loading)
-            _LoadingCard(title: widget.title, toolId: widget.toolId)
-          else if (_error != null)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.error_outline_rounded,
-                        size: 34, color: kSecondary),
-                    const SizedBox(height: 10),
-                    Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 12, color: kSecondary),
-                    ),
-                    const SizedBox(height: 12),
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _error = null;
-                          _loading = true;
-                        });
-                        _controller?.reload();
-                      },
-                      child: Text(s.confirm),
-                    ),
+          children: [
+            if (_serverReady)
+              InAppWebView(
+                webViewEnvironment: _environment,
+                initialUrlRequest: URLRequest(
+                  url: WebUri(_onWindows
+                      ? ToolServer.startUri(widget.toolId).toString()
+                      : ToolWebViewPage.startUri(widget.toolId).toString()),
+                ),
+                initialSettings: InAppWebViewSettings(
+                  javaScriptEnabled: true,
+                  domStorageEnabled: true,
+                  databaseEnabled: true,
+                  useShouldInterceptRequest: !_onWindows,
+                  transparentBackground: false,
+                  supportZoom: false,
+                  useWideViewPort: false,
+                  loadWithOverviewMode: false,
+                  allowFileAccess: false,
+                  allowFileAccessFromFileURLs: false,
+                  allowUniversalAccessFromFileURLs: false,
+                  mediaPlaybackRequiresUserGesture: true,
+                  useOnDownloadStart: true,
+                ),
+                initialUserScripts: UnmodifiableListView<UserScript>(
+                  [
+                    // Windows prints through WebView2 itself; Android needs the
+                    // app's print service, so there the page's print is taken.
+                    ToolTransfer.userScript(interceptPrint: !_onWindows),
+                    hideChromeScript,
+                    themeScript,
                   ],
                 ),
+                // Windows is served by ToolServer instead; the plugin there does
+                // not intercept, which is why the tools never opened.
+                shouldInterceptRequest: _onWindows
+                    ? null
+                    : (controller, request) async => _serve(request),
+                onWebViewCreated: (controller) {
+                  _controller = controller;
+                  ToolTransfer.attach(
+                    controller,
+                    s: s,
+                    onMessage: _say,
+                  );
+                  controller.addJavaScriptHandler(
+                    handlerName: 'msFav',
+                    callback: (args) async {
+                      if (!mounted) return null;
+                      await AppScope.of(context).toggleFavorite(widget.toolId);
+                      await _pushFav();
+                      return null;
+                    },
+                  );
+                  controller.addJavaScriptHandler(
+                    handlerName: 'msBack',
+                    callback: (args) async {
+                      // The tool's back control used to close the whole tool
+                      // even when it had moved to a page inside itself. It now
+                      // steps back one page there, and only the first page of
+                      // the tool leaves it.
+                      try {
+                        if (await controller.canGoBack()) {
+                          await controller.goBack();
+                          return null;
+                        }
+                      } catch (_) {}
+                      if (mounted) Navigator.of(context).maybePop();
+                      return null;
+                    },
+                  );
+                  // Home leaves the tool entirely and goes back to the hub, which
+                  // is the app's own home; there is no site home inside the app.
+                  controller.addJavaScriptHandler(
+                    handlerName: 'msHome',
+                    callback: (args) {
+                      if (!mounted) return null;
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                      return null;
+                    },
+                  );
+                  controller.addJavaScriptHandler(
+                    handlerName: 'msTheme',
+                    callback: (args) {
+                      final dark = args.isNotEmpty && args.first == true;
+                      toolDark.value = dark;
+                      return null;
+                    },
+                  );
+                  appDark.addListener(_pushTheme);
+                  _pushTheme();
+                },
+                onDownloadStartRequest: (controller, request) async {
+                  final url = request.url.toString();
+                  // A file the page built itself is handed over by the script.
+                  if (url.startsWith('blob:') || url.startsWith('data:'))
+                    return;
+                  await ToolTransfer.downloadUrl(
+                    url,
+                    suggested: request.suggestedFilename,
+                    mime: request.mimeType,
+                    s: s,
+                    onMessage: _say,
+                  );
+                },
+                onLoadStop: (controller, url) async {
+                  _stuck?.cancel();
+                  // The page is in; anything that fails while decorating it must
+                  // not keep the app on the loading card over a page that did
+                  // load (this is what hid every tool on Windows).
+                  try {
+                    await controller.evaluateJavascript(source: _hideChrome);
+                  } catch (_) {}
+                  try {
+                    _pushTheme();
+                  } catch (_) {}
+                  try {
+                    await _pushFav();
+                  } catch (_) {}
+                  if (mounted) setState(() => _loading = false);
+                },
+                onProgressChanged: (controller, progress) {
+                  // A second way out of the spinner, for a webview whose load-stop
+                  // callback never arrives.
+                  if (progress >= 100 && mounted && _loading) {
+                    _stuck?.cancel();
+                    setState(() => _loading = false);
+                  }
+                },
+                onReceivedError: (controller, request, error) {
+                  if (request.isForMainFrame == true && mounted) {
+                    setState(() {
+                      _loading = false;
+                      _error = error.description;
+                    });
+                  }
+                },
               ),
-            ),
+            if (_loading)
+              _LoadingCard(title: widget.title, toolId: widget.toolId)
+            else if (_error != null)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline_rounded,
+                          size: 34, color: kSecondary),
+                      const SizedBox(height: 10),
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 12, color: kSecondary),
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: () {
+                          final controller = _controller;
+                          setState(() {
+                            _error = null;
+                            _loading = true;
+                          });
+                          // The same deadline as the first load. The retry used
+                          // to set the spinner and ask the webview to reload, and
+                          // a reload that reported nothing left it spinning for
+                          // ever; now it ends in this card again.
+                          _stuck?.cancel();
+                          _stuck = Timer(const Duration(seconds: 20), () {
+                            if (!mounted || !_loading) return;
+                            setState(() {
+                              _loading = false;
+                              _error = _onWindows
+                                  ? 'الصفحة لا تُفتح خلال 20 ثانية\n'
+                                      '${ToolServer.startUri(widget.toolId)}'
+                                  : 'الصفحة لا تُفتح';
+                            });
+                          });
+                          if (controller == null) {
+                            // Nothing to reload: say so instead of waiting.
+                            _stuck?.cancel();
+                            setState(() {
+                              _loading = false;
+                              _error = 'الصفحة لا تُفتح';
+                            });
+                            return;
+                          }
+                          controller.reload();
+                        },
+                        child: Text(s.confirm),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -691,7 +728,8 @@ class _LoadingCard extends StatelessWidget {
           if (icon.isNotEmpty)
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: Image.asset(icon, width: 56, height: 56, fit: BoxFit.cover),
+              child:
+                  Image.asset(icon, width: 56, height: 56, fit: BoxFit.cover),
             )
           else
             Icon(Icons.handyman_rounded, size: 40, color: c.secondary),
@@ -716,4 +754,3 @@ class _LoadingCard extends StatelessWidget {
     );
   }
 }
-

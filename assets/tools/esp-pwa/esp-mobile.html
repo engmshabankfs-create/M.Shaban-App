@@ -2253,6 +2253,39 @@ ready(init);
   window.addEventListener("pageshow", function(){ apply(stored()); });
 })();
 </script>
+<style id="ms-print-fixes">
+/* ===== print fixes (phone sheet) =====
+   1. The board started at the foot of page 1 and was cut there; on paper it
+      begins a page of its own, heading and all.
+   2. The empty preset option is the glyph "▾", and it printed in every F.D
+      cell. A dropdown is not a control on paper: it prints the number he
+      picked, and nothing at all when he picked none.
+   3. The cell that had focus printed its blue focus ring.
+   4. The label column was too narrow and the words broke mid-word
+      ("AVE .AR EA", "VEL (M/ S)", "W- out", "H- out"): 22mm and no breaking. */
+@media print {
+  body[data-pm="detailed"] section.file-group:has(.esp-board-wrap) { break-before: page; }
+  select, .esp-preset { -webkit-appearance: none !important; appearance: none !important; background-image: none !important; }
+  .esp-preset:has(option[value=""]:checked) { display: none !important; }
+  input:focus, select:focus, textarea:focus,
+  .esp-in:focus, .esp-preset:focus,
+  .esp-board-wrap:focus-visible, :focus-visible {
+    box-shadow: none !important; outline: none !important;
+  }
+  body[data-pm="detailed"] .esp-board .esp-c1,
+  body[data-pm="detailed"] .esp-board .esp-ftitle {
+    min-width: 22mm !important; width: 22mm !important; max-width: none !important;
+  }
+  body[data-pm="detailed"] .esp-board .esp-c2 { left: 22mm !important; }
+  body[data-pm="detailed"] .esp-board th,
+  body[data-pm="detailed"] .esp-board td,
+  body[data-pm="detailed"] .esp-board .esp-lab,
+  body[data-pm="detailed"] .esp-board .esp-flab {
+    word-break: normal !important; overflow-wrap: normal !important;
+    hyphens: none !important; white-space: nowrap !important;
+  }
+}
+</style>
 </body><style id="ab-reset-css">
 html body #appbar .ab-reset{font-weight:700;font-size:12px!important;width:auto!important;min-width:0!important;padding:0 10px!important;gap:5px!important}
 html body #appbar .ab-reset svg{width:14px;height:14px}

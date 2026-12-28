@@ -512,7 +512,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         children: [
           IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            // The way back points the way the page reads: right in Arabic.
+            icon: Icon(
+              _ar ? Icons.arrow_forward : Icons.arrow_back,
+              color: Colors.white,
+            ),
             tooltip: _ar ? 'رجوع' : 'Back',
           ),
           Expanded(

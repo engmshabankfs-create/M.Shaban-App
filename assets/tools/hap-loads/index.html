@@ -4541,7 +4541,12 @@ body.ent-docked #btnEntryMenu, body:has(.form-card.ewin-open) #btnEntryMenu{ opa
   function hapPdf(){
     var rows=enteredRows();
     if(!rows.length){ toast(i18nT('noPrintData'),true); return; }
-    var fallback=rowsHaveArabic(rows)||!window.jspdf||!window.jspdf.jsPDF||!window.jspdf.jsPDF.API.autoTable;
+    /* The static labels at the top of the sheet («المصمم:» / «مُقدَّم إلى:») are
+       Arabic even when every row is English, and the PDF builder cannot draw
+       them: they came out cut and reversed. So the print view - which lays the
+       header out as HTML with the right direction - is the path whenever the
+       interface is Arabic, not only when a row happens to contain Arabic. */
+    var fallback=rowsHaveArabic(rows)||!isEn()||!window.jspdf||!window.jspdf.jsPDF||!window.jspdf.jsPDF.API.autoTable;
     if(fallback){
       toast(i18nT('openPrint'));
       var op=window.print;
@@ -4708,6 +4713,9 @@ body.ent-docked #btnEntryMenu, body:has(.form-card.ewin-open) #btnEntryMenu{ opa
   /* ---------- Word: the cells colour paints the whole body ---------- */
   window.__hapDocxPost=function(xml){
     try{
+      // The Excel writer repairs this header on its way out; the Word file had
+      // no such pass, so the misspelling reached it untouched.
+      if(xml.indexOf('Draiwing')>=0) xml=xml.split('Draiwing').join('Drawing');
       var mode=getPrintColor();
       if(mode==='bw'){
         var bi=0;

@@ -231,6 +231,10 @@ class PackageForbidden implements Exception {
   final String en;
 }
 
+/// How long a reply may take before the app stops waiting and says so. The
+/// socket timeout only covers the connect; this is the answer itself.
+const Duration _kReplyTimeout = Duration(seconds: 20);
+
 /// The exact request the device list is written with.
 ///
 /// The rules allow an update only when the body carries `devices` and the diff
@@ -1432,8 +1436,12 @@ class Subscriptions extends ChangeNotifier {
       final request = await client.postUrl(Uri.parse(url));
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(body));
-      final response = await request.close();
-      final text = await response.transform(utf8.decoder).join();
+      // connectionTimeout only covers the connect. A server that accepts the
+      // socket and then never answers left the sign-in screen on its spinner
+      // for ever, so the answer itself has a deadline too.
+      final response = await request.close().timeout(_kReplyTimeout);
+      final text =
+          await response.transform(utf8.decoder).join().timeout(_kReplyTimeout);
       final json = text.isEmpty ? <String, dynamic>{} : jsonDecode(text);
       if (response.statusCode != 200) {
         throw _errorFor(json);
@@ -1453,8 +1461,9 @@ class Subscriptions extends ChangeNotifier {
     try {
       final request = await client.getUrl(Uri.parse('$url?key=$kFirebaseKey'));
       request.headers.set('Authorization', 'Bearer $idToken');
-      final response = await request.close();
-      final text = await response.transform(utf8.decoder).join();
+      final response = await request.close().timeout(_kReplyTimeout);
+      final text =
+          await response.transform(utf8.decoder).join().timeout(_kReplyTimeout);
       final doc = text.isEmpty
           ? null
           : (jsonDecode(text) as Map).cast<String, dynamic>();
