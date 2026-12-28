@@ -152,6 +152,18 @@ class AuthService extends ChangeNotifier {
     );
   }
 
+  /// Brings back the picture this account left on this device, if it has one.
+  Future<void> _loadAvatarFor(String uid) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      localAvatar = prefs.getString(_avatarKey(_kAvatar, uid));
+      avatarOff = prefs.getBool(_avatarKey(_kAvatarOff, uid)) ?? false;
+    } catch (_) {
+      localAvatar = null;
+      avatarOff = false;
+    }
+  }
+
   /// Stores the picture he picked, or clears it with null, and shows it now.
   Future<void> setAvatar(String? dataUrl) async {
     final removing = dataUrl == null || dataUrl.isEmpty;
@@ -860,7 +872,6 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
-    final uid = user?.id ?? '';
     user = null;
     _idToken = null;
     notifyListeners();
@@ -882,15 +893,14 @@ class AuthService extends ChangeNotifier {
         await _store.delete(key: k);
       } catch (_) {}
     }
-    // His picture is his: signing out takes it off the screen, and the keys it
-    // was kept under go with it, so the next account that signs in here never
-    // opens onto the previous student's face.
+    // Off the screen at once, and the shared names older builds wrote are
+    // deleted: nobody should open onto the face of whoever was here before.
+    // This account's own picture stays where it is, under its own key, so it
+    // comes back when he signs in again.
     localAvatar = null;
     avatarOff = false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_avatarKey(_kAvatar, uid));
-      await prefs.remove(_avatarKey(_kAvatarOff, uid));
       await prefs.remove(_kAvatar);
       await prefs.remove(_kAvatarOff);
     } catch (_) {}
@@ -910,6 +920,7 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> _save(AuthUser account, String? refresh) async {
+    await _loadAvatarFor(account.id);
     user = _withAvatar(account);
     notifyListeners();
     await _saveProfileToAccount(account);
