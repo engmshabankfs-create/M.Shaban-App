@@ -364,11 +364,18 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           // Same order in every bar: back, undo, redo, print on the left;
           // guide, refresh, language on the right. The tool that ordered them
           // differently was the only one that read differently.
+          // Left to right inside the start group, whatever the page's own
+          // direction is: in an Arabic page a right-to-left row put the back
+          // arrow on the right, with the arrows the app adds sitting before
+          // it. Read one way, from the left: back, undo, redo, print.
+          '#appbar .ab-start{direction:ltr!important}' +
           '#appbar .ab-start > *{order:9}' +
           '#appbar .ab-start > #backBtn,#appbar .ab-start > #btnBack,' +
           '#appbar .ab-start > .back-btn,#appbar .ab-start > .ios-back{order:1}' +
-          '#appbar .ab-start > .hist-undo,#appbar .ab-start > #undoBtn{order:2}' +
-          '#appbar .ab-start > .hist-redo,#appbar .ab-start > #redoBtn{order:3}' +
+          '#appbar .ab-start > .hist-undo,#appbar .ab-start > #undoBtn,' +
+          '#appbar .ab-start > #btnUndo,#appbar .ab-start > #msUndo{order:2}' +
+          '#appbar .ab-start > .hist-redo,#appbar .ab-start > #redoBtn,' +
+          '#appbar .ab-start > #btnRedo,#appbar .ab-start > #msRedo{order:3}' +
           '#appbar .ab-start > #printBtn,#appbar .ab-start > #btnPrint,' +
           '#appbar .ab-start > #btnPrintBar{order:4}' +
           '#appbar .ab-end > *{order:9}' +
@@ -535,8 +542,24 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           fire(step.el);
           sync();
         }
+        // The pair the page draws itself, however it names it: HAP builds
+        // its own two after the page loads, so a bar that already had the
+        // app's pair ended up with both, side by side.
+        function nativePair() {
+          return document.querySelector(
+            '.hist-undo,.hist-redo,#undoBtn,#btnUndo,#redoBtn,#btnRedo');
+        }
+        function dropOurs() {
+          var u = document.getElementById('msUndo');
+          var r = document.getElementById('msRedo');
+          if (u && u.parentNode) u.parentNode.removeChild(u);
+          if (r && r.parentNode) r.parentNode.removeChild(r);
+        }
         function install() {
-          if (document.querySelector(NATIVE)) return;
+          if (nativePair()) {
+            dropOurs();
+            return;
+          }
           if (document.getElementById('msUndo')) return;
           var host = document.querySelector('#appbar .ab-start') ||
             document.querySelector('#appbar') || document.querySelector('header');
