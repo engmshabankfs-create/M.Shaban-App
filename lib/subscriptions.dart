@@ -200,6 +200,7 @@ class Course {
     required this.lessons,
     required this.order,
     this.package = '',
+    this.presenter = '',
   });
 
   final String id;
@@ -214,6 +215,10 @@ class Course {
 
   /// Which package this course belongs to, matching the id in /packages.
   final String package;
+
+  /// Who teaches it, as the admin types it in the document. Empty means the
+  /// card shows no line at all - never a made-up name.
+  final String presenter;
 }
 
 /// A failure with something to show the student.
@@ -709,6 +714,7 @@ class Subscriptions extends ChangeNotifier {
           lessons: _intField(map, 'lessons'),
           order: _intField(map, 'order'),
           package: _stringField(map, 'package'),
+          presenter: _stringField(map, 'presenter'),
         ));
       }
     }
@@ -1121,6 +1127,7 @@ class Subscriptions extends ChangeNotifier {
             'lessons': c.lessons,
             'order': c.order,
             'package': c.package,
+            'presenter': c.presenter,
           },
       ],
       'allPackages': <Map<String, dynamic>>[
@@ -1283,6 +1290,7 @@ class Subscriptions extends ChangeNotifier {
           lessons: map['lessons'] is num ? (map['lessons'] as num).toInt() : 0,
           order: map['order'] is num ? (map['order'] as num).toInt() : 0,
           package: _flat(map, 'package'),
+          presenter: _flat(map, 'presenter'),
         ));
       }
     }
@@ -3197,13 +3205,20 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      // A lock either way: open and green, or shut and grey.
+                      // A lock either way, on a clean pill: pale fill, a
+                      // hairline of the same colour, and the word at full
+                      // weight so it reads at a glance on the card.
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 9, vertical: 3),
+                            horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: open ? pal.open : pal.soft,
-                          borderRadius: BorderRadius.circular(9),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: open
+                                ? pal.openText.withValues(alpha: 0.28)
+                                : pal.muted.withValues(alpha: 0.28),
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -3212,17 +3227,22 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                                 open
                                     ? Icons.lock_open_rounded
                                     : Icons.lock_rounded,
-                                size: 12,
-                                color: open ? pal.openText : pal.muted),
-                            const SizedBox(width: 4),
+                                size: 13,
+                                color: open
+                                    ? pal.openText
+                                    : pal.muted.withValues(alpha: 0.95)),
+                            const SizedBox(width: 5),
                             Text(
                               open
                                   ? (ar ? 'مفتوح' : 'Open')
                                   : (ar ? 'مقفول' : 'Locked'),
                               style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: open ? pal.openText : pal.muted),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.1,
+                                  color: open
+                                      ? pal.openText
+                                      : pal.muted.withValues(alpha: 0.95)),
                             ),
                           ],
                         ),
@@ -3249,6 +3269,27 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                             overflow: TextOverflow.ellipsis,
                             style:
                                 TextStyle(fontSize: 11.5, color: pal.muted),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  // The teacher's name, once the admin has typed one. With
+                  // nothing in the document the line is not there at all.
+                  if (course.presenter.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.person_outline_rounded,
+                            size: 12, color: pal.muted),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            course.presenter,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 11.5, color: pal.muted),
                           ),
                         ),
                       ],
@@ -3328,28 +3369,14 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
               ),
             ),
           ),
-          // The picture: whole, centred in its own half, with a blurred copy
-          // of itself behind it. A course with no link keeps the logo band.
+          // The picture fills its half of the ticket, as he asked: a link in
+          // the document takes the whole space, with no blurred strip beside
+          // it. A course with no link keeps the logo band.
           Expanded(
             flex: 34,
             child: course.cover.isEmpty
                 ? const _NoCover()
-                : ClipRect(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Transform.scale(
-                          scale: 1.18,
-                          child: ImageFiltered(
-                            imageFilter:
-                                ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                            child: picture(fit: BoxFit.cover),
-                          ),
-                        ),
-                        picture(fit: BoxFit.contain),
-                      ],
-                    ),
-                  ),
+                : ClipRect(child: picture(fit: BoxFit.cover)),
           ),
         ],
       ),

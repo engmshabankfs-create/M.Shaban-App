@@ -72,6 +72,7 @@ const _courses = <Course>[
     lessons: 10,
     order: 2,
     package: 'fire',
+    presenter: 'م. محمد شعبان',
   ),
   Course(
     id: 'c3',
