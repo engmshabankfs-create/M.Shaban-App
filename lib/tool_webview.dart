@@ -81,6 +81,10 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
 
   static bool get _onWindows => Platform.isWindows;
 
+  /// The words in the language the app is running in. Read where it is used,
+  /// not at construction: the language can change while this screen is open.
+  S get _s => S(AppScope.of(context).ar);
+
   @override
   void initState() {
     super.initState();
@@ -154,10 +158,10 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
       setState(() {
         _loading = false;
         _error = _onWindows
-            ? 'الصفحة لا تُفتح خلال 20 ثانية\n'
+            ? '${_s.pageNotOpeningAfter('20')}\n'
                 '${ToolServer.startUri(widget.toolId)}\n'
-                'إذا لم يكن WebView2 مثبّتًا فلن يعرض التطبيق الصفحة.'
-            : 'الصفحة لا تُفتح';
+                '${_s.webviewMissing}'
+            : _s.pageNotOpening;
       });
     });
   }
@@ -659,9 +663,9 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
                             setState(() {
                               _loading = false;
                               _error = _onWindows
-                                  ? 'الصفحة لا تُفتح خلال 20 ثانية\n'
+                                  ? '${s.pageNotOpeningAfter('20')}\n'
                                       '${ToolServer.startUri(widget.toolId)}'
-                                  : 'الصفحة لا تُفتح';
+                                  : s.pageNotOpening;
                             });
                           });
                           if (controller == null) {
@@ -669,7 +673,7 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
                             _stuck?.cancel();
                             setState(() {
                               _loading = false;
-                              _error = 'الصفحة لا تُفتح';
+                              _error = s.pageNotOpening;
                             });
                             return;
                           }

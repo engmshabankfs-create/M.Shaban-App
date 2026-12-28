@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'dart_log.dart';
@@ -51,6 +52,22 @@ const String kNotificationIcon = 'ic_notification';
 /// them, so a phone that has it can never be given a sound - the only way is a
 /// new id. The old one is deleted on the way, so the phone's own settings list
 /// does not end up showing two of the same thing.
+/// The channel in the language the app is running in. Its name is what the
+/// phone's own settings show, so an English app must not leave an Arabic row
+/// there; Android lets the name and the description be set again under the
+/// same id, which is what this does on every start.
+AndroidNotificationChannel newsChannel(bool ar) => AndroidNotificationChannel(
+      kNewsChannelId,
+      ar ? kNewsChannelName : 'M.Shaban news',
+      description:
+          ar ? kNewsChannelDesc : 'A new version of the app, or a new tool',
+      importance: Importance.high,
+      playSound: true,
+      enableVibration: true,
+      showBadge: true,
+    );
+
+/// Kept for the tests and the places that need one without a language.
 const AndroidNotificationChannel kNewsChannel = AndroidNotificationChannel(
   kNewsChannelId,
   kNewsChannelName,
@@ -83,9 +100,12 @@ class NotificationRoute {
 /// one tool. Anything else is nothing the app knows, and a tap on it must not
 /// throw or navigate somewhere random.
 NotificationRoute routePayload(String payload) {
-  if (payload == 'update') return const NotificationRoute(NotificationTarget.update);
-  if (payload == 'tools') return const NotificationRoute(NotificationTarget.tools);
-  if (payload == 'notices') return const NotificationRoute(NotificationTarget.notices);
+  if (payload == 'update')
+    return const NotificationRoute(NotificationTarget.update);
+  if (payload == 'tools')
+    return const NotificationRoute(NotificationTarget.tools);
+  if (payload == 'notices')
+    return const NotificationRoute(NotificationTarget.notices);
   // "notices:<id>": the list, and which message inside it the tap came for.
   if (payload.startsWith('notices:') && payload.length > 8) {
     return NotificationRoute(NotificationTarget.notices, payload.substring(8));
@@ -147,7 +167,13 @@ Future<void> initNotifications() async {
     }
     final impl = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
-    await impl?.createNotificationChannel(kNewsChannel);
+    // The language the app is in, read from the same preference the app writes.
+    var ar = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      ar = prefs.getBool('ms_lang_ar') ?? true;
+    } catch (_) {}
+    await impl?.createNotificationChannel(newsChannel(ar));
     // The channel that could never carry a sound. Removing it also removes the
     // dead row from the phone's notification settings.
     try {
@@ -217,7 +243,8 @@ Future<String?> takeLaunchPayload() async {
 Future<bool> openNotificationSettings() async {
   if (!Platform.isAndroid) return false;
   try {
-    final ok = await _settingsChannel.invokeMethod<bool>('notificationSettings');
+    final ok =
+        await _settingsChannel.invokeMethod<bool>('notificationSettings');
     return ok ?? false;
   } catch (e) {
     DartLog.line('dart: notification settings failed: $e');

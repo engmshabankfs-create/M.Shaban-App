@@ -20,6 +20,7 @@ const String _taskName = 'msNewsCheck';
 const String _uniqueName = 'ms-news-check';
 const String _seenVersion = 'ms_news_version';
 const String _seenTools = 'ms_news_tools';
+
 /// The day the update was last announced. A version is announced once, and a
 /// day at most: two notifications ten minutes apart - one from here, one from
 /// the push the release sends - read as the app nagging him.
@@ -155,10 +156,15 @@ Future<void> checkForNews({bool foreground = false}) async {
     return;
   }
 
+  // The notification speaks the language the app is in. Read from the same
+  // preference the app writes when he picks one; a phone that never picked is
+  // Arabic, which is what the app itself shows it.
+  final ar = prefs.getBool('ms_lang_ar') ?? true;
   final today = DateTime.now().toIso8601String().substring(0, 10);
   final announcedToday = prefs.getString(_lastNewsDay) == today;
   if (!announcedToday &&
-      shouldAnnounce(latest: latest, seen: seenVersion, installed: kAppVersion)) {
+      shouldAnnounce(
+          latest: latest, seen: seenVersion, installed: kAppVersion)) {
     // The moment there is real news is the moment to ask, if the phone has
     // never allowed notifications. Asked once per version, and only from the
     // open app - Android ignores the prompt from a background task.
@@ -171,10 +177,11 @@ Future<void> checkForNews({bool foreground = false}) async {
     // No threat in the words: the app works on the build it is on. «لازم
     // يتثبّت عشان يشتغل» belongs to the window that cannot be closed, not to a
     // notification on a lock screen.
+    final upd = updateNewsText(ar: ar, version: latest);
     await showNews(
       id: 1001,
-      title: 'تحديث متاح من M.Shaban',
-      body: 'الإصدار $latest جاهز. دوس عشان تحدّث التطبيق.',
+      title: upd.title,
+      body: upd.body,
       payload: 'update',
     );
     await prefs.setString(_lastNewsDay, today);
@@ -185,16 +192,51 @@ Future<void> checkForNews({bool foreground = false}) async {
   final added = tools.where((t) => !known.contains(t)).toList();
   if (known.isNotEmpty && added.isNotEmpty) {
     final names = added.map((t) => _toolNames[t] ?? t).join('، ');
+    final tool = toolNewsText(ar: ar, names: names, count: added.length);
     await showNews(
       id: 1002,
-      title: 'أداة جديدة في M.Shaban',
-      body: added.length == 1 ? '$names اتضافت.' : '$names اتضافوا.',
+      title: tool.title,
+      body: tool.body,
       payload: 'tools',
     );
   }
   if (added.isNotEmpty) {
     await prefs.setStringList(_seenTools, {...known, ...tools}.toList());
   }
+}
+
+/// The words of the update notification, in the language the app is in.
+///
+/// Pure and visible to the test: the sentences a student reads on a lock
+/// screen are worth holding to both languages without a phone in the loop.
+@visibleForTesting
+({String title, String body}) updateNewsText(
+    {required bool ar, required String version}) {
+  return ar
+      ? (
+          title: 'تحديث متاح من M.Shaban',
+          body: 'الإصدار $version جاهز. دوس عشان تحدّث التطبيق.'
+        )
+      : (
+          title: 'An update is available from M.Shaban',
+          body: 'Version $version is ready. Tap to update the app.'
+        );
+}
+
+/// The words of the new-tool notification. Arabic has a dual and a plural, so
+/// the count decides the verb; English only changes the noun.
+@visibleForTesting
+({String title, String body}) toolNewsText(
+    {required bool ar, required String names, required int count}) {
+  return ar
+      ? (
+          title: 'أداة جديدة في M.Shaban',
+          body: count == 1 ? '$names اتضافت.' : '$names اتضافوا.'
+        )
+      : (
+          title: 'A new tool in M.Shaban',
+          body: count == 1 ? '$names was added.' : '$names were added.'
+        );
 }
 
 /// The background side: WorkManager asks Android to run [newsCallbackDispatcher]
@@ -228,7 +270,8 @@ class NewsTask {
   String get taskName => _taskName;
   Duration get frequency => const Duration(hours: 6);
   ExistingPeriodicWorkPolicy get policy => ExistingPeriodicWorkPolicy.keep;
-  Constraints get constraints => Constraints(networkType: NetworkType.connected);
+  Constraints get constraints =>
+      Constraints(networkType: NetworkType.connected);
 }
 
 const NewsTask newsTask = NewsTask();
