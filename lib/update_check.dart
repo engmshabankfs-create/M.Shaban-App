@@ -568,10 +568,10 @@ Future<String?> _attemptUpdate(
         } catch (_) {}
         return w.badFile;
       }
-      final setup = await _launchInstaller(file);
+      final setup = await _launchInstaller(file, silent: true);
       if (setup == null) return w.installFailed;
-      // The wizard is on screen; this copy is a Program Files install, so it
-      // is Inno's own window that finishes the job and asks for the close.
+      // Silent, like every other install: the installer closes this copy and
+      // opens the new one. Nothing of Inno's is drawn over the app's screen.
       exit(0);
     }
     // A phone that installed the old split build cannot take one universal
@@ -634,10 +634,15 @@ Future<bool> _looksLikeTheRelease(File file, AppUpdate update) async {
 /// folder the app is running from. The installer brings the app back after it
 /// finishes (its own post-install step).
 ///
-/// [silent] is the per-user copy's own path: no wizard, no questions, and the
-/// installer starts the new build itself. It is only ever used where the app
-/// can write its own folder, so Windows shows no permission prompt either.
-Future<Process?> _launchInstaller(File file, {bool silent = false}) async {
+/// Every install runs silent: the screen he is looking at is the app's own,
+/// and Inno's wizard underneath it was a second, foreign window asking the
+/// same question twice. The installer closes this app (/CLOSEAPPLICATIONS)
+/// and starts the new build when it is done (/RESTARTAPPLICATIONS).
+///
+/// No permission prompt: the student installer is built with
+/// `PrivilegesRequired=lowest` and installs under %LOCALAPPDATA%\Programs,
+/// so Windows never asks for an administrator.
+Future<Process?> _launchInstaller(File file, {bool silent = true}) async {
   try {
     final dir = File(Platform.resolvedExecutable).parent.path;
     final installed = File('$dir\\unins000.exe').existsSync();
@@ -651,7 +656,8 @@ Future<Process?> _launchInstaller(File file, {bool silent = false}) async {
       // تحديث closed the app and changed nothing.
       final log = _windowsStateDir()?.path ?? dir;
       args.addAll(<String>[
-        '/SILENT',
+        // VERYSILENT, not SILENT: SILENT still draws Inno's progress window.
+        '/VERYSILENT',
         '/SUPPRESSMSGBOXES',
         '/NORESTART',
         '/CLOSEAPPLICATIONS',
