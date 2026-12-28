@@ -132,6 +132,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   bool get _ar => widget.ar;
 
+  /// A URL with the lesson's token taken out. The token is what opens the
+  /// video; a log line is not a place to leave it.
+  String _noToken(Object? url) {
+    final text = '$url';
+    final token = _server?.token ?? '';
+    return token.isEmpty ? text : text.replaceAll(token, '***');
+  }
+
   /// The name this lesson's place is kept under.
   String get _lesson => widget.lessonKey ?? widget.title;
 
@@ -142,8 +150,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   void _stageTo(String s) {
     _stage = s;
-    // The platform console gets every stage, on every platform.
-    debugPrint('[player] stage="$s" port=${_server?.port} '
+    // The platform console gets every stage, on every platform. Neither the
+    // token nor the port goes in the log: the token is the only thing that
+    // opens the lesson, and a log is a file that gets shared.
+    debugPrint('[player] stage="$s" '
         'requests=${_server?.requests} bytes=${_server?.bytesServed}');
     if (mounted) setState(() {});
   }
@@ -155,7 +165,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     _headline =
         headline ?? (_ar ? 'مش قادر يفتح الدرس' : 'Could not open the lesson');
     debugPrint('[player] FAILED at "$_stage": $why '
-        '(port=${_server?.port} requests=${_server?.requests} '
+        '(requests=${_server?.requests} '
         'bytes=${_server?.bytesServed} video=$_videoState)');
     if (!mounted) return;
     setState(() {
@@ -651,7 +661,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           _fail('الصفحة نفسها ما فتحتش: ${error.description}');
         } else {
           debugPrint('[player] resource error: ${error.description} '
-              'url=${request.url}');
+              'url=${_noToken(request.url)}');
           _detail = 'خطأ في تحميل الفيديو: ${error.description}';
         }
       },
