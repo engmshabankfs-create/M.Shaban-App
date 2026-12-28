@@ -195,7 +195,9 @@ class _ConverterPageState extends State<ConverterPage> {
       child: Scaffold(
       // The bar reads left to right so the way back is the first thing on the
       // left; the language switch stays at the other end.
-      appBar: Directionality(
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: Directionality(
         textDirection: _ar ? TextDirection.ltr : TextDirection.rtl,
         child: AppBar(
         leading: IconButton(
@@ -241,6 +243,7 @@ class _ConverterPageState extends State<ConverterPage> {
               ),
           ],
         ),
+      ),
       ),
       ),
       body: _loading
