@@ -935,6 +935,7 @@ class ToolCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors(dark);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     // Design 7: the card is split in half - the two lines on one side, the
     // picture filling the other - and it is short enough that five fit
     // across a Windows window. The star keeps its place and its tap: it is
@@ -972,7 +973,7 @@ class ToolCard extends StatelessWidget {
                       Expanded(
                         child: Padding(
                           padding:
-                              const EdgeInsetsDirectional.fromSTEB(10, 4, 6, 4),
+                              const EdgeInsetsDirectional.fromSTEB(12, 7, 8, 6),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -983,8 +984,8 @@ class ToolCard extends StatelessWidget {
                                 onTap: onStar,
                                 behavior: HitTestBehavior.opaque,
                                 child: Container(
-                                  width: 20,
-                                  height: 20,
+                                  width: 19,
+                                  height: 19,
                                   decoration: BoxDecoration(
                                     color: c.card,
                                     shape: BoxShape.circle,
@@ -994,14 +995,14 @@ class ToolCard extends StatelessWidget {
                                     favorite
                                         ? Icons.star_rounded
                                         : Icons.star_outline_rounded,
-                                    size: 14,
+                                    size: 13,
                                     color: favorite
                                         ? kAmber
                                         : const Color(0xFF9A9A9F),
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 1),
+                              const SizedBox(height: 4),
                               Text(
                                 tool.name(s.ar),
                                 maxLines: 1,
@@ -1029,10 +1030,38 @@ class ToolCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      // Half the card is the picture, edge to edge.
+                      // Half the card is the picture, and its inner edge
+                      // fades into the card so there is no cut line between
+                      // the picture and the words.
                       Expanded(
-                        child: SizedBox.expand(
-                          child: Image.asset(tool.photo, fit: BoxFit.cover),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.asset(tool.photo, fit: BoxFit.cover),
+                            PositionedDirectional(
+                              start: rtl ? 0 : null,
+                              end: rtl ? null : 0,
+                              top: 0,
+                              bottom: 0,
+                              width: 26,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: rtl
+                                        ? Alignment.centerRight
+                                        : Alignment.centerLeft,
+                                    end: rtl
+                                        ? Alignment.centerLeft
+                                        : Alignment.centerRight,
+                                    colors: [
+                                      c.card,
+                                      c.card.withValues(alpha: 0),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
