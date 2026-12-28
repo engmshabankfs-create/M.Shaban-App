@@ -1,9 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The name a lesson's place is kept under: the package it arrived in and the
+/// The name a lesson's place is kept under: the course it belongs to and the
 /// file itself. The same file picked again is the same lesson, wherever on the
 /// disk it sits. The title is not used, because a course can carry more than
-/// one lesson.
+/// one lesson, and the course's id is what the card counts against.
 String lessonKeyFor(String packageId, String path) {
   final cut = path.replaceAll('\\', '/').split('/');
   final name = cut.isEmpty ? path : cut.last;
@@ -31,6 +32,12 @@ class LessonPosition {
   /// few seconds are credits and the closing frame, and coming back to them
   /// would mean the lesson never starts again.
   static const int endSlack = 3;
+
+  static const String _watchedKey = 'ms_lesson_watched';
+
+  /// The lessons that have been watched, kept in memory as well so a card can
+  /// ask without waiting on the disk.
+  static Set<String>? _watchedCache;
 
   static String _posKey(String lesson) => '$_posPrefix$lesson';
 
@@ -65,6 +72,11 @@ class LessonPosition {
     } catch (_) {
       return;
     }
+    // Nine tenths of the lesson is watched, for the card's progress bar. The
+    // rule lives here, in one place, so the bar and the resume agree.
+    if (duration > 0 && seconds >= duration * 0.9) {
+      await markWatched(lesson);
+    }
     // A lesson watched to its end starts from the top next time.
     if (duration > 0 && duration - seconds <= endSlack) {
       await prefs.setBool(_doneKey(lesson), true);
@@ -78,6 +90,63 @@ class LessonPosition {
     if (prefs.getBool(_doneKey(lesson)) ?? false) {
       await prefs.remove(_doneKey(lesson));
     }
+  }
+
+  /// Reads the watched list once, at the start of the shelf. A disk that will
+  /// not answer leaves it empty: a card then shows no progress, which is what
+  /// a fresh install shows anyway.
+  static Future<void> loadWatched() async {
+    if (_watchedCache != null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _watchedCache = (prefs.getStringList(_watchedKey) ?? const <String>[])
+          .toSet();
+    } catch (_) {
+      _watchedCache = <String>{};
+    }
+  }
+
+  /// Test only: forgets the in-memory list and reads it from the disk again,
+  /// the way a restart does. Returns how many lessons are on it.
+  @visibleForTesting
+  static Future<int> reloadForTest() async {
+    _watchedCache = null;
+    await loadWatched();
+    return _watchedCache?.length ?? 0;
+  }
+
+  /// How many lessons of this course have been watched. Zero until the list
+  /// has been read, and zero for a course nobody has finished a lesson of.
+  static int watchedCount(String courseId) {
+    final cache = _watchedCache;
+    if (cache == null || courseId.isEmpty) return 0;
+    final prefix = '$courseId|';
+    var n = 0;
+    for (final key in cache) {
+      if (key.startsWith(prefix)) n++;
+    }
+    return n;
+  }
+
+  /// Marks a lesson watched. The rule, and the only one: a lesson counts when
+  /// the player reaches nine tenths of its length, or its end. Anything less
+  /// is a lesson he is still in the middle of.
+  static Future<void> markWatched(String lesson) async {
+    if (lesson.isEmpty) return;
+    // Read what is already there first: marking one lesson must not write a
+    // list that forgets the others.
+    if (_watchedCache == null) await loadWatched();
+    final cache = _watchedCache ?? <String>{};
+    if (cache.contains(lesson)) {
+      _watchedCache = cache;
+      return;
+    }
+    cache.add(lesson);
+    _watchedCache = cache;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_watchedKey, cache.toList()..sort());
+    } catch (_) {}
   }
 
   /// Forgets one lesson: what a deleted course leaves behind.

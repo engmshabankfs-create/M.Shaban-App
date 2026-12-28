@@ -1908,7 +1908,7 @@ class _CourseTile extends StatelessWidget {
     if (!context.mounted) return;
     // Where this lesson stopped last time, read before the player opens: the
     // player itself never waits on the disk to show a frame.
-    final resume = await _resumeFor(packageId, path);
+    final resume = await _resumeFor(course.id.isEmpty ? packageId : course.id, path);
     if (!context.mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -1918,7 +1918,7 @@ class _CourseTile extends StatelessWidget {
           ar: ar,
           // The lesson is the package and the file he picked: opening that
           // same file again carries on from where he stopped.
-          lessonKey: lessonKeyFor(packageId, path),
+          lessonKey: lessonKeyFor(course.id.isEmpty ? packageId : course.id, path),
           resumeAt: resume,
           open: () => openLesson(
             subs: subs,
@@ -2097,6 +2097,11 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     // The catalog is read straight away, before anyone signs in: a visitor
     // must see the packages and the courses, not an empty shelf.
     unawaited(_subs.loadCatalog());
+    // Which lessons have been watched, so a card can draw its progress on the
+    // first frame instead of filling in later.
+    unawaited(LessonPosition.loadWatched().then((_) {
+      if (mounted) setState(() {});
+    }));
   }
 
   @override
@@ -3150,6 +3155,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     final title = course.title.isEmpty
         ? (ar ? 'كورس بدون اسم' : 'Untitled course')
         : course.title;
+    // What he has actually finished, out of what the course holds.
+    final watched = LessonPosition.watchedCount(course.id).clamp(0, lessons);
 
     Widget picture({required BoxFit fit}) {
       if (course.cover.isEmpty) return const _NoCover();
@@ -3341,7 +3348,8 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                             color: pal.soft,
                             alignment: AlignmentDirectional.centerStart,
                             child: FractionallySizedBox(
-                              widthFactor: 0,
+                              widthFactor:
+                                  lessons == 0 ? 0 : watched / lessons,
                               child: Container(color: pal.blue),
                             ),
                           ),
@@ -3349,7 +3357,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        '0 / $lessons',
+                        '$watched / $lessons',
                         textDirection: TextDirection.ltr,
                         style: TextStyle(fontSize: 10.5, color: pal.muted),
                       ),
@@ -3880,7 +3888,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
       return;
     }
     final packageId = course.package.isEmpty ? '' : course.package;
-    final resume = await _resumeFor(packageId, path);
+    final resume = await _resumeFor(course.id.isEmpty ? packageId : course.id, path);
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -3888,7 +3896,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
           subs: _subs,
           title: course.title,
           ar: ar,
-          lessonKey: lessonKeyFor(packageId, path),
+          lessonKey: lessonKeyFor(course.id.isEmpty ? packageId : course.id, path),
           resumeAt: resume,
           open: () => openLesson(
             subs: _subs,
@@ -3940,9 +3948,9 @@ class _CssGradient extends CustomPainter {
 /// The second a lesson should open on: where it was left last time, or zero
 /// when it was never opened or was watched to the end. A disk that will not
 /// answer is not a reason to refuse the lesson.
-Future<int> _resumeFor(String packageId, String path) async {
+Future<int> _resumeFor(String courseOrPackage, String path) async {
   try {
-    return await LessonPosition.resumeFor(lessonKeyFor(packageId, path));
+    return await LessonPosition.resumeFor(lessonKeyFor(courseOrPackage, path));
   } catch (_) {
     return 0;
   }

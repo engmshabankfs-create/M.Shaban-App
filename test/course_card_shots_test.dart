@@ -12,8 +12,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:m_shaban_app/lesson_position.dart';
 import 'package:m_shaban_app/main.dart';
 import 'package:m_shaban_app/subscriptions.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The Material icon font, so the locks in the badge are drawn in the shot
 /// instead of the empty boxes the harness shows without it.
@@ -91,6 +93,12 @@ Future<void> _render(WidgetTester tester, {required bool open}) async {
   addTearDown(tester.view.reset);
   await tester.runAsync(_fonts);
   await tester.runAsync(_icons);
+
+  // Two lessons of «سباكة» have been watched, so its card shows a progress
+  // that is not zero.
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  await tester.runAsync(() => LessonPosition.markWatched('c1|lesson-1.mshv'));
+  await tester.runAsync(() => LessonPosition.markWatched('c1|lesson-2.mshv'));
 
   final subs = Subscriptions()..assumeOnlineForTest = true;
   subs.seedForTest(_sub(active: open), _courses, packageList: const [

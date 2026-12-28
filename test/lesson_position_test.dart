@@ -6,7 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // Each test starts from an empty list, not the one the test before left
+    // in memory.
+    await LessonPosition.reloadForTest();
+  });
 
   const lesson = 'pkg-1|lesson-one.mshv';
 
@@ -78,4 +83,31 @@ void main() {
     expect(page, contains("callHandler('msPos'"));
     expect(page, contains("v.addEventListener('ended', function(){ tellPos(true); })"));
   });
+
+  test('a lesson counts as watched at nine tenths, not before', () async {
+    await LessonPosition.save(lesson: 'c1|a.mshv', seconds: 89, duration: 100);
+    expect(LessonPosition.watchedCount('c1'), 0, reason: '89% is not watched');
+
+    await LessonPosition.save(lesson: 'c1|a.mshv', seconds: 90, duration: 100);
+    expect(LessonPosition.watchedCount('c1'), 1, reason: '90% is watched');
+  });
+
+  test('the count is per course, and never counts one lesson twice', () async {
+    await LessonPosition.save(lesson: 'c1|a.mshv', seconds: 95, duration: 100);
+    await LessonPosition.save(lesson: 'c1|b.mshv', seconds: 99, duration: 100);
+    await LessonPosition.save(lesson: 'c2|a.mshv', seconds: 99, duration: 100);
+    expect(LessonPosition.watchedCount('c1'), 2);
+    expect(LessonPosition.watchedCount('c2'), 1);
+    expect(LessonPosition.watchedCount('c3'), 0);
+
+    await LessonPosition.save(lesson: 'c1|a.mshv', seconds: 100, duration: 100);
+    expect(LessonPosition.watchedCount('c1'), 2);
+  });
+
+  test('the watched list survives a restart, with no connection', () async {
+    await LessonPosition.save(lesson: 'c1|a.mshv', seconds: 96, duration: 100);
+    expect(await LessonPosition.reloadForTest(), 1);
+    expect(LessonPosition.watchedCount('c1'), 1);
+  });
+
 }
