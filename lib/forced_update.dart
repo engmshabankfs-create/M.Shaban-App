@@ -93,12 +93,42 @@ Future<(int, String)> _realForcedFetch(Uri url, String token) async {
   }
 }
 
-/// Whether this copy is exactly the version a send named.
+/// Whether this copy is at or past the version a send named.
 ///
-/// The comparison goes both ways: a copy that is ahead of the named version is
-/// still not the version the send asked for, so the screen is for it too. Only
-/// an exact match ends the send.
-bool sameVersion(String a, String b) => a.trim() == b.trim();
+/// A copy on the named version has done what the send asked for, and so has one
+/// that is ahead of it: the numbering restarts at 0.0.1, and a device sitting on
+/// a build that only looks older must never be locked on this screen forever.
+/// Only a copy that is behind the named version stays there.
+///
+/// The comparison is by number, not by text - "0.0.10" is newer than "0.0.9",
+/// which a string compare gets backwards. When either side cannot be read as
+/// numbers the two are compared as text, so an odd value still behaves the way
+/// it used to.
+bool sameVersion(String wanted, String own) {
+  final w = _versionNumbers(wanted);
+  final o = _versionNumbers(own);
+  if (w.isEmpty || o.isEmpty) return wanted.trim() == own.trim();
+  for (var i = 0; i < 3; i++) {
+    final left = i < w.length ? w[i] : 0;
+    final right = i < o.length ? o[i] : 0;
+    if (left != right) return right > left;
+  }
+  return true;
+}
+
+/// The numbers in a version string: "1.3.47+166" reads as [1, 3, 47]. Empty
+/// when there is nothing readable in it.
+List<int> _versionNumbers(String v) {
+  final core = v.split('+').first.split('-').first.trim();
+  if (core.isEmpty) return const [];
+  final out = <int>[];
+  for (final part in core.split('.')) {
+    final n = int.tryParse(part.trim());
+    if (n == null) return const [];
+    out.add(n);
+  }
+  return out;
+}
 
 /// The document's own address.
 Uri forcedUpdateUrl() => Uri.parse(

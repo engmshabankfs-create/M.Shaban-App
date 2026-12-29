@@ -69,11 +69,24 @@ void main() {
         reason: 'a document with no counter is not a send');
   });
 
-  test('only the exact version ends a send', () {
+  test('a copy on the named version or past it ends a send', () {
+    // On it: done, exactly as before.
     expect(sameVersion('1.3.46', '1.3.46'), isTrue);
     expect(sameVersion(' 1.3.46 ', '1.3.46'), isTrue);
+    // Past it: done too. The numbering restarts at 0.0.1, and a device on a
+    // build that only looks older must not be locked on the screen forever.
+    expect(sameVersion('1.3.46', '1.3.47'), isTrue);
+    expect(sameVersion('0.0.1', '1.3.47'), isTrue);
+    // Behind it: the screen stays.
     expect(sameVersion('1.3.46', '1.3.45'), isFalse);
-    expect(sameVersion('1.3.46', '1.3.47'), isFalse);
+    expect(sameVersion('1.3.47', '1.3.46'), isFalse);
+    expect(sameVersion('1.0.0', '0.0.9'), isFalse);
+    // By number, not by text: ten is newer than nine.
+    expect(sameVersion('0.0.9', '0.0.10'), isTrue);
+    expect(sameVersion('0.0.10', '0.0.9'), isFalse);
+    // Nothing readable on either side: the old text comparison still decides.
+    expect(sameVersion('abc', 'abc'), isTrue);
+    expect(sameVersion('abc', 'abd'), isFalse);
   });
 
   test('each copy downloads the file that fits it', () {
@@ -348,7 +361,7 @@ void main() {
         reason: 'the number is recorded when the app opens on the new build');
   });
 
-  testWidgets('a copy ahead of the named version still gets the screen',
+  testWidgets('a copy ahead of the named version counts as done',
       (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{kForcedSeqKey: 6});
     await tester.pumpWidget(MaterialApp(
@@ -365,9 +378,9 @@ void main() {
     ));
     await tester.tap(find.text('check'));
     await tester.pumpAndSettle();
-    expect(find.byType(ForcedUpdatePage), findsOneWidget,
-        reason: 'ahead is not the version the send named');
-    expect(await lastForcedSeq(), 6);
+    expect(find.byType(ForcedUpdatePage), findsNothing,
+        reason: 'ahead of the named version means the send is already done');
+    expect(await lastForcedSeq(), 7, reason: 'the send is done, so it is kept');
   });
 
   testWidgets('a copy that matches the named version records the send and '
