@@ -2425,30 +2425,26 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # One command per line on purpose: this action runs every line in its
+          # own shell, so a variable set on one line is empty on the next (the
+          # first run installed an empty path because of it).
           script: |
-            set -x
-            apk=$(ls apks/*.apk | head -1)
-            adb install -r -g "$apk"
+            adb install -r -g "$(ls apks/*.apk | head -1)"
             adb shell am start -n com.mshaban.m_shaban_app/.MainActivity
-            sleep 30
-            # What the app itself said about the mark it put in the description.
+            sleep 35
             adb logcat -d -s MShaban:I | tail -20
             adb shell input keyevent KEYCODE_APP_SWITCH
             sleep 6
             adb exec-out screencap -p > recents.png
-            # A second way to the same screen, in case this emulator's launcher
-            # wants the gesture rather than the key.
-            if [ "$(stat -c%s recents.png)" -lt 20000 ]; then
-              adb shell input swipe 540 2000 540 600 200
-              sleep 6
-              adb exec-out screencap -p > recents.png
-            fi
-            ls -l recents.png
+            adb shell input swipe 540 2000 540 600 200
+            sleep 6
+            adb exec-out screencap -p > recents-swipe.png
+            ls -l recents.png recents-swipe.png
 
       - name: Keep the shot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: recents-shot
-          path: recents.png
+          path: recents*.png
           if-no-files-found: warn
