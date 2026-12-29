@@ -463,6 +463,7 @@ jobs:
           flutter test test/signup_fields_test.dart
           flutter test test/account_gone_test.dart
           flutter test test/forced_update_test.dart
+          flutter test test/settings_rows_test.dart
           flutter test test/notifications_local_test.dart
 
       - name: Run the tests that keep the app working with no connection

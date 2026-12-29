@@ -48,6 +48,10 @@ const String kForcedPortableUrl =
     'https://github.com/engmshabankfs-create/M.Shaban-App/releases/download/'
     'apk-latest/M.Shaban-Windows-x64.zip';
 
+/// Where a student goes when the update will not work for him: the same number
+/// the app's other support buttons open, with no message written for him.
+const String kForcedSupportUrl = 'https://wa.me/201094517814';
+
 /// Where the app keeps the last `seq` it put in front of him.
 const String kForcedSeqKey = 'ms_forced_update_seq';
 
@@ -272,6 +276,7 @@ class ForcedUpdatePage extends StatefulWidget {
     required this.ar,
     required this.url,
     this.launch,
+    this.launchSupport,
   });
 
   final ForcedUpdate update;
@@ -280,6 +285,9 @@ class ForcedUpdatePage extends StatefulWidget {
 
   /// For a test: what opening the link does.
   final Future<bool> Function(Uri url)? launch;
+
+  /// For a test: what opening the support link does.
+  final Future<bool> Function(Uri url)? launchSupport;
 
   @override
   State<ForcedUpdatePage> createState() => _ForcedUpdatePageState();
@@ -310,6 +318,18 @@ class _ForcedUpdatePageState extends State<ForcedUpdatePage> {
     // next opens on the new build, not here. Otherwise one press would be
     // enough to make the update stop being forced.
     if (!ok && mounted) setState(() => _failed = true);
+  }
+
+  /// Opens the support chat. Nothing is written for him: an empty chat, the
+  /// same as the other support buttons in the app.
+  Future<void> _support() async {
+    final open = widget.launchSupport ??
+        (Uri url) => launchUrl(url, mode: LaunchMode.externalApplication);
+    try {
+      await open(Uri.parse(kForcedSupportUrl));
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
   }
 
   @override
@@ -383,6 +403,50 @@ class _ForcedUpdatePageState extends State<ForcedUpdatePage> {
                           color: Colors.white,
                         ),
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 46,
+                    child: OutlinedButton(
+                      onPressed: _support,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: c.text,
+                        side: BorderSide(color: c.separator),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(
+                        ar ? 'تواصل مع الدعم الفني' : 'Contact technical support',
+                        style: const TextStyle(
+                            fontSize: 13.5, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    ar
+                        ? 'لازم تلغي تثبيت النسخة الحالية الأول، وبعدين تدوس تحديث وتنزّل النسخة الجديدة وتثبتها.'
+                        : 'Uninstall the version you have first, then press Update, download the new version and install it.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.7,
+                      fontWeight: FontWeight.w800,
+                      color: c.text,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    ar
+                        ? 'تقدر تسجّل بنفس الإيميل أو تعمل حساب جديد، مفيش مشكلة.'
+                        : 'You can sign in with the same email, or create a new account — either is fine.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.7,
+                      color: c.secondary,
                     ),
                   ),
                   if (_failed) ...[

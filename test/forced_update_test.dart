@@ -196,6 +196,48 @@ void main() {
     expect(find.text('تم'), findsNothing);
   });
 
+  testWidgets('the support button opens the chat with nothing written for him',
+      (tester) async {
+    Uri? opened;
+    await tester.pumpWidget(MaterialApp(
+      home: ForcedUpdatePage(
+        update: const ForcedUpdate(seq: 5, version: '1.3.46'),
+        ar: true,
+        url: kForcedApkUrl,
+        launch: (Uri url) async => true,
+        launchSupport: (Uri url) async {
+          opened = url;
+          return true;
+        },
+      ),
+    ));
+    await tester.ensureVisible(find.text('تواصل مع الدعم الفني'));
+    await tester.tap(find.text('تواصل مع الدعم الفني'));
+    await tester.pumpAndSettle();
+    expect(opened.toString(), 'https://wa.me/201094517814',
+        reason: 'the chat opens with no prefilled message');
+  });
+
+  testWidgets('the screen carries the two lines he asked for', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: ForcedUpdatePage(
+        update: const ForcedUpdate(seq: 5, version: '1.3.46'),
+        ar: false,
+        url: kForcedApkUrl,
+        launch: (Uri url) async => true,
+        launchSupport: (Uri url) async => true,
+      ),
+    ));
+    expect(
+        find.text(
+            'Uninstall the version you have first, then press Update, download the new version and install it.'),
+        findsOneWidget);
+    expect(
+        find.text(
+            'You can sign in with the same email, or create a new account — either is fine.'),
+        findsOneWidget);
+  });
+
   testWidgets('the screen cannot be walked out of', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: ForcedUpdatePage(

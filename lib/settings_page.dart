@@ -963,45 +963,53 @@ class _Row extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, size: 18, color: color),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: c.text,
+          child: LayoutBuilder(builder: (context, box) {
+            // The value gets a real maximum of its own and the title takes
+            // everything else. It used to be a Flexible, which keeps a share of
+            // the free space even when it does not use it - so the arrow
+            // stopped short of the row's end and sat in the middle of a wide
+            // window, with the value beside it. A maximum that is measured, not
+            // shared, keeps the row inside its card on a narrow rail and puts
+            // the arrow on the edge on a wide one.
+            final valueMax = box.maxWidth * 0.5;
+            return Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
                   ),
+                  child: Icon(icon, size: 18, color: color),
                 ),
-              ),
-              if (value != null)
-                // The value is the last thing that can give way: on a narrow
-                // rail the Arabic label plus the value were wider than the row
-                // and ran off its edge. Shortening the value keeps every row
-                // inside the rail, in both languages.
-                Flexible(
+                const SizedBox(width: 10),
+                Expanded(
                   child: Text(
-                    value!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: c.secondary),
+                    title,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: c.text,
+                    ),
                   ),
                 ),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, size: 18, color: c.secondary),
-            ],
-          ),
+                if (value != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: valueMax),
+                    child: Text(
+                      value!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(fontSize: 11.5, color: c.secondary),
+                    ),
+                  ),
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, size: 18, color: c.secondary),
+              ],
+            );
+          }),
         ),
       ),
     );
