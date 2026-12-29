@@ -69,6 +69,14 @@ void main() {
         reason: 'a document with no counter is not a send');
   });
 
+  test('a version is later only when it is', () {
+    expect(versionIsNewer('1.3.46', '1.3.45'), isTrue);
+    expect(versionIsNewer('1.3.45', '1.3.45'), isFalse);
+    expect(versionIsNewer('1.3.45', '1.3.46'), isFalse);
+    expect(versionIsNewer('1.3.45', '1.3'), isTrue);
+    expect(versionIsNewer('', '1.3'), isFalse);
+  });
+
   test('each copy downloads the file that fits it', () {
     expect(forcedUpdateUrlFor(windows: false), kForcedApkUrl);
     expect(
@@ -210,8 +218,8 @@ void main() {
     expect((scope as dynamic).canPop, isFalse);
   });
 
-  testWidgets('the button opens the right link and records the number',
-      (tester) async {
+  testWidgets('the button opens the right link and the screen stays: opening a '
+      'link is not updating', (tester) async {
     Uri? opened;
     await tester.pumpWidget(MaterialApp(
       home: ForcedUpdatePage(
@@ -227,7 +235,52 @@ void main() {
     await tester.tap(find.text('Update'));
     await tester.pumpAndSettle();
     expect(opened.toString(), kForcedSetupUrl);
-    expect(await lastForcedSeq(), 9);
+    expect(await lastForcedSeq(), 0,
+        reason: 'the number is recorded when the app opens on the new build');
+  });
+
+  testWidgets('a copy that has reached the named version records the send and '
+      'shows nothing', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{kForcedSeqKey: 6});
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        return TextButton(
+          onPressed: () => checkForcedUpdate(context,
+              token: () async => 'token',
+              ar: true,
+              windows: false,
+              ownVersion: '1.3.46'),
+          child: const Text('check'),
+        );
+      }),
+    ));
+    await tester.tap(find.text('check'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ForcedUpdatePage), findsNothing,
+        reason: 'this copy is already on the version the send named');
+    expect(await lastForcedSeq(), 7, reason: 'the send is done, so it is kept');
+  });
+
+  testWidgets('a copy still behind keeps the screen after the button',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{kForcedSeqKey: 6});
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        return TextButton(
+          onPressed: () => checkForcedUpdate(context,
+              token: () async => 'token',
+              ar: true,
+              windows: false,
+              ownVersion: '1.3.45'),
+          child: const Text('check'),
+        );
+      }),
+    ));
+    await tester.tap(find.text('check'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ForcedUpdatePage), findsOneWidget);
+    expect(await lastForcedSeq(), 6, reason: 'nothing recorded until it is done');
   });
 
   testWidgets('a browser that will not open leaves the screen up and says so',
@@ -244,7 +297,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('We could not open the browser — open the download page in any browser'),
         findsOneWidget);
-    expect(await lastForcedSeq(), 0,
-        reason: 'a launch that did not happen is not a send he has seen');
+    expect(await lastForcedSeq(), 0);
   });
 }

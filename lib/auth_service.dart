@@ -309,8 +309,14 @@ class AuthService extends ChangeNotifier {
         // opening on them alone showed a deleted account its own old screens.
         var live = false;
         try {
-          await refreshToken(refresh);
+          // The opening waits for this, so it waits a short time: a server that
+          // has not answered in four seconds is a server we cannot ask right
+          // now, not a deleted account. Before this, a weak connection or a
+          // captive portal held the splash screen for twenty seconds.
+          await refreshToken(refresh).timeout(const Duration(seconds: 4));
           live = true;
+        } on TimeoutException {
+          // No answer in time: he opens offline, and the next launch asks again.
         } on AuthError catch (e) {
           if (isAccountGoneError(e.code)) {
             await accountIsGone();

@@ -89,6 +89,24 @@ Future<(int, String)> _realForcedFetch(Uri url, String token) async {
   }
 }
 
+/// Whether [a] is a later version than [b], segment by segment as numbers. A
+/// missing segment counts as zero, so 1.3.45 is later than 1.3.
+///
+/// Used for one thing only: to know that this copy has already reached the
+/// version a send named, so the send is done. It never decides that the screen
+/// should appear - the counter does that.
+bool versionIsNewer(String a, String b) {
+  final x = a.split('.');
+  final y = b.split('.');
+  final n = x.length > y.length ? x.length : y.length;
+  for (var i = 0; i < n; i++) {
+    final p = i < x.length ? int.tryParse(x[i].trim()) ?? 0 : 0;
+    final q = i < y.length ? int.tryParse(y[i].trim()) ?? 0 : 0;
+    if (p != q) return p > q;
+  }
+  return false;
+}
+
 /// The document's own address.
 Uri forcedUpdateUrl() => Uri.parse(
     'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/'
@@ -188,6 +206,7 @@ Future<bool> checkForcedUpdate(
   required bool ar,
   bool? windows,
   String? executable,
+  String ownVersion = kForcedOwnVersion,
 }) async {
   if (forcedUpdateOnScreen) return false;
   if (!context.mounted) return false;
@@ -208,6 +227,17 @@ Future<bool> checkForcedUpdate(
     return false;
   }
   if (update.seq <= seen) return false;
+  // The send is done once this copy is at least the version it named: the
+  // update happened, so the number is recorded and nothing is shown. A copy
+  // still behind keeps the screen, and pressing the button does not end it -
+  // only opening again on the new build does.
+  final wanted = update.version;
+  if (wanted.isNotEmpty &&
+      ownVersion.isNotEmpty &&
+      !versionIsNewer(wanted, ownVersion)) {
+    await rememberForcedSeq(update.seq);
+    return false;
+  }
   final onWindows = windows ?? !Platform.isAndroid;
   forcedUpdateOnScreen = true;
   try {
@@ -276,7 +306,9 @@ class _ForcedUpdatePageState extends State<ForcedUpdatePage> {
     } catch (_) {
       ok = false;
     }
-    if (ok) await rememberForcedSeq(widget.update.seq);
+    // Opening the link is not updating: the number is recorded when the app
+    // next opens on the new build, not here. Otherwise one press would be
+    // enough to make the update stop being forced.
     if (!ok && mounted) setState(() => _failed = true);
   }
 
