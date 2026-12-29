@@ -346,32 +346,41 @@ class AuthService extends ChangeNotifier {
           'يلزم تسجيل الدخول من جديد قبل الحذف — سجّل الدخول ثم أعد المحاولة');
     }
     _idToken = token;
-    // The profile document first: an account that is gone but leaves its
-    // document behind cannot be cleaned up afterwards.
-    final docGone = await _deleteProfileDocument(account.id, token);
-    if (!docGone) {
-      // The account is still here, so nothing is lost: he can try again, and
-      // an operator can delete the document from the admin side.
-      throw const AuthError('PROFILE_NOT_DELETED',
-          'مش قادرين نمسح بيانات حسابك دلوقتي. جرّب تاني، ولو فضلت المشكلة كلّم الدعم');
+    // Everything the account owns goes first, one document at a time, and
+    // each one has to actually go: an account that is gone but leaves records
+    // behind cannot be cleaned up afterwards. The order is the passcode, the
+    // subscription record, then the profile document.
+    final email = account.email;
+    final owned = <String>[
+      if (email.isNotEmpty) 'applock/$email',
+      if (email.isNotEmpty) 'subscriptions/$email',
+      if (account.id.isNotEmpty) 'users/${account.id}',
+    ];
+    for (final path in owned) {
+      final gone = await _deleteDocument(path, token);
+      if (!gone) {
+        // The account is still here, so nothing is lost: he can try again, and
+        // an operator can delete the rest from the admin side.
+        throw const AuthError('DATA_NOT_DELETED',
+            'مش قادرين نمسح بيانات حسابك دلوقتي. جرّب تاني، ولو فضلت المشكلة كلّم الدعم');
+      }
     }
     await _post('$_kDelete?key=$kFirebaseKey', {'idToken': token});
     await signOut();
   }
 
-  /// Deletes `users/<uid>` before the account itself goes.
+  /// Deletes one document of the account's own before the account itself goes.
   ///
   /// Returns false when the document is still there: the caller tells him so
   /// instead of leaving a record behind that nobody will ever see again. A
   /// document that is already gone counts as deleted.
-  Future<bool> _deleteProfileDocument(String uid, String token) async {
-    if (uid.isEmpty) return true;
+  Future<bool> _deleteDocument(String path, String token) async {
     try {
       final client = HttpClient()
         ..connectionTimeout = const Duration(seconds: 15);
       try {
         final url = Uri.parse(
-            'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents/users/$uid');
+            'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents/$path');
         final request = await client.deleteUrl(url);
         request.headers.set('Authorization', 'Bearer $token');
         final response = await request.close();
@@ -379,13 +388,13 @@ class AuthService extends ChangeNotifier {
         if (response.statusCode == 200 || response.statusCode == 404) {
           return true;
         }
-        debugPrint('profile delete failed: ${response.statusCode}');
+        debugPrint('account delete failed for $path: ${response.statusCode}');
         return false;
       } finally {
         client.close(force: true);
       }
     } catch (e) {
-      debugPrint('profile delete failed: $e');
+      debugPrint('account delete failed for $path: $e');
       return false;
     }
   }
