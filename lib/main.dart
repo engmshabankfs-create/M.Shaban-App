@@ -34,6 +34,7 @@ import 'theme_bridge.dart';
 import 'tool_actions.dart';
 import 'tool_webview.dart';
 import 'first_run_permissions.dart';
+import 'forced_update.dart';
 import 'welcome_page.dart';
 import 'tools_data.dart';
 import 'tools_page.dart';
@@ -933,6 +934,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       unawaited(checkForNews(foreground: true));
       if (!mounted) return;
       _startUpdateChecks();
+      _startForcedUpdateChecks();
     });
   }
 
@@ -949,10 +951,38 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     // the moment he comes back: «تحميل خارجي» used to be a way to keep using
     // the old build until the next half-hour check.
     unawaited(maybeShowAppUpdate(context, ar: AppScope.of(context).ar));
+    // The forced-update path has its own trigger: a different source and a
+    // different screen, and it must not depend on the window above.
+    _checkForcedUpdate();
   }
 
   Timer? _updateFirst;
   Timer? _updateEvery;
+  Timer? _forcedFirst;
+  Timer? _forcedEvery;
+
+  /// The forced-update check runs on its own clock, apart from the update
+  /// window's: eight seconds after the shell is up (not while the opening is
+  /// still playing), then every half hour, and on every return to the front.
+  /// What it looks for is one number, and nothing else.
+  void _startForcedUpdateChecks() {
+    _forcedFirst?.cancel();
+    _forcedEvery?.cancel();
+    _forcedFirst = Timer(const Duration(seconds: 8), _checkForcedUpdate);
+    _forcedEvery = Timer.periodic(
+        const Duration(minutes: 30), (_) => _checkForcedUpdate());
+  }
+
+  void _checkForcedUpdate() {
+    if (!mounted) return;
+    final root = kAppNavigatorKey.currentContext;
+    if (root == null) return;
+    final state = AppScope.of(root);
+    // A locked phone is not the place for it, and a signed-out one has no token
+    // to read the document with.
+    if (state.locked || state.auth.user == null) return;
+    unawaited(checkForcedUpdate(root, token: state.auth.token, ar: state.ar));
+  }
 
   /// The update check runs by itself on both platforms: two seconds after the
   /// app is up (not while the opening is still playing), then every half hour
@@ -995,6 +1025,8 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _updateFirst?.cancel();
     _updateEvery?.cancel();
+    _forcedFirst?.cancel();
+    _forcedEvery?.cancel();
     super.dispose();
   }
 

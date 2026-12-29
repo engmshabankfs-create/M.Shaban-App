@@ -462,6 +462,7 @@ jobs:
           flutter test test/profile_write_test.dart
           flutter test test/signup_fields_test.dart
           flutter test test/account_gone_test.dart
+          flutter test test/forced_update_test.dart
           flutter test test/notifications_local_test.dart
 
       - name: Run the tests that keep the app working with no connection
@@ -865,6 +866,8 @@ jobs:
           flutter test test/five_shots_test.dart
           # The way back on the five page bars, and the account number.
           flutter test test/back_shots_test.dart
+          # The forced-update screen, in both languages and both themes.
+          flutter test test/forced_update_shots_test.dart
 
       - name: Keep the settings shots
         if: always()
