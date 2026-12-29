@@ -110,15 +110,15 @@ void main() {
     });
     await letItRun(tester, rounds: 6);
 
-    expect(find.text('تحديث جديد'), findsOneWidget);
+    expect(find.text('تحديث متاح'), findsOneWidget);
     expect(find.text('9.9.9'), findsOneWidget);
-    expect(find.text('تحديث'), findsOneWidget);
+    expect(find.text('تحديث من التطبيق'), findsOneWidget);
     // The whole point of the change: no way to wave the update away.
     expect(find.text('بعدين'), findsNothing);
     expect(find.text('Not now'), findsNothing);
 
     // The one tap starts it; the download fails against this server.
-    await tester.tap(find.text('تحديث'));
+    await tester.tap(find.text('تحديث من التطبيق'));
     await letItRun(tester);
 
     expect(find.text('تعذّر تنزيل التحديث، يُرجى المحاولة مرة أخرى'), findsOneWidget);
@@ -188,12 +188,12 @@ void main() {
     // Not while the app is still opening.
     await tester.pump(const Duration(milliseconds: 1500));
     await letItRun(tester, rounds: 4);
-    expect(find.text('تحديث جديد'), findsNothing);
+    expect(find.text('تحديث متاح'), findsNothing);
 
     // Two seconds in, it comes up on its own.
     await tester.pump(const Duration(milliseconds: 700));
     await letItRun(tester, rounds: 10);
-    expect(find.text('تحديث جديد'), findsOneWidget);
+    expect(find.text('تحديث متاح'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 }

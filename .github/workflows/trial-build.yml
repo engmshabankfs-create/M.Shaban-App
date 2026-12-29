@@ -482,21 +482,32 @@ jobs:
         # shelf - every course, none of them open, with the way to renew.
         run: flutter test test/fix142_shots_test.dart
 
-      - name: Record where the older test files stand
-        # These eleven files were written against earlier builds and are being
-        # rewritten against today's behaviour. They run here for the record
-        # only, so the build stays honest about what is green and the log says
-        # exactly what each one still trips on.
+      - name: Run the rewritten screens-and-flow tests
+        # The eleven files that were written against earlier builds, rewritten
+        # against today's behaviour: the lock, the opening, the account scope,
+        # the player's controls, the screens that are shot for the report, and
+        # the update windows. They run in the build so a change that breaks one
+        # cannot reach a release.
+        run: |
+          flutter test test/lock_test.dart
+          flutter test test/startup_fix_test.dart
+          flutter test test/account_scope_test.dart
+          flutter test test/player_controls_test.dart
+          flutter test test/shots_test.dart
+          flutter test test/golden_test.dart
+          flutter test test/font_shots_test.dart
+          flutter test test/marketing_shots_test.dart
+          flutter test test/update_shots_test.dart
+          flutter test test/update_dialog_shots_test.dart
+
+      - name: Record where the update flow test stands
+        # The one file still being rewritten: it drives the app's own update
+        # check against a stand-in release, and part of that flow has moved.
+        # It runs here for the record only, so the build stays honest.
         continue-on-error: true
         run: |
-          for f in account_scope_test font_shots_test golden_test lock_test \
-                   marketing_shots_test player_controls_test shots_test \
-                   startup_fix_test update_dialog_shots_test update_flow_test \
-                   update_shots_test; do
-            echo "::group::$f"
-            flutter test "test/$f.dart" 2>&1 | tail -60 || true
-            echo "::endgroup::"
-          done
+          v=$(grep '^version:' pubspec.yaml | cut -d' ' -f2 | cut -d'+' -f1)
+          flutter test test/update_flow_test.dart --dart-define=APP_VERSION=$v 2>&1 | tail -60 || true
 
       - name: Prepare the launcher icon
         # Android takes the light artwork he asked for: assets/logo.png, the mark
