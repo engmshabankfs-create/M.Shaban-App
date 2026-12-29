@@ -483,6 +483,7 @@ jobs:
           flutter test test/subscription_expiry_test.dart
           flutter test test/profile_write_test.dart
           flutter test test/notifications_local_test.dart
+          flutter test test/app_version_test.dart
 
       - name: Run the tests that keep the app working with no connection
         # Three promises: the update is handed to the phone's own installer,

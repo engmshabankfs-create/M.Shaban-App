@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_scope.dart';
+import 'app_version_report.dart';
 import 'auth_page.dart';
 import 'account_page.dart';
 import 'auth_service.dart';
@@ -346,6 +347,13 @@ class AppState extends ChangeNotifier {
         email: auth.user?.email,
         idToken: auth.token,
       ));
+      // The number the admin shows beside this account. Written on every
+      // start, like the token: a phone that simply opens the app is exactly
+      // the case where the admin needs to know which build it is on.
+      unawaited(reportAppVersion(
+        uid: auth.user?.id ?? '',
+        idToken: auth.token,
+      ));
     }
     DartLog.line('dart: favourites started');
     await _loadFavorites();
@@ -437,6 +445,7 @@ class AppState extends ChangeNotifier {
         email: auth.user?.email,
         idToken: auth.token,
       ));
+      unawaited(reportAppVersion(uid: uid, idToken: auth.token));
     }
     await AccountScope.use(uid);
     favorites.clear();

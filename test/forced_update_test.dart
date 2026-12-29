@@ -311,11 +311,10 @@ void main() {
     ));
     expect(find.text('تحديث'), findsOneWidget);
     expect(find.text('تم'), findsNothing);
-    // No version number is shown anywhere on this screen.
-    expect(find.text('1.3.45'), findsNothing);
-    expect(find.text('1.3.46'), findsNothing);
-    expect(find.text('النسخة اللي عندك'), findsNothing);
-    expect(find.text('المطلوب'), findsNothing);
+    // The number he is on and the one the send named are both on the screen:
+    // he asked for the version to be back in front of him everywhere.
+    expect(find.text('1.3.46'), findsOneWidget);
+    expect(find.text('الإصدار الجديد'), findsOneWidget);
     final scope = tester
         .widgetList(find.byWidgetPredicate((w) => w is PopScope))
         .first;

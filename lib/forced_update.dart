@@ -344,6 +344,69 @@ class _ForcedUpdateConfirmState extends State<ForcedUpdateConfirm> {
   }
 }
 
+/// The two versions this screen is about: the copy in his hand and the one the
+/// send named. Two labelled rows, not one sentence: a sentence with two numbers
+/// in it reads backwards in Arabic, and the number is the whole point of this
+/// line.
+class _ForcedVersions extends StatelessWidget {
+  const _ForcedVersions({
+    required this.ar,
+    required this.from,
+    required this.to,
+  });
+
+  final bool ar;
+  final String from;
+  final String to;
+
+  Widget _row(AppColors c, String label, String value) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 12.5, color: c.secondary),
+        ),
+        const SizedBox(width: 12),
+        // Left to right whatever the app's direction is: a version is a
+        // number, not a word.
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: c.text,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = from.trim();
+    final t = to.trim();
+    if (f.isEmpty && t.isEmpty) return const SizedBox.shrink();
+    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+    final rows = <Widget>[
+      if (f.isNotEmpty) _row(c, ar ? 'الإصدار الحالي' : 'Your version', f),
+      if (f.isNotEmpty && t.isNotEmpty) const SizedBox(height: 7),
+      if (t.isNotEmpty) _row(c, ar ? 'الإصدار الجديد' : 'The new version', t),
+    ];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: kBlue.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+    );
+  }
+}
+
 /// The screen itself: full, opaque, and with no way back. Its one button opens
 /// the right file for this copy.
 ///
@@ -470,7 +533,15 @@ class _ForcedUpdatePageState extends State<ForcedUpdatePage> {
                       color: c.secondary,
                     ),
                   ),
-                  const SizedBox(height: 26),
+                  const SizedBox(height: 14),
+                  Center(
+                    child: _ForcedVersions(
+                      ar: ar,
+                      from: kForcedOwnVersion,
+                      to: widget.update.version,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
                   SizedBox(
                     height: 50,
                     child: FilledButton(

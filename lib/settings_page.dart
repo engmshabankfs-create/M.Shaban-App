@@ -17,6 +17,11 @@ import 'hover.dart';
 import 'support.dart';
 import 'theme.dart';
 
+/// The build's own version, or empty when this build was not told one: a plain
+/// `flutter test` run has no APP_VERSION, and a row that reads «الإصدار » with
+/// nothing after it is worse than a row with no value at all.
+String _buildVersion() => kAppVersion == '0.0.0' ? '' : kAppVersion;
+
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, this.onBack, this.showLockup = true});
 
@@ -258,7 +263,7 @@ class SettingsPage extends StatelessWidget {
                       icon: Icons.info_rounded,
                       color: kBlue,
                       title: s.aboutApp,
-                      value: '',
+                      value: _buildVersion(),
                       onTap: () => _about(context, s, c),
                     ),
                     _Row(
@@ -267,7 +272,9 @@ class SettingsPage extends StatelessWidget {
                       color: kGreen,
                       title:
                           state.ar ? 'تحقق من وجود تحديث' : 'Check for updates',
-                      value: '',
+                      // The number he is on, beside the button that looks for a
+                      // newer one: the two read as one question and its answer.
+                      value: _buildVersion(),
                       onTap: () => _checkUpdate(context, state),
                     ),
                   ],
@@ -749,10 +756,10 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
-  /// About shows the app's own icon for the theme it was opened in and the
-  /// name. The version is not on it: he does not want the number in front of
-  /// the student. It stays internal, in the build and the admin panel.
+  /// About shows the app's own icon for the theme it was opened in, the name,
+  /// and the version this build was made from.
   void _about(BuildContext context, S s, AppColors c) {
+    final version = _buildVersion();
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -796,6 +803,22 @@ class SettingsPage extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, height: 1.6, color: c.secondary),
             ),
+            if (version.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              // Left to right whatever the app's direction is: a version is a
+              // number, not a word.
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(
+                  '${s.ar ? 'الإصدار' : 'Version'} $version',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: c.secondary,
+                  ),
+                ),
+              ),
+            ],
             // What Windows itself holds for this window, not what the app
             // hopes: the runner reads the value back after setting it.
             FutureBuilder<CaptureStatus?>(

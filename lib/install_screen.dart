@@ -108,6 +108,21 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
                                 color: Colors.white,
                               ),
                             ),
+                            const SizedBox(height: 3),
+                            // Both numbers read left to right whatever the
+                            // app's direction is: a version is a number.
+                            Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                '${widget.from}  →  ${widget.to}',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: 'SFArabic',
+                                  fontSize: 12.5,
+                                  color: Colors.white.withValues(alpha: 0.6),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),

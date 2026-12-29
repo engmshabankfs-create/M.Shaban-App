@@ -683,6 +683,9 @@ const I18N = {
     'stu.col.created': 'تاريخ الإنشاء',
     'stu.col.last': 'آخر دخول',
     'stu.col.dev': 'الأجهزة',
+    'stu.col.app': 'نسخة التطبيق',
+    'stu.appNone': 'لسه مابلّغش',
+    'stu.appHint': 'آخر مرة التطبيق فتح على الجهاز',
     'stu.col.state': 'الحالة',
     'stu.on': 'نشط',
     'stu.off': 'موقوف',
@@ -1338,6 +1341,9 @@ const I18N = {
     'stu.col.created': 'Created',
     'stu.col.last': 'Last login',
     'stu.col.dev': 'Devices',
+    'stu.col.app': 'App version',
+    'stu.appNone': 'not reported yet',
+    'stu.appHint': 'the last time the app opened on the device',
     'stu.col.state': 'State',
     'stu.on': 'Active',
     'stu.off': 'Disabled',
@@ -3249,7 +3255,7 @@ async function loadAll(opts) {
   const silent = opts && opts.silent;
   if (!silent) setBusy(true);
   try {
-    const [subs, pkgs, courses, keys, staffDocs, applocks, secrets, cfgAdmin, userDocs, quotas, binDocs, subSecrets] = await Promise.all([
+    const [subs, pkgs, courses, keys, staffDocs, applocks, secrets, cfgAdmin, userDocs, quotas, binDocs, subSecrets, tokenDocs] = await Promise.all([
       fsList('subscriptions'),
       fsList('packages').catch(() => []),
       fsList('courses').catch(() => []),
@@ -3262,6 +3268,9 @@ async function loadAll(opts) {
       fsList('staffQuota').catch(() => []),
       fsList('deleted').catch(() => []),
       fsList('subSecrets').catch(() => []),
+      // كل جهاز بيكتب رقم نسخته في وثيقة التوكن بتاعته: ده اللي بيغطي حساب
+      // لسه مابلّغش الرقم في وثيقته، ولحد ما الوثيقة تتكتب.
+      fsList('tokens').catch(() => []),
     ]);
     // the main app's app-password lives on its own path: applock/{email}.code
     state.applock = {};
@@ -3305,6 +3314,21 @@ async function loadAll(opts) {
     // the main app's own accounts: /users/{uid} + the Auth record
     state.userDocs = {};
     (userDocs || []).forEach((d) => { const u = String(d._id || ''); if (u) state.userDocs[u] = d; });
+    // نسخة كل حساب زي ما جهازه بلّغ عنها. وثيقة المستخدم هي المصدر الأول،
+    // والتوكن هو الاحتياطي: جهاز مابلّغش في وثيقة users لسه بيبان من توكنه.
+    state.tokenVersions = {};
+    (tokenDocs || []).forEach((t) => {
+      const v = String(t.appVersion || '').trim();
+      if (!v) return;
+      const at = String(t.lastSeen || '');
+      const byUid = String(t.uid || '').trim();
+      const byMail = String(t.email || '').toLowerCase();
+      [byUid, byMail ? 'mail:' + byMail : ''].forEach((k) => {
+        if (!k) return;
+        const cur = state.tokenVersions[k];
+        if (!cur || at > String(cur.at || '')) state.tokenVersions[k] = { version: v, at };
+      });
+    });
     state.students = mergeStudents();
     // المحذوفون: every deleted account, newest first
     state.bin = mergeBin(binDocs || []);
@@ -4489,6 +4513,12 @@ function mergeStudents() {
 function studentRow(auth, doc) {
   const d = doc || {};
   const prov = auth.provider || (d.signupMethod === 'google' ? 'google.com' : d.signupMethod === 'password' ? 'password' : '');
+  // Which build this account's phone is on: the number the app writes to its
+  // own document every time it opens, and the token document as the fallback
+  // for a copy that has not written it yet.
+  const tv = (state.tokenVersions || {})[auth.localId] ||
+    (d.email ? (state.tokenVersions || {})['mail:' + String(d.email).toLowerCase()] : null);
+  const own = String(d.appVersion || '').trim();
   return {
     uid: auth.localId,
     name: d.name || auth.name || '',
@@ -4500,6 +4530,9 @@ function studentRow(auth, doc) {
     disabledAuth: !!auth.disabled,
     disabledDoc: d.disabled === true,
     note: d.note || '',
+    appVersion: own || (tv ? String(tv.version || '') : ''),
+    appVersionAt: own ? String(d.appVersionAt || '') : (tv ? String(tv.at || '') : ''),
+    appPlatform: own ? String(d.appPlatform || '') : '',
     maxDevices: Number.isFinite(Number(d.maxDevices)) && Number(d.maxDevices) > 0 ? Number(d.maxDevices) : 0,
     hasDoc: !!doc,
     kind: accountKind(d.email || auth.email, auth.localId),
@@ -8403,6 +8436,7 @@ function renderStudents() {
       <td class="hint">${s.createdMs ? esc(fmtTime(new Date(s.createdMs).toISOString())) : '—'}</td>
       <td class="hint">${s.lastLoginMs ? esc(fmtTime(new Date(s.lastLoginMs).toISOString())) : '—'}</td>
       <td class="hint" title="${esc(t('stu.devNote'))}">${esc(t('stu.devNA'))}</td>
+      <td class="mono" dir="ltr" style="font-size:12.5px" title="${esc(t('stu.appHint'))}">${s.appVersion ? esc(s.appVersion) : `<span class="hint" style="font-family:inherit">${esc(t('stu.appNone'))}</span>`}</td>
       <td>${on ? `<span class="badge ok">${esc(t('stu.on'))}</span>` : `<span class="badge bad">${esc(t('stu.off'))}</span>`}</td>
       <td style="text-align:end"><button class="btn sm ghost" data-act="stuRow" data-uid="${esc(s.uid)}">${esc(t('stu.open'))}</button></td>
     </tr>`;
@@ -8430,7 +8464,7 @@ function renderStudents() {
     ${rows.length ? `<div class="tablewrap"><table>
       <thead><tr>
         <th>${esc(t('stu.col.name'))}</th><th>${esc(t('stu.col.mail'))}</th><th>${esc(t('stu.col.method'))}</th>
-        <th>${esc(t('stu.col.created'))}</th><th>${esc(t('stu.col.last'))}</th><th>${esc(t('stu.col.dev'))}</th>
+        <th>${esc(t('stu.col.created'))}</th><th>${esc(t('stu.col.last'))}</th><th>${esc(t('stu.col.app'))}</th><th>${esc(t('stu.col.dev'))}</th>
         <th>${esc(t('stu.col.state'))}</th><th></th>
       </tr></thead>
       <tbody>${rows.map(cell).join('')}</tbody>
@@ -8454,6 +8488,7 @@ function dlgStudent(uid) {
           <div class="k">${esc(t('stu.col.method'))}</div><div class="v">${esc(studentMethod(s))}</div>
           <div class="k">${esc(t('stu.col.created'))}</div><div class="v">${s.createdMs ? esc(fmtTime(new Date(s.createdMs).toISOString())) : '—'}</div>
           <div class="k">${esc(t('stu.col.last'))}</div><div class="v">${s.lastLoginMs ? esc(fmtTime(new Date(s.lastLoginMs).toISOString())) : '—'}</div>
+          <div class="k">${esc(t('stu.col.app'))}</div><div class="v">${s.appVersion ? `<span class="mono" dir="ltr">${esc(s.appVersion)}</span>` : `<span class="hint">${esc(t('stu.appNone'))}</span>`}${s.appVersionAt ? ` <span class="hint">· ${esc(fmtTime(s.appVersionAt))}</span>` : ''}</div>
           <div class="k">${esc(t('stu.col.dev'))}</div><div class="v">— <span class="hint">${esc(t('stu.devNote'))}</span></div>
           <div class="k">${esc(t('stu.col.state'))}</div><div class="v">${on ? `<span class="badge ok">${esc(t('stu.on'))}</span>` : `<span class="badge bad">${esc(t('stu.off'))}</span>`}</div>
           <div class="k">${esc(t('stu.note'))}</div><div class="v">${esc(s.note || '—')}</div>

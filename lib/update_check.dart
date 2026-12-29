@@ -838,6 +838,8 @@ class _UpdateCard extends StatelessWidget {
         const _CardIcon(icon: Icons.system_update_alt_rounded),
         const SizedBox(height: 12),
         _CardTitle(text: w.title(optional: optional)),
+        const SizedBox(height: 8),
+        Center(child: _VersionPill(version: update.version)),
         const SizedBox(height: 12),
         Text(
           w.body(optional: optional),
@@ -1131,6 +1133,38 @@ class _CardTitle extends StatelessWidget {
         fontSize: 17,
         fontWeight: FontWeight.w800,
         color: c.text,
+      ),
+    );
+  }
+}
+
+class _VersionPill extends StatelessWidget {
+  const _VersionPill({required this.version});
+
+  final String version;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+    // The version on a tint of the accent, the way his own mock draws it:
+    // no outline, just the accent and a wash of it. Left to right whatever the
+    // app's direction is: a version is a number, not a word.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: c.accent.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          version,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: c.accent,
+          ),
+        ),
       ),
     );
   }
