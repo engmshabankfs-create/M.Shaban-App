@@ -54,7 +54,11 @@ class SettingsPage extends StatelessWidget {
                         children: [
                           Center(child: _SettingsLockup(dark: state.dark)),
                           Align(
-                            alignment: AlignmentDirectional.centerStart,
+                            // His rule: the way back on the left in Arabic,
+                            // on the right in English.
+                            alignment: state.ar
+                                ? Alignment.centerLeft
+                                : Alignment.centerRight,
                             child: _BackCircle(
                               c: c,
                               onTap: onBack ??
@@ -863,8 +867,8 @@ class _BackCircle extends StatelessWidget {
           height: 38,
           child: Icon(
             Directionality.of(context) == TextDirection.rtl
-                ? Icons.arrow_forward_rounded
-                : Icons.arrow_back_rounded,
+                ? Icons.arrow_back_rounded
+                : Icons.arrow_forward_rounded,
             size: 20,
             color: c.text,
           ),
