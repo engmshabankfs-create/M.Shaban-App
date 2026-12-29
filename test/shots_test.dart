@@ -16,8 +16,11 @@ import 'package:m_shaban_app/settings_page.dart';
 import 'package:m_shaban_app/theme.dart';
 
 Future<void> _loadFonts() async {
-  final loader = FontLoader('Cairo');
-  for (final p in ['assets/Cairo-Regular.ttf', 'assets/Cairo-Bold.ttf', 'assets/Cairo-SemiBold.ttf']) {
+  // The app's own face. Cairo was bundled once and is not any more: the app
+  // draws SFArabic, and a shot loaded with anything else is a shot of a font
+  // the student never sees.
+  final loader = FontLoader('SFArabic');
+  for (final p in ['assets/SFArabic-Semibold.ttf']) {
     loader.addFont(rootBundle.load(p));
   }
   await loader.load();

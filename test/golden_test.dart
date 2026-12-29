@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m_shaban_app/lock_screen.dart';
+import 'package:m_shaban_app/auth_service.dart';
+import 'package:m_shaban_app/lock_service.dart';
 import 'package:m_shaban_app/main.dart';
 import 'package:m_shaban_app/strings.dart';
 import 'package:m_shaban_app/theme.dart';
@@ -20,10 +22,9 @@ import 'package:m_shaban_app/units.dart';
 final GlobalKey _shotKey = GlobalKey();
 
 Future<void> _loadFonts() async {
-  final loader = FontLoader('Cairo')
-    ..addFont(rootBundle.load('assets/Cairo-Regular.ttf'))
-    ..addFont(rootBundle.load('assets/Cairo-SemiBold.ttf'))
-    ..addFont(rootBundle.load('assets/Cairo-Bold.ttf'));
+  // The app's own face: Cairo was bundled once and is not any more.
+  final loader = FontLoader('SFArabic')
+    ..addFont(rootBundle.load('assets/SFArabic-Semibold.ttf'));
   await loader.load();
 
   final root = Platform.environment['FLUTTER_ROOT'];
@@ -77,6 +78,33 @@ Future<void> _capture(WidgetTester tester, String name) async {
   });
 }
 
+/// The app as a signed-in student sees it: the opening done, the two first-run
+/// questions answered, an account in place, and the lock off. A bare MSApp()
+/// lands on the welcome screen instead, which is not what these shots are of.
+class _SignedIn extends AuthService {
+  _SignedIn() {
+    user = const AuthUser(
+      id: 'golden-uid',
+      email: 'student@example.com',
+      name: 'Student',
+      phone: '',
+    );
+    ready = true;
+  }
+}
+
+AppState _readyState() {
+  final state = AppState(
+    lock: LockService(biometrics: FakeBiometrics(), store: MemoryLockStore()),
+    authService: _SignedIn(),
+  );
+  state.ready = true;
+  state.onboarded = true;
+  state.permsAsked = true;
+  state.locked = false;
+  return state;
+}
+
 void main() {
   setUpAll(() async {
     await _loadFonts();
@@ -89,7 +117,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      RepaintBoundary(key: _shotKey, child: const MSApp()),
+      RepaintBoundary(key: _shotKey, child: MSApp(state: _readyState())),
     );
     await tester.pump(const Duration(milliseconds: 50));
     await _settleImages(tester);
@@ -103,10 +131,10 @@ void main() {
     await _capture(tester, 'home');
 
     // Bottom of the home list: the last cards, clear of the bar.
-    await tester.drag(find.byType(ListView).first, const Offset(0, -1400));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -1400));
     await tester.pumpAndSettle();
     await _capture(tester, 'home_bottom');
-    await tester.drag(find.byType(ListView).first, const Offset(0, 1400));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 1400));
     await tester.pumpAndSettle();
 
     // The home screen really shows his sections, in his order.

@@ -33,12 +33,13 @@ List<String> _files(String key, List<String> fallback) {
   return v.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
 }
 
-final String _family = _env('FONT_FAMILY', 'Cairo');
-final String _tag = _env('FONT_TAG', 'cairo');
+// The face the app draws, unless another one is named on the command line:
+// the point of this file is a shot of a font, and the default has to be the
+// font the student actually sees.
+final String _family = _env('FONT_FAMILY', 'SFArabic');
+final String _tag = _env('FONT_TAG', 'sfarabic');
 final List<String> _fontFiles = _files('FONT_FILES', const [
-  'assets/Cairo-Regular.ttf',
-  'assets/Cairo-SemiBold.ttf',
-  'assets/Cairo-Bold.ttf',
+  'assets/SFArabic-Semibold.ttf',
 ]);
 final String? _latinFamily =
     (Platform.environment['LATIN_FAMILY'] ?? '').trim().isEmpty
