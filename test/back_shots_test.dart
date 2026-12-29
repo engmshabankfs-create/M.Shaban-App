@@ -31,7 +31,13 @@ Future<void> _fonts() async {
       await loader.load();
     }
   }
-  for (final path in const [
+  // The build's own Flutter, wherever it is: the renders drawn on the build
+  // server came out with empty squares where the icons should be, because the
+  // path was hard-coded to this machine.
+  final root = Platform.environment['FLUTTER_ROOT'];
+  for (final path in <String>[
+    if (root != null)
+      '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
     '/tmp/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
     '/tmp/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
   ]) {
