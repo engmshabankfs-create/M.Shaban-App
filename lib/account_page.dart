@@ -218,7 +218,7 @@ class AccountPage extends StatelessWidget {
       await state.auth.updateName(value);
       if (context.mounted) _toast(context, ar ? 'تم تحديث الاسم' : 'Name updated');
     } on AuthError catch (e) {
-      if (context.mounted) _toast(context, e.message);
+      if (context.mounted) _toast(context, e.text(ar));
     } catch (_) {
       if (context.mounted) _toast(context, ar ? 'تعذّر تحديث الاسم' : 'Could not update the name');
     }
@@ -295,7 +295,7 @@ class AccountPage extends StatelessWidget {
         );
       }
     } on AuthError catch (e) {
-      if (context.mounted) _toast(context, e.message);
+      if (context.mounted) _toast(context, e.text(ar));
     } catch (_) {
       if (context.mounted) {
         _toast(context, ar ? 'تعذّر تحديث البريد الإلكتروني' : 'Could not update the email');

@@ -427,7 +427,7 @@ class SettingsPage extends StatelessWidget {
         _toast(context, ar ? 'تم تغيير كلمة المرور' : 'Password changed');
       }
     } on AuthError catch (e) {
-      if (context.mounted) _toast(context, e.message);
+      if (context.mounted) _toast(context, e.text(ar));
     } catch (_) {
       if (context.mounted) {
         _toast(context,
@@ -650,7 +650,7 @@ class SettingsPage extends StatelessWidget {
         _toast(context, ar ? 'اتمسح الحساب' : 'The account was deleted');
       }
     } on AuthError catch (e) {
-      if (context.mounted) _toast(context, e.message);
+      if (context.mounted) _toast(context, e.text(ar));
     } catch (_) {
       if (context.mounted) {
         _toast(context,

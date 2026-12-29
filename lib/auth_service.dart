@@ -75,13 +75,36 @@ class AuthUser {
 
 /// A sign-in failure with a message already fit to show.
 class AuthError implements Exception {
-  const AuthError(this.code, this.message);
+  const AuthError(this.code, this.message, {this.english});
 
   final String code;
   final String message;
 
+  /// The same failure in English, for a screen that is showing English. Falls
+  /// back to [message] when there is no translation.
+  final String? english;
+
+  /// The message for the language on screen.
+  String text(bool ar) => ar ? message : (english ?? message);
+
   @override
   String toString() => message;
+}
+
+/// The key a mobile number is filed under, so one number opens one account.
+///
+/// Digits only, and the country code turned into the leading zero the number is
+/// written with here: `+20 109 451 7814`, `00201094517814` and `01094517814`
+/// are one key. Anything shorter than eight digits is not a number we index.
+String phoneKey(String raw) {
+  var digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.isEmpty) return '';
+  if (digits.startsWith('00')) digits = digits.substring(2);
+  if (digits.startsWith('20') && digits.length >= 12) {
+    digits = '0${digits.substring(2)}';
+  }
+  if (!digits.startsWith('0')) digits = '0$digits';
+  return digits.length >= 8 ? digits : '';
 }
 
 /// Email and password accounts on Firebase, through the REST API.
@@ -281,9 +304,32 @@ class AuthService extends ChangeNotifier {
         });
       } catch (_) {}
     }
+    final uid = (data['localId'] as String?) ?? '';
+    final cleanEmail = (data['email'] as String?) ?? email.trim();
+    // One number, one account: the number is filed before the account is kept.
+    // The write fails when the document is already there, which is how a
+    // number that is taken is found, race included.
+    final key = phoneKey(phone);
+    if (key.isNotEmpty) {
+      final claimed = await _createDocument('phones/$key', idToken, {
+        'uid': {'stringValue': uid},
+        'email': {'stringValue': cleanEmail},
+        'createdAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
+      });
+      if (!claimed) {
+        // Nothing is kept: the account made a moment ago goes back.
+        try {
+          await _post('$_kDelete?key=$kFirebaseKey', {'idToken': idToken});
+        } catch (_) {}
+        throw const AuthError('PHONE_TAKEN',
+            'رقم الموبايل ده متسجل بالفعل — سجّل الدخول بدل ما تعمل حساب جديد',
+            english:
+                'This mobile number is already registered — sign in instead of creating a new account');
+      }
+    }
     final account = AuthUser(
-      id: (data['localId'] as String?) ?? '',
-      email: (data['email'] as String?) ?? email.trim(),
+      id: uid,
+      email: cleanEmail,
       name: name.trim(),
       phone: phone.trim(),
     );
@@ -350,11 +396,15 @@ class AuthService extends ChangeNotifier {
     // each one has to actually go: an account that is gone but leaves records
     // behind cannot be cleaned up afterwards. The order is the passcode, the
     // subscription record, then the profile document.
+    // The subscription record is the subscriber's, kept by the admin, and it is
+    // not this account's to delete: what goes is the passcode, the profile
+    // document, and the number's index entry.
     final email = account.email;
+    final key = phoneKey(account.phone);
     final owned = <String>[
       if (email.isNotEmpty) 'applock/$email',
-      if (email.isNotEmpty) 'subscriptions/$email',
       if (account.id.isNotEmpty) 'users/${account.id}',
+      if (key.isNotEmpty) 'phones/$key',
     ];
     for (final path in owned) {
       final gone = await _deleteDocument(path, token);
@@ -362,11 +412,44 @@ class AuthService extends ChangeNotifier {
         // The account is still here, so nothing is lost: he can try again, and
         // an operator can delete the rest from the admin side.
         throw const AuthError('DATA_NOT_DELETED',
-            'مش قادرين نمسح بيانات حسابك دلوقتي. جرّب تاني، ولو فضلت المشكلة كلّم الدعم');
+            'مش قادرين نمسح بيانات حسابك دلوقتي. جرّب تاني، ولو فضلت المشكلة كلّم الدعم',
+            english:
+                'We could not delete your account data now. Try again, and if it keeps failing contact support');
       }
     }
     await _post('$_kDelete?key=$kFirebaseKey', {'idToken': token});
     await signOut();
+  }
+
+  /// Writes a document for this account, and says whether it was written.
+  ///
+  /// False means the document was already there (a mobile number another
+  /// account filed first) or the write was refused: either way the caller must
+  /// not go on as if it owned the entry.
+  Future<bool> _createDocument(
+      String path, String token, Map<String, dynamic> fields) async {
+    try {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 15);
+      try {
+        final url = Uri.parse(
+            'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents/$path');
+        final request = await client.patchUrl(url);
+        request.headers.contentType = ContentType.json;
+        request.headers.set('Authorization', 'Bearer $token');
+        request.write(jsonEncode(<String, dynamic>{'fields': fields}));
+        final response = await request.close();
+        await response.drain<void>();
+        if (response.statusCode == 200) return true;
+        debugPrint('write failed for $path: ${response.statusCode}');
+        return false;
+      } finally {
+        client.close(force: true);
+      }
+    } catch (e) {
+      debugPrint('write failed for $path: $e');
+      return false;
+    }
   }
 
   /// Deletes one document of the account's own before the account itself goes.
@@ -530,12 +613,40 @@ class AuthService extends ChangeNotifier {
       phone: phone.trim(),
       photo: account.photo,
     );
+    // The number moves with him: the new one is filed first, and refused when
+    // another account already holds it. The old entry goes once the profile
+    // has the new number.
+    final oldKey = phoneKey(account.phone);
+    final nextKey = phoneKey(phone);
+    final token = await _freshToken();
+    var filed = false;
+    if (nextKey.isNotEmpty && nextKey != oldKey) {
+      if (token == null || token.isEmpty) {
+        throw const AuthError('NOT_SIGNED_IN', 'لا يوجد حساب مسجّل',
+            english: 'No account is signed in');
+      }
+      filed = await _createDocument('phones/$nextKey', token, {
+        'uid': {'stringValue': account.id},
+        'email': {'stringValue': account.email},
+        'createdAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
+      });
+      if (!filed) {
+        throw const AuthError('PHONE_TAKEN',
+            'رقم الموبايل ده متسجل بالفعل — استخدم رقم تاني أو كلّم الدعم',
+            english:
+                'This mobile number is already registered — use another number or contact support');
+      }
+    }
     user = _withAvatar(next);
     notifyListeners();
     try {
       await _store.write(key: _kPhone, value: next.phone);
     } catch (_) {}
     await _saveProfileToAccount(next);
+    if (filed && oldKey.isNotEmpty && token != null) {
+      // Best effort: an entry that is not there costs nothing.
+      await _deleteDocument('phones/$oldKey', token);
+    }
     return next;
   }
 
@@ -1179,7 +1290,8 @@ class AuthService extends ChangeNotifier {
       if (response.statusCode >= 400) {
         final error = (data['error'] as Map?)?.cast<String, dynamic>();
         final code = (error?['message'] as String?) ?? 'ERROR';
-        throw AuthError(code, authMessageFor(code));
+        throw AuthError(code, authMessageFor(code),
+            english: authEnglishFor(code));
       }
       return data;
     } on SocketException {
@@ -1187,6 +1299,30 @@ class AuthService extends ChangeNotifier {
     } finally {
       client.close(force: true);
     }
+  }
+}
+
+/// The same failures in English, for the English screen. A code with no entry
+/// here shows the Arabic message.
+String? authEnglishFor(String code) {
+  switch (code.split(' : ').first) {
+    case 'EMAIL_EXISTS':
+      return 'This email is already registered — sign in instead of creating a new account';
+    case 'PHONE_TAKEN':
+      return 'This mobile number is already registered — sign in instead of creating a new account';
+    case 'DATA_NOT_DELETED':
+      return 'We could not delete your account data now. Try again, and if it keeps failing contact support';
+    case 'REQUIRES_RECENT_LOGIN':
+      return 'Sign in again before deleting — then try once more';
+    case 'INVALID_PASSWORD':
+    case 'INVALID_LOGIN_CREDENTIALS':
+      return 'The email or the password is not right';
+    case 'NETWORK':
+      return 'No internet connection — try again when it is back';
+    case 'NOT_SIGNED_IN':
+      return 'No account is signed in';
+    default:
+      return null;
   }
 }
 

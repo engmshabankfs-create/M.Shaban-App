@@ -85,7 +85,7 @@ class _AuthPageState extends State<AuthPage> {
     } on AuthError catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.message;
+          _error = e.text(ar);
           _errorCode = e.code;
         });
       }
@@ -112,7 +112,7 @@ class _AuthPageState extends State<AuthPage> {
     } on AuthError catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.message.isEmpty ? null : e.message;
+          _error = e.text(ar).isEmpty ? null : e.text(ar);
           _errorCode = e.code;
         });
       }
@@ -148,7 +148,7 @@ class _AuthPageState extends State<AuthPage> {
     } on AuthError catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.message;
+          _error = e.text(ar);
           _errorCode = e.code;
         });
       }
