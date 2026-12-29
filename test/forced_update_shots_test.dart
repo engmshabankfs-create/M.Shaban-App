@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m_shaban_app/forced_update.dart';
+import 'package:m_shaban_app/theme.dart';
 
 final GlobalKey _key = GlobalKey();
 
@@ -84,6 +85,37 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         await _shot(tester, 'forced-${ar ? 'ar' : 'en'}-${dark ? 'dark' : 'light'}');
+
+        // The confirmation the update button opens, over the screen it came
+        // from.
+        await tester.pumpWidget(MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
+          home: Directionality(
+            textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+            child: RepaintBoundary(
+              key: _key,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: AppColors(dark).page,
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: ColoredBox(
+                        color: Colors.black.withValues(alpha: 0.42)),
+                  ),
+                  Center(child: ForcedUpdateConfirm(ar: ar)),
+                ],
+              ),
+            ),
+          ),
+        ));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await _shot(tester,
+            'confirm-${ar ? 'ar' : 'en'}-${dark ? 'dark' : 'light'}');
       }
     }
   });

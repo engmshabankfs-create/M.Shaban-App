@@ -254,6 +254,96 @@ Future<bool> checkForcedUpdate(
   return true;
 }
 
+/// The confirmation the update button opens: what has to happen, in the order
+/// it has to happen, and a box he has to tick before anything downloads. The
+/// continue button does nothing until it is ticked; cancel puts him back on the
+/// screen he came from, which stays exactly as it was.
+class ForcedUpdateConfirm extends StatefulWidget {
+  const ForcedUpdateConfirm({super.key, required this.ar});
+
+  final bool ar;
+
+  @override
+  State<ForcedUpdateConfirm> createState() => _ForcedUpdateConfirmState();
+}
+
+class _ForcedUpdateConfirmState extends State<ForcedUpdateConfirm> {
+  bool _agreed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = widget.ar;
+    final c = AppColors(Theme.of(context).brightness == Brightness.dark);
+    return AlertDialog(
+      backgroundColor: c.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        ar ? 'قبل ما تنزّل' : 'Before you download',
+        style: TextStyle(
+            fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            ar
+                ? 'النسخة الجديدة هتتنزّل الأول. بعد ما التنزيل يخلص، الغي تثبيت النسخة اللي انت عليها دلوقتي، وبعد كده ثبّت النسخة الجديدة.'
+                : 'The new version downloads first. When it has finished, uninstall the version you are on now, then install the new one.',
+            style: TextStyle(fontSize: 12.5, height: 1.7, color: c.secondary),
+          ),
+          const SizedBox(height: 10),
+          InkWell(
+            onTap: () => setState(() => _agreed = !_agreed),
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: _agreed,
+                    onChanged: (v) => setState(() => _agreed = v ?? false),
+                    activeColor: kBlue,
+                  ),
+                  Expanded(
+                    child: Text(
+                      ar
+                          ? 'أيوه، فهمت ومتابع'
+                          : 'Yes, I understand and will continue',
+                      style: TextStyle(fontSize: 12.5, color: c.text),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(ar ? 'إلغاء' : 'Cancel',
+              style: TextStyle(fontSize: 12.5, color: c.secondary)),
+        ),
+        FilledButton(
+          // Nothing to press until he has said he understands.
+          onPressed: _agreed ? () => Navigator.of(context).pop(true) : null,
+          style: FilledButton.styleFrom(
+            backgroundColor: kBlue,
+            disabledBackgroundColor: c.separator,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          child: Text(
+            ar ? 'متابعة' : 'Continue',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// The screen itself: full, opaque, and with no way back. Its one button opens
 /// the right file for this copy.
 ///
@@ -296,6 +386,12 @@ class _ForcedUpdatePageState extends State<ForcedUpdatePage> {
   }
 
   Future<void> _open() async {
+    // Nothing downloads until he has read the order and ticked the box.
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (_) => ForcedUpdateConfirm(ar: widget.ar),
+    );
+    if (agreed != true || !mounted) return;
     final launch = widget.launch ??
         (Uri url) => launchUrl(url, mode: LaunchMode.externalApplication);
     var ok = false;

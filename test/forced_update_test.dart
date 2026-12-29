@@ -237,6 +237,69 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets('the update button asks first: the box has to be ticked',
+      (tester) async {
+    Uri? opened;
+    await tester.pumpWidget(MaterialApp(
+      home: ForcedUpdatePage(
+        update: const ForcedUpdate(seq: 5, version: '1.3.46'),
+        ar: true,
+        url: kForcedApkUrl,
+        launch: (Uri url) async {
+          opened = url;
+          return true;
+        },
+        launchSupport: (Uri url) async => true,
+      ),
+    ));
+    await tester.tap(find.text('تحديث'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ForcedUpdateConfirm), findsOneWidget);
+    expect(find.text('أيوه، فهمت ومتابع'), findsOneWidget);
+
+    // «متابعة» is dead until the box is ticked.
+    FilledButton follow() =>
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'متابعة'));
+    expect(follow().onPressed, isNull);
+    await tester.tap(find.text('متابعة'));
+    await tester.pumpAndSettle();
+    expect(opened, isNull, reason: 'a dead button opens nothing');
+
+    await tester.tap(find.text('أيوه، فهمت ومتابع'));
+    await tester.pumpAndSettle();
+    expect(follow().onPressed, isNotNull);
+    await tester.tap(find.text('متابعة'));
+    await tester.pumpAndSettle();
+    expect(opened.toString(), kForcedApkUrl);
+  });
+
+  testWidgets('cancel puts him back on the screen with nothing opened',
+      (tester) async {
+    Uri? opened;
+    await tester.pumpWidget(MaterialApp(
+      home: ForcedUpdatePage(
+        update: const ForcedUpdate(seq: 5, version: '1.3.46'),
+        ar: true,
+        url: kForcedApkUrl,
+        launch: (Uri url) async {
+          opened = url;
+          return true;
+        },
+        launchSupport: (Uri url) async => true,
+      ),
+    ));
+    await tester.tap(find.text('تحديث'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ForcedUpdateConfirm), findsNothing);
+    expect(find.byType(ForcedUpdatePage), findsOneWidget);
+    expect(find.text('تحديث'), findsOneWidget);
+    expect(opened, isNull);
+  });
+
   testWidgets('the screen cannot be walked out of', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: ForcedUpdatePage(
@@ -274,6 +337,12 @@ void main() {
       ),
     ));
     await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    // Nothing opens until the box is ticked.
+    expect(opened, isNull);
+    await tester.tap(find.text('Yes, I understand and will continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(opened.toString(), kForcedSetupUrl);
     expect(await lastForcedSeq(), 0,
@@ -357,6 +426,10 @@ void main() {
       ),
     ));
     await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes, I understand and will continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text('We could not open the browser — open the download page in any browser'),
         findsOneWidget);
