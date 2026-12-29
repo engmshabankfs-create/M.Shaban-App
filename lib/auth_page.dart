@@ -5,6 +5,10 @@ import 'auth_service.dart';
 import 'main.dart' show AppScope;
 import 'theme.dart';
 
+/// A name in letters, Arabic or English, with spaces and hyphens and nothing
+/// else: no digits, no symbols. The first character has to be a letter.
+final RegExp personName = RegExp(r'^[A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF \-]*$');
+
 /// The account screen: his email and password, with his name and mobile kept
 /// with the account. The same page serves a new account and an existing one.
 class AuthPage extends StatefulWidget {
@@ -21,10 +25,6 @@ class _AuthPageState extends State<AuthPage> {
   final _phone = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-
-  /// A name in English letters, with spaces and hyphens, and nothing else:
-  /// no Arabic letters, no digits, no symbols.
-  static final RegExp _englishName = RegExp(r"^[A-Za-z][A-Za-z \-]*$");
 
   bool _signUp = true;
   bool _busy = false;
@@ -58,10 +58,10 @@ class _AuthPageState extends State<AuthPage> {
       setState(() => _error = ar ? 'اكتب رقم الموبايل' : 'Enter your mobile number');
       return;
     }
-    if (_signUp && !_englishName.hasMatch(_name.text.trim())) {
+    if (_signUp && !personName.hasMatch(_name.text.trim())) {
       setState(() => _error = ar
-          ? 'اكتب الاسم بحروف إنجليزي (حروف ومسافات وشرطة بس)'
-          : 'Write the name in English letters (letters, spaces and hyphens only)');
+          ? 'اكتب الاسم بحروف عربي أو إنجليزي (حروف ومسافات وشرطة بس)'
+          : 'Write the name in letters, Arabic or English (letters, spaces and hyphens only)');
       return;
     }
     setState(() {

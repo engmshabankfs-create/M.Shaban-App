@@ -472,6 +472,7 @@ jobs:
           flutter test test/update_install_test.dart --dart-define=APP_VERSION=$v
           flutter test test/subscription_offline_test.dart
           flutter test test/notices_clear_test.dart
+          flutter test test/person_name_test.dart
           flutter test test/player_expiry_test.dart
           flutter test test/tool_transfer_test.dart
 
