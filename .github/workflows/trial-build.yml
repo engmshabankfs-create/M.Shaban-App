@@ -353,44 +353,86 @@ jobs:
             || { echo "::error::FLAG_SECURE must be set in exactly one place, by the player; found $flag_count"; exit 1; }
           # The recents card draws the icon in its own header from the task
           # description. With none it falls back to Android's default robot,
-          # whatever the launcher entry looks like - which is exactly what he
-          # saw. This puts his mark in the description, read from the round
-          # mipmap (a real bitmap: on API 26+ the square ic_launcher is the
-          # adaptive xml, and decoding that gives nothing).
+          # whatever the launcher entry looks like - which is what he saw.
+          #
+          # The first attempt at this read the mark with
+          # BitmapFactory.decodeResource from the two launcher mipmaps, and on
+          # API 26+ BOTH of those are adaptive-icon XML (the round one is a
+          # reference to the square one), which decodes to nothing. So the
+          # description was never set at all and the card kept the robot. The
+          # bitmap now comes from the PNG written for it above, with the
+          # launcher's own drawable drawn into a bitmap as the second way in.
           python3 - "$kt" <<'PYEOF'
           import pathlib, sys
           p = pathlib.Path(sys.argv[1])
           s = p.read_text()
-          if "setTaskDescription" not in s:
-              s = s.replace(
-                  "import android.os.Bundle",
-                  "import android.app.ActivityManager\n"
-                  "import android.graphics.BitmapFactory\n"
-                  "import android.util.Log\n"
-                  "import android.os.Bundle", 1)
+          if "applyTaskDescription" not in s:
+              helper = (
+                  "class MainActivity : FlutterFragmentActivity() {\n"
+                  "\n"
+                  "    // The header icon of the recents card. A real bitmap: the launcher\n"
+                  "    // mipmaps are adaptive-icon XML on API 26+ and decode to nothing.\n"
+                  "    private fun taskMark(): android.graphics.Bitmap? {\n"
+                  "        var shipped: android.graphics.Bitmap? = null\n"
+                  "        try {\n"
+                  "            val stream = resources.openRawResource(R.drawable.ic_task)\n"
+                  "            shipped = android.graphics.BitmapFactory.decodeStream(stream)\n"
+                  "            stream.close()\n"
+                  "        } catch (e: Exception) {\n"
+                  "            shipped = null\n"
+                  "        }\n"
+                  "        if (shipped != null) {\n"
+                  "            return shipped\n"
+                  "        }\n"
+                  "        // Second way in: the launcher's own icon drawn into a bitmap,\n"
+                  "        // which handles the adaptive icon as well.\n"
+                  "        try {\n"
+                  "            val icon = packageManager.getApplicationIcon(packageName)\n"
+                  "            val size = 192\n"
+                  "            val drawn = android.graphics.Bitmap.createBitmap(\n"
+                  "                size, size, android.graphics.Bitmap.Config.ARGB_8888)\n"
+                  "            val canvas = android.graphics.Canvas(drawn)\n"
+                  "            icon.setBounds(0, 0, size, size)\n"
+                  "            icon.draw(canvas)\n"
+                  "            return drawn\n"
+                  "        } catch (e: Exception) {\n"
+                  "            return null\n"
+                  "        }\n"
+                  "    }\n"
+                  "\n"
+                  "    private fun applyTaskDescription() {\n"
+                  "        try {\n"
+                  "            val mark = taskMark()\n"
+                  "            if (mark != null) {\n"
+                  "                setTaskDescription(\n"
+                  "                    android.app.ActivityManager.TaskDescription(\"M.Shaban\", mark))\n"
+                  "            }\n"
+                  "            // Says which way in ran: logcat then proves whether the mark\n"
+                  "            // was found or the card fell back to the system's robot.\n"
+                  "            android.util.Log.i(\"MShaban\", \"task icon: mark=\" + (mark != null))\n"
+                  "        } catch (e: Exception) {\n"
+                  "            // A header icon is never worth failing the app over.\n"
+                  "        }\n"
+                  "    }\n"
+                  "\n"
+                  "    // Some launchers rebuild the card from the description when the app\n"
+                  "    // comes back, so it is set again on every resume.\n"
+                  "    override fun onResume() {\n"
+                  "        super.onResume()\n"
+                  "        applyTaskDescription()\n"
+                  "    }\n")
+              s = s.replace("class MainActivity : FlutterFragmentActivity() {\n", helper, 1)
               anchor = "        super.onCreate(savedInstanceState)\n"
-              task = (anchor +
-                      "        // The header icon of the recents card comes from here.\n"
-                      "        try {\n"
-                      "            val mark = BitmapFactory.decodeResource(\n"
-                      "                resources, R.mipmap.ic_launcher_round)\n"
-                      "                ?: BitmapFactory.decodeResource(\n"
-                      "                    resources, R.mipmap.ic_launcher)\n"
-                      "            if (mark != null) {\n"
-                      "                setTaskDescription(\n"
-                      "                    ActivityManager.TaskDescription(\"M.Shaban\", mark))\n"
-                      "            }\n"
-                      "            // Says which branch ran: the next build's logcat then proves\n"
-                      "            // whether the mark decoded or the recents header fell back.\n"
-                      "            Log.i(\"MShaban\", \"task icon: mark=\" + (mark != null))\n"
-                      "        } catch (e: Exception) {\n"
-                      "            // A header icon is never worth failing the app over.\n"
-                      "        }\n")
-              s = s.replace(anchor, task, 1)
+              s = s.replace(anchor, anchor + "        applyTaskDescription()\n", 1)
               p.write_text(s)
           PYEOF
           grep -q 'setTaskDescription' "$kt" || { echo "::error::the recents header icon is not set"; exit 1; }
-          grep -q 'ic_launcher_round' "$kt" || { echo "::error::the recents header icon is not the app's mark"; exit 1; }
+          grep -q 'R.drawable.ic_task' "$kt" || { echo "::error::the recents header icon is not the bitmap written for it"; exit 1; }
+          grep -q 'applyTaskDescription()' "$kt" || { echo "::error::the task description is never applied"; exit 1; }
+          if grep -q 'decodeResource' "$kt"; then
+            echo "::error::the recents icon is decoded from a mipmap again - that is an adaptive XML on API 26+ and decodes to nothing"
+            exit 1
+          fi
           grep -q 'ALLOW_CAPTURE_BY_NONE' "$kt" || { echo "::error::internal audio capture is not blocked"; exit 1; }
           grep -q 'SUPPORTED_ABIS' "$kt" || { echo "::error::MainActivity has no ABI channel"; exit 1; }
           for f in values values-night values-v31 values-night-v31; do
@@ -598,6 +640,18 @@ jobs:
             test -s "android/app/src/main/res/mipmap-$d/ic_launcher_round.png" \
               || { echo "::error::the round icon is missing from mipmap-$d"; exit 1; }
           done
+          # The recents card's header icon, as a plain PNG at a fixed size.
+          # It cannot come from a mipmap: on API 26+ every launcher mipmap is
+          # an adaptive-icon XML, and BitmapFactory decodes an XML to nothing,
+          # which is exactly why the card fell back to Android's robot. nodpi
+          # keeps the bitmap at its own size whatever the screen density.
+          task=android/app/src/main/res/drawable-nodpi/ic_task.png
+          mkdir -p "$(dirname "$task")"
+          convert "$src" -resize 192x192 -background white -alpha remove -alpha off \
+            \( -size 192x192 xc:none -fill white -draw "circle 96,96 96,0" \) \
+            -alpha set -compose DstIn -composite PNG32:"$task"
+          test -s "$task" || { echo "::error::the recents icon was not written"; exit 1; }
+          echo "recents icon: $task $(identify -format '%wx%h %[channels]' "$task")"
 
       - name: Read the app version
         id: version
@@ -2337,4 +2391,64 @@ jobs:
         with:
           name: windows-startup-diag
           path: startup-diag/
+          if-no-files-found: warn
+
+  recents:
+    # Real proof for the recents card, not a mock: an emulator's own launcher
+    # draws the header icon, so the screenshot is the card as a phone shows it.
+    # It never blocks the build - the APK and the zip are already made by the
+    # time this starts - and it keeps its own shot as an artifact.
+    needs: build
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Let the emulator reach the hardware
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || true
+
+      - name: The APK this build made
+        uses: actions/download-artifact@v4
+        with:
+          name: M.Shaban-APKs
+          path: apks
+
+      - name: Open the app and photograph the recents card
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            apk=$(ls apks/*.apk | head -1)
+            adb install -r -g "$apk"
+            adb shell am start -n com.mshaban.m_shaban_app/.MainActivity
+            sleep 30
+            # What the app itself said about the mark it put in the description.
+            adb logcat -d -s MShaban:I | tail -20
+            adb shell input keyevent KEYCODE_APP_SWITCH
+            sleep 6
+            adb exec-out screencap -p > recents.png
+            # A second way to the same screen, in case this emulator's launcher
+            # wants the gesture rather than the key.
+            if [ "$(stat -c%s recents.png)" -lt 20000 ]; then
+              adb shell input swipe 540 2000 540 600 200
+              sleep 6
+              adb exec-out screencap -p > recents.png
+            fi
+            ls -l recents.png
+
+      - name: Keep the shot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recents-shot
+          path: recents.png
           if-no-files-found: warn
