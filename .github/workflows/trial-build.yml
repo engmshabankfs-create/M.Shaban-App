@@ -825,6 +825,19 @@ jobs:
           print('the launcher icon in the APK is the app artwork')
           PYICON
 
+      - name: Render the settings screen for the report
+        # Real widgets, real fonts, both languages and both themes: the
+        # pictures in the report are the app's own screen, not a drawing.
+        run: flutter test test/five_shots_test.dart
+
+      - name: Keep the settings shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings-shots
+          path: test/shots/
+          if-no-files-found: warn
+
       - name: Keep the APK as a build artifact
         uses: actions/upload-artifact@v4
         with:
