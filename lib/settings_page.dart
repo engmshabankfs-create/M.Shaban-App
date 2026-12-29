@@ -11,12 +11,12 @@ import 'auth_service.dart';
 import 'lock_screen.dart';
 import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
+import 'update_check.dart';
 import 'subscriptions.dart';
 import 'welcome_page.dart';
 import 'hover.dart';
 import 'support.dart';
 import 'theme.dart';
-import 'update_check.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, this.onBack, this.showLockup = true});
@@ -155,14 +155,6 @@ class SettingsPage extends StatelessWidget {
                       value: '',
                       onTap: () => _changePassword(context, state),
                     ),
-                    _Row(
-                      c: c,
-                      icon: Icons.logout_rounded,
-                      color: kRed,
-                      title: state.ar ? 'تسجيل الخروج' : 'Sign out',
-                      value: '',
-                      onTap: () => _signOut(context, state),
-                    ),
                   ],
                 ),
                 _GroupLabel(
@@ -262,7 +254,7 @@ class SettingsPage extends StatelessWidget {
                       icon: Icons.info_rounded,
                       color: kBlue,
                       title: s.aboutApp,
-                      value: kAppVersion,
+                      value: '',
                       onTap: () => _about(context, s, c),
                     ),
                     _Row(
@@ -311,6 +303,16 @@ class SettingsPage extends StatelessWidget {
                           : 'Delete account permanently',
                       value: '',
                       onTap: () => _deleteAccount(context, state),
+                    ),
+                    // The way out is the last thing on the screen, right under
+                    // the one action that cannot be undone.
+                    _Row(
+                      c: c,
+                      icon: Icons.logout_rounded,
+                      color: kRed,
+                      title: state.ar ? 'تسجيل الخروج' : 'Sign out',
+                      value: '',
+                      onTap: () => _signOut(context, state),
                     ),
                   ],
                 ),

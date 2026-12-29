@@ -376,6 +376,24 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           'height:33px!important;min-height:33px!important;' +
           'padding:0!important;border-radius:17px!important}' +
           '#lblGuide{display:none!important}' +
+          // ESP's legend: the two swatches are drawn side by side on the
+          // phone, and the row is given the bar's height above it, so the
+          // sky swatch of the computed cell is no longer under the bar.
+          '.esp-toolbar{display:flex!important;flex-wrap:wrap!important;' +
+          'align-items:center!important;gap:10px 16px!important;' +
+          'overflow:visible!important;' +
+          'margin:calc(var(--ab-h,42px) + 6px) 0 12px!important}' +
+          '.esp-legend{display:flex!important;flex-direction:row!important;' +
+          'flex-wrap:wrap!important;align-items:center!important;' +
+          'gap:6px 18px!important;width:auto!important;padding:0!important;' +
+          'overflow:visible!important;max-height:none!important}' +
+          '.esp-legend > span{display:inline-flex!important;' +
+          'align-items:center!important;gap:6px!important;' +
+          'min-height:0!important;padding:0!important;border:0!important;' +
+          'white-space:nowrap!important}' +
+          '.esp-legend .esp-swatch{display:inline-block!important;' +
+          'flex:0 0 16px!important;width:16px!important;height:16px!important;' +
+          'border-radius:4px!important;visibility:visible!important}' +
           // The print tile in HAP's bar was the only one drawn with a ring.
           '#btnPrintBar{border:0!important;outline:0!important;' +
           'background:var(--fill)!important;box-shadow:none!important}' +

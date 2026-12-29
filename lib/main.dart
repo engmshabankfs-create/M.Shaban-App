@@ -381,7 +381,10 @@ class AppState extends ChangeNotifier {
     DartLog.line('dart: settings read finished');
     await _rememberTheme();
     DartLog.line('dart: theme remembered');
-    toolDark.addListener(_followTool);
+    // The tools follow the app's theme, never the other way round: opening a
+    // tool that happened to be dark used to flip the whole app to dark, and
+    // leaving it left the app light while he had chosen dark.
+    toolDark.addListener(_noteToolTheme);
     notifyListeners();
   }
 
@@ -458,16 +461,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A tool page flipped its own light/dark switch: the app follows, so the
-  /// app's chrome never sits light above a dark tool.
-  void _followTool() {
-    final value = toolDark.value;
-    if (value == null || value == dark) return;
-    dark = value;
-    appDark.value = dark;
-    notifyListeners();
-    _rememberTheme();
-  }
+  /// A tool page reported its own theme. Noted, and nothing else: the app's
+  /// theme is his choice, and a tool never makes it for him.
+  void _noteToolTheme() {}
 
   void lockNow() {
     if (!lock.enabled) return;
