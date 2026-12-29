@@ -191,13 +191,18 @@ class _Bar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            value: v == null ? null : shown / 100,
-            minHeight: 8,
-            backgroundColor: Colors.white.withValues(alpha: 0.16),
-            color: const Color(0xFF7FC0FF),
+        // Same direction as the download window and the installer: the bar
+        // fills the way the language reads.
+        Directionality(
+          textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: v == null ? null : shown / 100,
+              minHeight: 8,
+              backgroundColor: Colors.white.withValues(alpha: 0.16),
+              color: const Color(0xFF7FC0FF),
+            ),
           ),
         ),
         const SizedBox(height: 10),
