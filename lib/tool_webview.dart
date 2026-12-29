@@ -339,8 +339,11 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           'box-sizing:border-box!important;overflow:hidden!important;' +
           'white-space:nowrap!important;line-height:1!important;' +
           'font-size:12.5px!important;font-weight:700!important}' +
-          '#backBtn,#btnBack,.ios-back,.ab-back{padding:0!important;' +
-          'width:34px!important;min-width:34px!important}' +
+          // The way back carries its word, as the tools' own screens do:
+          // a tile wide enough for the arrow and the label.
+          '#backBtn,#btnBack,.back-btn,.ios-back,.ab-back{' +
+          'padding:0 10px!important;width:auto!important;' +
+          'min-width:34px!important}' +
           '#backBtn svg,#btnBack svg,.ios-back svg,.ab-back svg,' +
           '#printBtn svg,#btnPrint svg,' +
           '#guideBtn svg,#btnGuide svg,#videoBtn svg,#btnVideo svg,' +
@@ -349,7 +352,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
           'flex:0 0 auto!important;display:block!important}' +
           // The back button is the arrow, nothing else: a word beside it is
           // what made the five bars read differently.
-          '#backLabel{display:none!important}' +
+          '#backLabel{display:inline!important}' +
           // No refresh control in any bar: the tool reloads itself when it has
           // to, and the button only ever invited a half-typed form to be lost.
           // Written with two ids because the pages style their own controls
@@ -752,6 +755,32 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
             'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
             'aria-hidden="true"><path d="' + d + '"/></svg>';
         }
+        // ESP draws its back arrow with no word beside it. The word is put
+        // there, in the language the page is in, so every bar reads the same.
+        function backWord() {
+          var list = document.querySelectorAll(
+            '#backBtn,#btnBack,.back-btn,.ios-back,.ab-back');
+          for (var k = 0; k < list.length; k++) {
+            var b = list[k];
+            if (b.getAttribute('data-ms-word')) continue;
+            var text = (b.textContent || '').trim();
+            if (text.length > 0) {
+              b.setAttribute('data-ms-word', '1');
+              continue;
+            }
+            var ar = (document.documentElement.lang || '').toLowerCase()
+              .indexOf('ar') === 0 ||
+              document.documentElement.dir === 'rtl';
+            var span = document.createElement('span');
+            span.className = 'ms-back-word';
+            span.textContent = ar ? 'رجوع' : 'Back';
+            b.appendChild(span);
+            b.setAttribute('data-ms-word', '1');
+          }
+        }
+        document.addEventListener('DOMContentLoaded', backWord);
+        window.addEventListener('load', backWord);
+        setInterval(backWord, 1200);
         function markIcons() {
           for (var a = 0; a < ARROWS.length; a++) {
             var list = document.querySelectorAll(ARROWS[a][0]);
