@@ -499,6 +499,7 @@ jobs:
           flutter test test/marketing_shots_test.dart
           flutter test test/update_shots_test.dart
           flutter test test/update_dialog_shots_test.dart
+          flutter test test/overflow_ar_test.dart
 
       - name: Record where the update flow test stands
         # The one file still being rewritten: it drives the app's own update

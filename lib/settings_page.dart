@@ -985,9 +985,17 @@ class _Row extends StatelessWidget {
                 ),
               ),
               if (value != null)
-                Text(
-                  value!,
-                  style: TextStyle(fontSize: 11.5, color: c.secondary),
+                // The value is the last thing that can give way: on a narrow
+                // rail the Arabic label plus the value were wider than the row
+                // and ran off its edge. Shortening the value keeps every row
+                // inside the rail, in both languages.
+                Flexible(
+                  child: Text(
+                    value!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: c.secondary),
+                  ),
                 ),
               const SizedBox(width: 4),
               Icon(Icons.chevron_right_rounded, size: 18, color: c.secondary),

@@ -1309,12 +1309,20 @@ class _SideBar extends StatelessWidget {
                               Icon(Icons.support_agent_rounded,
                                   size: 19, color: colors.secondary),
                               const SizedBox(width: 11),
-                              Text(
-                                s.ar ? 'تواصل مع الدعم' : 'Contact support',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: colors.text,
+                              // The Arabic line is longer than the English one
+                              // and the rail is narrow: the words take what is
+                              // left and shorten instead of running past the
+                              // edge. English fits, so nothing moves there.
+                              Expanded(
+                                child: Text(
+                                  s.ar ? 'تواصل مع الدعم' : 'Contact support',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: colors.text,
+                                  ),
                                 ),
                               ),
                             ],
