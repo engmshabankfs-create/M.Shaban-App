@@ -39,6 +39,11 @@ class _WelcomePageState extends State<WelcomePage> {
               backgroundColor: c.page,
               elevation: 0,
               foregroundColor: c.text,
+              automaticallyImplyLeading: false,
+              // The way back on the end the language reads towards, and the
+              // empty leading keeps the title where it was.
+              leading: const SizedBox.shrink(),
+              actions: [PageBack(color: c.text)],
               title: Text(
                 ar ? 'اللغة والمظهر' : 'Language and appearance',
                 style: TextStyle(

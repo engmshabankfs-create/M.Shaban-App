@@ -25,6 +25,13 @@ class AccountPage extends StatelessWidget {
       backgroundColor: c.page,
       appBar: AppBar(
         backgroundColor: c.page,
+        automaticallyImplyLeading: false,
+        // The way back sits on the end the language reads towards - far left
+        // in Arabic, far right in English - not left to the bar's automatic
+        // leading, which follows the text direction and put it on the right
+        // in Arabic. The empty leading keeps the title where it was.
+        leading: const SizedBox.shrink(),
+        actions: [PageBack(color: c.text)],
         title: Text(
           ar ? 'الحساب' : 'Account',
           style: TextStyle(
@@ -153,6 +160,9 @@ class AccountPage extends StatelessWidget {
                         ? user!.phone
                         : (ar ? 'أضف رقم' : 'Add a number'),
                     c,
+                    valueDirection: user?.phone.isNotEmpty == true
+                        ? TextDirection.ltr
+                        : null,
                     trailing: Icon(Icons.edit_outlined, size: 16, color: c.secondary),
                   ),
                 ),
@@ -356,7 +366,7 @@ class AccountPage extends StatelessWidget {
   }
 
   Widget _line(BuildContext context, IconData icon, String label, String value,
-      AppColors c, {Widget? trailing}) {
+      AppColors c, {Widget? trailing, TextDirection? valueDirection}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
       child: Row(
@@ -371,6 +381,9 @@ class AccountPage extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
+              // A number is written left to right in every language: inside an
+              // Arabic row the plus went to the wrong end of it.
+              textDirection: valueDirection,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12.5, color: c.text),

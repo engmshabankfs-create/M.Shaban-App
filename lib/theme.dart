@@ -72,3 +72,24 @@ ThemeData buildTheme(bool dark, {String family = 'SFArabic'}) {
     ),
   );
 }
+
+/// The way back on a page's own bar.
+///
+/// A plain arrow in the page's text colour, on the end the language reads
+/// towards - far left in Arabic, far right in English - which is the end the
+/// tool bar puts it on too. The icon is Material's own back arrow, so it is
+/// mirrored with the text direction and points the way back reads in each
+/// language. It pops the page it sits on.
+class PageBack extends StatelessWidget {
+  const PageBack({super.key, required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: () => Navigator.of(context).maybePop(),
+      icon: Icon(Icons.arrow_back_rounded, size: 22, color: color),
+    );
+  }
+}

@@ -1722,6 +1722,13 @@ class PackagePage extends StatelessWidget {
         backgroundColor: c.page,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        automaticallyImplyLeading: false,
+        // The way back sits on the end the language reads towards - far left
+        // in Arabic, far right in English - not left to the bar's automatic
+        // leading, which follows the text direction and put it on the right
+        // in Arabic. The empty leading keeps the title where it was.
+        leading: const SizedBox.shrink(),
+        actions: [PageBack(color: c.text)],
         title: Text(
           title.isEmpty ? (ar ? 'باكدج' : 'Package') : title,
           style: TextStyle(

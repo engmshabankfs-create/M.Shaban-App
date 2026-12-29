@@ -34,6 +34,13 @@ class NotificationsPage extends StatelessWidget {
       backgroundColor: c.page,
       appBar: AppBar(
         backgroundColor: c.page,
+        automaticallyImplyLeading: false,
+        // The way back sits on the end the language reads towards - far left
+        // in Arabic, far right in English - not left to the bar's automatic
+        // leading, which follows the text direction and put it on the right
+        // in Arabic. The empty leading keeps the title where it was.
+        leading: const SizedBox.shrink(),
+        actions: [PageBack(color: c.text)],
         title: Text(
           s.notifications,
           style: TextStyle(

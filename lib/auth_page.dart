@@ -9,6 +9,21 @@ import 'theme.dart';
 /// else: no digits, no symbols. The first character has to be a letter.
 final RegExp personName = RegExp(r'^[A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF \-]*$');
 
+/// A mobile number as it is written: digits, with spaces between them to make
+/// it readable, and an optional leading + for the country code. Nothing else -
+/// no letters, no symbols.
+final RegExp mobileNumber = RegExp(r'^\+?[0-9 ]+$');
+
+/// Whether [raw] is a mobile number: [mobileNumber]'s shape, and between eight
+/// and fifteen digits once the spaces are counted out, which is the range a
+/// number is written in anywhere. The field used to take anything at all.
+bool isMobileNumber(String raw) {
+  final text = raw.trim();
+  if (!mobileNumber.hasMatch(text)) return false;
+  final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
+  return digits.length >= 8 && digits.length <= 15;
+}
+
 /// The account screen: his email and password, with his name and mobile kept
 /// with the account. The same page serves a new account and an existing one.
 class AuthPage extends StatefulWidget {
@@ -56,6 +71,12 @@ class _AuthPageState extends State<AuthPage> {
     // shown on the account screen.
     if (_signUp && _phone.text.trim().isEmpty) {
       setState(() => _error = ar ? 'اكتب رقم الموبايل' : 'Enter your mobile number');
+      return;
+    }
+    if (_signUp && !isMobileNumber(_phone.text)) {
+      setState(() => _error = ar
+          ? 'اكتب رقم موبايل صحيح'
+          : 'Write a valid mobile number');
       return;
     }
     if (_signUp && !personName.hasMatch(_name.text.trim())) {
