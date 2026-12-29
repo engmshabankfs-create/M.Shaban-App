@@ -9,6 +9,21 @@ import 'theme.dart';
 /// else: no digits, no symbols. The first character has to be a letter.
 final RegExp personName = RegExp(r'^[A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF \-]*$');
 
+/// How many words a name has: the pieces between the spaces, with a piece
+/// that is only a hyphen not counted. A hyphen inside a word does not split
+/// it, so «عبد-الرحمن محمد» is two words.
+int personNameWords(String raw) => raw
+    .trim()
+    .split(RegExp(r'\s+'))
+    .where((word) => word.replaceAll('-', '').isNotEmpty)
+    .length;
+
+/// Whether [raw] is a name the account can use: [personName]'s letters, and at
+/// least two words of them - a first name and a family name. One word used to
+/// be enough, and one word is not a name he can be reached by.
+bool isPersonName(String raw) =>
+    personName.hasMatch(raw.trim()) && personNameWords(raw) >= 2;
+
 /// A mobile number as it is written: digits, with spaces between them to make
 /// it readable, and an optional leading + for the country code. Nothing else -
 /// no letters, no symbols.
@@ -83,6 +98,12 @@ class _AuthPageState extends State<AuthPage> {
       setState(() => _error = ar
           ? 'اكتب الاسم بحروف عربي أو إنجليزي (حروف ومسافات وشرطة بس)'
           : 'Write the name in letters, Arabic or English (letters, spaces and hyphens only)');
+      return;
+    }
+    if (_signUp && personNameWords(_name.text) < 2) {
+      setState(() => _error = ar
+          ? 'اكتب الاسم الأول واسم العائلة'
+          : 'Write your first and last name');
       return;
     }
     setState(() {
