@@ -802,20 +802,33 @@ class AuthService extends ChangeNotifier {
   /// not know about would be refused outright once the rules only allow these
   /// three. The mask says exactly what is written, the same way the devices and
   /// the app lock are written.
-  static String profilePatchUrl(String uid) =>
-      'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/'
-      '(default)/documents/users/$uid'
-      '?updateMask.fieldPaths=name'
-      '&updateMask.fieldPaths=email'
-      '&updateMask.fieldPaths=phone';
+  /// The fields the profile write carries, and what each one holds: the name
+  /// and the address when the account has them, and the mobile only when it
+  /// has one. An empty `phone` is what the rules for `users` refuse - and they
+  /// refuse the whole request with it, name and email included, which is how a
+  /// sign-up came out of the write with a document holding none of the three.
+  /// Empty fields are left out instead, so the rest of the profile still lands.
+  static Map<String, String> profileFields(AuthUser account) => <String, String>{
+        if (account.name.trim().isNotEmpty) 'name': account.name,
+        if (account.email.trim().isNotEmpty) 'email': account.email,
+        if (account.phone.trim().isNotEmpty) 'phone': account.phone,
+      };
 
-  /// The three fields the profile write carries, named exactly as the mask
-  /// names them.
+  /// The write's address, masked to exactly the fields [profileFields] names.
+  static String profilePatchUrl(AuthUser account) {
+    final mask = profileFields(account)
+        .keys
+        .map((field) => 'updateMask.fieldPaths=$field')
+        .join('&');
+    return 'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/'
+        '(default)/documents/users/${account.id}?$mask';
+  }
+
+  /// The body, carrying the same fields the mask names and no others.
   static Map<String, dynamic> profilePatchBody(AuthUser account) => {
         'fields': {
-          'name': {'stringValue': account.name},
-          'email': {'stringValue': account.email},
-          'phone': {'stringValue': account.phone},
+          for (final entry in profileFields(account).entries)
+            entry.key: {'stringValue': entry.value},
         },
       };
 
@@ -833,11 +846,14 @@ class AuthService extends ChangeNotifier {
         token = _idToken;
       }
       if (token == null || token.isEmpty) return;
+      // Nothing to write is not a failed write: an account with no name, no
+      // address and no mobile has no profile to put in the document.
+      if (profileFields(account).isEmpty) return;
       final client = HttpClient()
         ..connectionTimeout = const Duration(seconds: 15);
       try {
-        final request = await client
-            .patchUrl(Uri.parse(profilePatchUrl(account.id)));
+        final request =
+            await client.patchUrl(Uri.parse(profilePatchUrl(account)));
         request.headers.contentType = ContentType.json;
         request.headers.set('Authorization', 'Bearer $token');
         request.write(jsonEncode(profilePatchBody(account)));

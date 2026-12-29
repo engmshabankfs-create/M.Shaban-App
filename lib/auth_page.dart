@@ -74,18 +74,31 @@ class _AuthPageState extends State<AuthPage> {
   Future<void> _submit() async {
     final ar = AppScope.of(context).ar;
     if (_busy) return;
-    if (_email.text.trim().isEmpty || _password.text.isEmpty) {
+    // Every field of a new account is required, and each one says which it is:
+    // a sign-up with any of them missing is not a sign-up.
+    if (_signUp) {
+      if (_name.text.trim().isEmpty) {
+        setState(() => _error = ar
+            ? 'اكتب اسمك الأول واسم العائلة'
+            : 'Write your first and last name');
+        return;
+      }
+      if (_email.text.trim().isEmpty) {
+        setState(() => _error = ar ? 'اكتب إيميلك' : 'Write your email');
+        return;
+      }
+      // The mobile is part of the account: it is how he is reached, and it is
+      // shown on the account screen.
+      if (_phone.text.trim().isEmpty) {
+        setState(() => _error = ar ? 'اكتب رقم موبايلك' : 'Write your mobile number');
+        return;
+      }
+      if (_password.text.isEmpty) {
+        setState(() => _error = ar ? 'اكتب كلمة المرور' : 'Write your password');
+        return;
+      }
+    } else if (_email.text.trim().isEmpty || _password.text.isEmpty) {
       setState(() => _error = ar ? 'اكتب الإيميل والباسورد' : 'Enter email and password');
-      return;
-    }
-    if (_signUp && _name.text.trim().isEmpty) {
-      setState(() => _error = ar ? 'اكتب اسمك' : 'Enter your name');
-      return;
-    }
-    // The mobile is part of the account: it is how he is reached, and it is
-    // shown on the account screen.
-    if (_signUp && _phone.text.trim().isEmpty) {
-      setState(() => _error = ar ? 'اكتب رقم الموبايل' : 'Enter your mobile number');
       return;
     }
     if (_signUp && !isMobileNumber(_phone.text)) {
