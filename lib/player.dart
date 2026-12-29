@@ -880,9 +880,6 @@ Future<MshvSource> openLesson({
   required File file,
 }) async {
   final material = await subs.packageMaterial(packageId);
-  if (material == null) {
-    throw const FormatException('no package material');
-  }
   final envelope = material.envelope;
   if (envelope == null) {
     throw const FormatException('no package document');

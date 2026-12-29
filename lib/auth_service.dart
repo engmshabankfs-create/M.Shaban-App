@@ -73,6 +73,11 @@ class AuthUser {
   String get label => name.isNotEmpty ? name : email;
 }
 
+/// How a create went: the document is ours now, somebody else holds it, or the
+/// write did not get through at all (no network, a refused rule). Only the
+/// middle one means a mobile number is taken.
+enum DocWrite { created, taken, failed }
+
 /// A sign-in failure with a message already fit to show.
 class AuthError implements Exception {
   const AuthError(this.code, this.message, {this.english});
@@ -316,8 +321,9 @@ class AuthService extends ChangeNotifier {
         'email': {'stringValue': cleanEmail},
         'createdAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
       });
-      if (!claimed) {
-        // Nothing is kept: the account made a moment ago goes back.
+      if (claimed == DocWrite.taken) {
+        // The number belongs to another account: nothing is kept, and the
+        // account made a moment ago goes back.
         try {
           await _post('$_kDelete?key=$kFirebaseKey', {'idToken': idToken});
         } catch (_) {}
@@ -325,6 +331,12 @@ class AuthService extends ChangeNotifier {
             'رقم الموبايل ده متسجل بالفعل — سجّل الدخول بدل ما تعمل حساب جديد',
             english:
                 'This mobile number is already registered — sign in instead of creating a new account');
+      }
+      if (claimed == DocWrite.failed) {
+        // The write did not happen at all - no network, a refused rule. That
+        // is not a taken number, and the account he just made is not thrown
+        // away for it: the number is filed the first time he signs in.
+        debugPrint('phone index not filed at signup: $key');
       }
     }
     final account = AuthUser(
@@ -362,6 +374,10 @@ class AuthService extends ChangeNotifier {
     // signing in on a fresh install brings it back instead of showing nothing.
     final full = await _withRemoteProfile(account);
     await _save(full, data['refreshToken'] as String?);
+    // An account made before the number index existed files its number here,
+    // the first time it signs in. A number another account already holds is
+    // left where it is: nothing is taken from anyone.
+    await _filePhoneQuietly(full, data['idToken'] as String?);
     return full;
   }
 
@@ -395,7 +411,7 @@ class AuthService extends ChangeNotifier {
     // Everything the account owns goes first, one document at a time, and
     // each one has to actually go: an account that is gone but leaves records
     // behind cannot be cleaned up afterwards. The order is the passcode, the
-    // subscription record, then the profile document.
+    // profile document, then the number's index entry.
     // The subscription record is the subscriber's, kept by the admin, and it is
     // not this account's to delete: what goes is the passcode, the profile
     // document, and the number's index entry.
@@ -417,38 +433,84 @@ class AuthService extends ChangeNotifier {
                 'We could not delete your account data now. Try again, and if it keeps failing contact support');
       }
     }
-    await _post('$_kDelete?key=$kFirebaseKey', {'idToken': token});
+    // The documents are gone; the sign-in account itself is the last step.
+    // When it does not go, he is told exactly where it stopped instead of
+    // being left with an account that looks deleted and is not.
+    final authGone = await _deleteAuthAccount(token);
+    if (!authGone) {
+      throw const AuthError('ACCOUNT_NOT_DELETED',
+          'مسحنا بيانات حسابك، لكن حساب الدخول نفسه لسه موجود. اضغط حذف تاني، ولو فضلت المشكلة كلّم الدعم',
+          english:
+              'Your account data was deleted, but the sign-in account itself is still there. Press delete again, and if it keeps failing contact support');
+    }
     await signOut();
   }
 
-  /// Writes a document for this account, and says whether it was written.
+  /// Removes the sign-in account itself. False when it did not go, so the
+  /// caller can say so instead of pretending the account is gone.
+  Future<bool> _deleteAuthAccount(String token) async {
+    try {
+      await _post('$_kDelete?key=$kFirebaseKey', {'idToken': token});
+      return true;
+    } catch (e) {
+      debugPrint('account delete failed: $e');
+      return false;
+    }
+  }
+
+  /// Files the account's number when it has none on record, and stays quiet
+  /// whatever comes back: this runs behind a sign-in that already worked.
+  Future<void> _filePhoneQuietly(AuthUser account, String? token) async {
+    final key = phoneKey(account.phone);
+    if (key.isEmpty || account.id.isEmpty || token == null || token.isEmpty) {
+      return;
+    }
+    final how = await _createDocument('phones/$key', token, {
+      'uid': {'stringValue': account.id},
+      'email': {'stringValue': account.email},
+      'createdAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
+    });
+    if (how == DocWrite.taken) {
+      debugPrint('phone index $key is held by another account');
+    }
+  }
+
+  /// Creates a document and says how it went.
   ///
-  /// False means the document was already there (a mobile number another
-  /// account filed first) or the write was refused: either way the caller must
-  /// not go on as if it owned the entry.
-  Future<bool> _createDocument(
+  /// A POST with a documentId is a real create: a document that is already
+  /// there comes back 409, where a PATCH would have quietly replaced the
+  /// other account's entry. Anything that is neither a 200 nor a 409 is a
+  /// write that did not happen - no network, a refused rule - and must never
+  /// be read as "taken".
+  Future<DocWrite> _createDocument(
       String path, String token, Map<String, dynamic> fields) async {
+    final cut = path.lastIndexOf('/');
+    if (cut <= 0) return DocWrite.failed;
+    final collection = path.substring(0, cut);
+    final id = path.substring(cut + 1);
     try {
       final client = HttpClient()
         ..connectionTimeout = const Duration(seconds: 15);
       try {
         final url = Uri.parse(
-            'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents/$path');
-        final request = await client.patchUrl(url);
+            'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents/$collection'
+            '?documentId=${Uri.encodeQueryComponent(id)}');
+        final request = await client.postUrl(url);
         request.headers.contentType = ContentType.json;
         request.headers.set('Authorization', 'Bearer $token');
         request.write(jsonEncode(<String, dynamic>{'fields': fields}));
         final response = await request.close();
         await response.drain<void>();
-        if (response.statusCode == 200) return true;
-        debugPrint('write failed for $path: ${response.statusCode}');
-        return false;
+        if (response.statusCode == 200) return DocWrite.created;
+        if (response.statusCode == 409) return DocWrite.taken;
+        debugPrint('create failed for $path: ${response.statusCode}');
+        return DocWrite.failed;
       } finally {
         client.close(force: true);
       }
     } catch (e) {
-      debugPrint('write failed for $path: $e');
-      return false;
+      debugPrint('create failed for $path: $e');
+      return DocWrite.failed;
     }
   }
 
@@ -625,17 +687,24 @@ class AuthService extends ChangeNotifier {
         throw const AuthError('NOT_SIGNED_IN', 'لا يوجد حساب مسجّل',
             english: 'No account is signed in');
       }
-      filed = await _createDocument('phones/$nextKey', token, {
+      final how = await _createDocument('phones/$nextKey', token, {
         'uid': {'stringValue': account.id},
         'email': {'stringValue': account.email},
         'createdAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
       });
-      if (!filed) {
+      if (how == DocWrite.taken) {
         throw const AuthError('PHONE_TAKEN',
             'رقم الموبايل ده متسجل بالفعل — استخدم رقم تاني أو كلّم الدعم',
             english:
                 'This mobile number is already registered — use another number or contact support');
       }
+      if (how == DocWrite.failed) {
+        // Nothing changed and nothing was lost: he keeps the number he had.
+        throw const AuthError('NOT_COMPLETED',
+            'مش قادر أكمل دلوقتي — جرّب تاني بعد شوية',
+            english: 'Could not complete that now — try again in a moment');
+      }
+      filed = true;
     }
     user = _withAvatar(next);
     notifyListeners();
@@ -855,7 +924,7 @@ class AuthService extends ChangeNotifier {
         'requestUri': 'http://localhost',
         'returnSecureToken': true,
       });
-      return _finishIdp(data);
+      return await _finishIdp(data);
     } on AuthError {
       rethrow;
     } catch (_) {
@@ -969,6 +1038,10 @@ class AuthService extends ChangeNotifier {
     );
     final full = await _withRemoteProfile(account);
     await _save(full, data['refreshToken'] as String?);
+    // An account made before the number index existed files its number here,
+    // the first time it signs in. A number another account already holds is
+    // left where it is: nothing is taken from anyone.
+    await _filePhoneQuietly(full, data['idToken'] as String?);
     return full;
   }
 
@@ -1321,6 +1394,10 @@ String? authEnglishFor(String code) {
       return 'No internet connection — try again when it is back';
     case 'NOT_SIGNED_IN':
       return 'No account is signed in';
+    case 'ACCOUNT_NOT_DELETED':
+      return 'Your account data was deleted, but the sign-in account itself is still there. Press delete again, and if it keeps failing contact support';
+    case 'NOT_COMPLETED':
+      return 'Could not complete that now — try again in a moment';
     default:
       return null;
   }

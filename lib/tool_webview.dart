@@ -308,6 +308,11 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
     (function () {
       if (window.__msTheme) return;
       window.__msTheme = true;
+      // One beat for the whole bar. Every marker below joins this list instead
+      // of opening a timer of its own, so the page runs one interval and the
+      // markers cannot drift apart or pile up on each other.
+      var MS_TICKS = [];
+      function msEvery(fn) { MS_TICKS.push(fn); }
       var BTN = '#themeBtn,#btnTheme,#themeToggle,.esp-themebtn';
       // The tools carry no light/dark button any more: the app owns the theme
       // and every tool follows it. The control is hidden, not deleted - the
@@ -518,7 +523,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         }
         document.addEventListener('DOMContentLoaded', chrome);
         window.addEventListener('load', chrome);
-        setInterval(chrome, 800);
+        msEvery(chrome);
       } catch (e) {}
       // The two arrows: a tool that draws its own undo/redo keeps it, and a
       // tool without one gets the same pair here, disabled until something
@@ -658,7 +663,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         document.addEventListener('change', record, true);
         document.addEventListener('DOMContentLoaded', install);
         window.addEventListener('load', install);
-        setInterval(install, 900);
+        msEvery(install);
       } catch (e) {}
       // The language control is the same control in every tool now: the
       // translate mark and the other language's name, like the converter
@@ -739,7 +744,7 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         window.addEventListener('load', langMark);
         document.addEventListener('DOMContentLoaded', guideMark);
         window.addEventListener('load', guideMark);
-        setInterval(guideMark, 1200);
+        msEvery(guideMark);
         // The two history arrows and the back chevron are drawn by the page in
         // some tools and by the app in others; they are the same drawing
         // everywhere now, so a bar reads as one bar whichever tool is open.
@@ -755,32 +760,45 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
             'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
             'aria-hidden="true"><path d="' + d + '"/></svg>';
         }
-        // ESP draws its back arrow with no word beside it. The word is put
-        // there, in the language the page is in, so every bar reads the same.
+        // Every back control in every tool carries the same word: «Back».
+        // A page that writes its own word - the AI tool says «رجوع» - has it
+        // replaced, and a page that draws the arrow alone gets it added, so
+        // the bar reads the same in Arabic and in English.
         function backWord() {
           var list = document.querySelectorAll(
             '#backBtn,#btnBack,.back-btn,.ios-back,.ab-back');
           for (var k = 0; k < list.length; k++) {
             var b = list[k];
-            if (b.getAttribute('data-ms-word')) continue;
-            var text = (b.textContent || '').trim();
-            if (text.length > 0) {
-              b.setAttribute('data-ms-word', '1');
-              continue;
+            var span = b.querySelector('.ms-back-word');
+            if (!span) {
+              span = document.createElement('span');
+              span.className = 'ms-back-word';
+              b.appendChild(span);
             }
-            var ar = (document.documentElement.lang || '').toLowerCase()
-              .indexOf('ar') === 0 ||
-              document.documentElement.dir === 'rtl';
-            var span = document.createElement('span');
-            span.className = 'ms-back-word';
-            span.textContent = ar ? 'رجوع' : 'Back';
-            b.appendChild(span);
-            b.setAttribute('data-ms-word', '1');
+            if (span.textContent !== 'Back') span.textContent = 'Back';
+            // The page's own word is taken out of the way, not skipped: the
+            // arrow and «Back» are the whole control.
+            var kids = b.childNodes;
+            for (var j = 0; j < kids.length; j++) {
+              var node = kids[j];
+              if (node === span) continue;
+              if (node.nodeType === 3) {
+                if ((node.textContent || '').trim().length > 0) {
+                  node.textContent = '';
+                }
+                continue;
+              }
+              if (node.nodeType !== 1) continue;
+              if (node.querySelector && node.querySelector('svg')) continue;
+              if (node.classList && node.classList.contains('ab-chev')) continue;
+              if ((node.textContent || '').trim().length === 0) continue;
+              node.style.setProperty('display', 'none', 'important');
+            }
           }
         }
         document.addEventListener('DOMContentLoaded', backWord);
         window.addEventListener('load', backWord);
-        setInterval(backWord, 1200);
+        msEvery(backWord);
         function markIcons() {
           for (var a = 0; a < ARROWS.length; a++) {
             var list = document.querySelectorAll(ARROWS[a][0]);
@@ -815,17 +833,17 @@ class _ToolWebViewPageState extends State<ToolWebViewPage> {
         }
         document.addEventListener('DOMContentLoaded', markIcons);
         window.addEventListener('load', markIcons);
-        setInterval(markIcons, 1200);
+        msEvery(markIcons);
         document.addEventListener('DOMContentLoaded', printMark);
         window.addEventListener('load', printMark);
-        setInterval(printMark, 1200);
+        msEvery(printMark);
         document.addEventListener('click', function (e) {
           if (e.target && e.target.closest && e.target.closest(LANG)) {
             setTimeout(langMark, 30);
             setTimeout(langMark, 250);
           }
         }, true);
-        setInterval(langMark, 1200);
+        msEvery(langMark);
       } catch (e) {}
       // Where a tool writes its theme, in the order tools actually do it: the
       // page element first, then the wrapper the ESP page themes itself
@@ -937,7 +955,15 @@ var cls = ((d.className || '') + ' ' + ((b && b.className) || '')).toLowerCase()
       window.addEventListener('pageshow', settle);
       // Tools flip their theme in more than one way, so the app is told on a
       // short beat as well as on every mutation.
-      setInterval(report, 700);
+      msEvery(report);
+      // The single timer that runs all of them. 900ms is quick enough that a
+      // bar built after the page settles is marked at once, and slow enough
+      // that a tool sitting still costs nothing.
+      setInterval(function () {
+        for (var i = 0; i < MS_TICKS.length; i++) {
+          try { MS_TICKS[i](); } catch (e) {}
+        }
+      }, 900);
     })();
   ''';
 

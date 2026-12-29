@@ -302,13 +302,20 @@ class UpdateDownloadScreen extends StatelessWidget {
                   builder: (context, percent, _) => Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: percent <= 0 ? null : percent / 100,
-                          minHeight: 7,
-                          backgroundColor: c.separator,
-                          color: kBlue,
+                      // The bar fills the way the language reads: from the
+                      // right in Arabic, from the left in English, the same as
+                      // the installer that takes over afterwards.
+                      Directionality(
+                        textDirection:
+                            ar ? TextDirection.rtl : TextDirection.ltr,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: percent <= 0 ? null : percent / 100,
+                            minHeight: 7,
+                            backgroundColor: c.separator,
+                            color: kBlue,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 10),

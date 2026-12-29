@@ -11,7 +11,6 @@ import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 /// counts as a secure context, so the tools keep their localStorage and his
 /// saved settings exactly as they do on the phone.
 class ToolServer {
-  static HttpServer? _server;
   static int _port = 0;
   static Future<void>? _starting;
   static List<String>? _keys;
@@ -45,7 +44,6 @@ class ToolServer {
     } catch (_) {
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     }
-    _server = server;
     _port = server.port;
     server.listen(_handle);
   }

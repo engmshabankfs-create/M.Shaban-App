@@ -13,7 +13,6 @@ import 'main.dart' show AppScope, AppState;
 import 'strings.dart';
 import 'update_check.dart';
 import 'subscriptions.dart';
-import 'welcome_page.dart';
 import 'hover.dart';
 import 'support.dart';
 import 'theme.dart';

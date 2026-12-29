@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_scope.dart';
@@ -158,7 +157,6 @@ class AppState extends ChangeNotifier {
   /// Tools he starred. Kept on the device so they survive a restart.
   final List<String> favorites = [];
   static const _favKey = 'ms_favorites';
-  final _store = const FlutterSecureStorage();
 
   bool isFavorite(String id) => favorites.contains(id);
 

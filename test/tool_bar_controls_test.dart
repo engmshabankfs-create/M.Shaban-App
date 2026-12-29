@@ -44,8 +44,24 @@ void main() {
     expect(js, contains('order:4'));
   });
 
-  test('the back button is the arrow alone', () {
-    expect(toolThemeScript, contains('#backLabel{display:none!important}'));
+  test('the back button always carries the word Back', () {
+    final js = toolThemeScript;
+    // The word is written on the control itself, in Arabic and in English,
+    // and a page that wrote its own word has it replaced rather than kept.
+    expect(js, contains('ms-back-word'));
+    expect(js, contains("span.textContent = 'Back'"));
+    expect(js, isNot(contains("'رجوع'")));
+    expect(js, isNot(contains('#backLabel{display:none')));
+    expect(js, contains('#backLabel{display:inline!important}'));
+  });
+
+  test('the bar runs on one timer', () {
+    final js = toolThemeScript;
+    expect(js, contains('msEvery('));
+    expect(js, isNot(contains('setInterval(chrome, 800)')));
+    expect(js, isNot(contains('setInterval(install, 900)')));
+    expect(js, isNot(contains('setInterval(backWord, 1200)')));
+    expect(js, contains('}, 900);'));
   });
 
   test('the language control carries the translate mark and a full name', () {

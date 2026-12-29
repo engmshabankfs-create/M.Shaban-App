@@ -3203,7 +3203,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                       Expanded(
                         child: Text(
                           title,
-                          maxLines: 1,
+                          // Two lines, like the tool cards: a course name that
+                          // does not fit is read in full instead of being cut
+                          // after one line on a phone.
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               fontSize: 15,

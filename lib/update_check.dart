@@ -741,10 +741,18 @@ Future<String?> _windowsSelfUpdate(
       onProgress: (percent) => download.progress.value = percent,
       silent: true,
     );
+  } catch (e) {
+    // A download that never arrived is one attempt that failed, not the end of
+    // the window: it closes here and the caller says why and offers it again.
+    _updateLog('update: failed - download $e');
+    download.close();
+    return w.downloadFailed;
   } finally {
     // Whatever happened, the window closes: a failed download leaves the app
     // as it was, with its own message, not a bar that never moves.
-    download.close();
+    try {
+      download.close();
+    } catch (_) {}
   }
   _updateLog('update: downloaded ${await file.length()} bytes');
   if (!await _looksLikeTheRelease(file, update)) {
