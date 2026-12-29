@@ -1117,38 +1117,3 @@ class _NoResults extends StatelessWidget {
   }
 }
 
-/// A hairline chevron, drawn rather than taken from the icon font so its
-/// direction is exactly the one in the approved design.
-class _ChevronPainter extends CustomPainter {
-  const _ChevronPainter({required this.color, required this.left});
-
-  final Color color;
-  final bool left;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final w = size.width;
-    final h = size.height;
-    final path = Path();
-    if (left) {
-      path.moveTo(w * 0.78, h * 0.08);
-      path.lineTo(w * 0.22, h * 0.5);
-      path.lineTo(w * 0.78, h * 0.92);
-    } else {
-      path.moveTo(w * 0.22, h * 0.08);
-      path.lineTo(w * 0.78, h * 0.5);
-      path.lineTo(w * 0.22, h * 0.92);
-    }
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_ChevronPainter old) =>
-      old.color != color || old.left != left;
-}

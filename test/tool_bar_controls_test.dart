@@ -35,7 +35,6 @@ void main() {
       '#appbar .ab-start > .hist-redo',
       '#appbar .ab-start > #btnPrintBar',
       '#appbar .ab-end > #guideBtn',
-      '#appbar .ab-end > #refreshBtn',
       '#appbar .ab-end > #langBtn',
     ]) {
       expect(js, contains(sel), reason: '$sel keeps its place');

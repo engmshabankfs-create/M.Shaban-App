@@ -448,14 +448,24 @@ class AuthService extends ChangeNotifier {
 
   /// Removes the sign-in account itself. False when it did not go, so the
   /// caller can say so instead of pretending the account is gone.
+  ///
+  /// The documents are already gone by the time this runs, so a delete that
+  /// fails leaves an account nobody can use and an operator has to finish by
+  /// hand. It is tried three times, a moment apart, before he is told: the
+  /// usual failure is a request that did not get through, not a refusal.
   Future<bool> _deleteAuthAccount(String token) async {
-    try {
-      await _post('$_kDelete?key=$kFirebaseKey', {'idToken': token});
-      return true;
-    } catch (e) {
-      debugPrint('account delete failed: $e');
-      return false;
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await _post('$_kDelete?key=$kFirebaseKey', {'idToken': token});
+        return true;
+      } catch (e) {
+        debugPrint('account delete attempt $attempt failed: $e');
+        if (attempt < 3) {
+          await Future<void>.delayed(Duration(milliseconds: 300 * attempt));
+        }
+      }
     }
+    return false;
   }
 
   /// Files the account's number when it has none on record, and stays quiet
