@@ -120,10 +120,11 @@ class SettingsPage extends StatelessWidget {
                       child: IconButton(
                         onPressed:
                             onBack ?? () => Navigator.of(context).maybePop(),
-                        icon: Icon(
-                          state.ar
-                              ? Icons.arrow_back_rounded
-                              : Icons.arrow_forward_rounded,
+                        icon: const Icon(
+                          // Material's own back arrow, mirrored with the text
+                          // direction: right in Arabic, left in English, the
+                          // way the page bars draw it.
+                          Icons.arrow_back_rounded,
                           color: Colors.white,
                         ),
                       ),
