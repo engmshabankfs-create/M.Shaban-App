@@ -348,13 +348,24 @@ class AuthService extends ChangeNotifier {
     _idToken = token;
     // The profile document first: an account that is gone but leaves its
     // document behind cannot be cleaned up afterwards.
-    await _deleteProfileDocument(account.id, token);
+    final docGone = await _deleteProfileDocument(account.id, token);
+    if (!docGone) {
+      // The account is still here, so nothing is lost: he can try again, and
+      // an operator can delete the document from the admin side.
+      throw const AuthError('PROFILE_NOT_DELETED',
+          'مش قادرين نمسح بيانات حسابك دلوقتي. جرّب تاني، ولو فضلت المشكلة كلّم الدعم');
+    }
     await _post('$_kDelete?key=$kFirebaseKey', {'idToken': token});
     await signOut();
   }
 
-  Future<void> _deleteProfileDocument(String uid, String token) async {
-    if (uid.isEmpty) return;
+  /// Deletes `users/<uid>` before the account itself goes.
+  ///
+  /// Returns false when the document is still there: the caller tells him so
+  /// instead of leaving a record behind that nobody will ever see again. A
+  /// document that is already gone counts as deleted.
+  Future<bool> _deleteProfileDocument(String uid, String token) async {
+    if (uid.isEmpty) return true;
     try {
       final client = HttpClient()
         ..connectionTimeout = const Duration(seconds: 15);
@@ -365,10 +376,18 @@ class AuthService extends ChangeNotifier {
         request.headers.set('Authorization', 'Bearer $token');
         final response = await request.close();
         await response.drain<void>();
+        if (response.statusCode == 200 || response.statusCode == 404) {
+          return true;
+        }
+        debugPrint('profile delete failed: ${response.statusCode}');
+        return false;
       } finally {
         client.close(force: true);
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('profile delete failed: $e');
+      return false;
+    }
   }
 
   /// A token good enough for an account change: the one in hand, or a fresh
