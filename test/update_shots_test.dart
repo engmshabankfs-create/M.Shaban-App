@@ -1,10 +1,12 @@
-// Renders the update prompt and the failure card, at phone size, so the result
-// can be looked at before anything is built or published. Not part of the app.
+// Renders the update window at phone size, so the result can be looked at
+// before anything is built or published. Not part of the app.
 //
-//   flutter test test/update_shots_test.dart --dart-define=APP_VERSION=1.3.6
-
+// Rewritten on today's window: the card is opened straight from the widget
+// that draws it (promptForUpdate) with a release built here, so the shot does
+// not depend on GitHub, on a local server, or on the version this build
+// carries. The two states are the two the window really has: a release inside
+// its first two days (it can be put off) and one past them (it cannot).
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -16,8 +18,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m_shaban_app/theme.dart';
 import 'package:m_shaban_app/update_check.dart';
-
-late HttpServer _server;
 
 Future<void> _loadFonts() async {
   final loader = FontLoader('SFArabic')
@@ -37,67 +37,38 @@ Future<void> _save(WidgetTester tester, Key key, String name) async {
   await tester.pump();
   final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
   final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 2));
-  final data =
-      await tester.runAsync(() => image!.toByteData(format: ui.ImageByteFormat.png));
+  final data = await tester.runAsync(
+      () => image!.toByteData(format: ui.ImageByteFormat.png));
   final dir = Directory('test/shots')..createSync(recursive: true);
   File('${dir.path}/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
 }
 
-Future<void> _letItRun(WidgetTester tester, {int rounds = 40}) async {
-  for (var i = 0; i < rounds; i++) {
-    await tester
-        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await tester.pump(const Duration(milliseconds: 50));
-  }
-}
+/// A release built here: the window only reads the version, the link, the size
+/// and the date, and none of those need GitHub.
+AppUpdate _release({required bool optional}) => AppUpdate(
+      version: '1.3.99',
+      url: 'http://127.0.0.1:1/never',
+      size: 50906891,
+      published: DateTime.now()
+          .toUtc()
+          .subtract(optional ? const Duration(hours: 2) : const Duration(days: 4)),
+    );
 
 void main() {
-  setUpAll(() async {
-    HttpOverrides.global = null;
-    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    _server.listen((request) async {
-      if (request.uri.path == '/release') {
-        request.response.headers.contentType = ContentType.json;
-        request.response.write(jsonEncode({
-          'tag_name': 'apk-latest',
-          'body': 'version: 9.9.9\nwindows-version: 9.9.9\n',
-          'assets': [
-            {
-              'name': 'M.Shaban.apk',
-              'size': 32,
-              'browser_download_url':
-                  'http://127.0.0.1:${_server.port}/M.Shaban.apk',
-            },
-            {
-              'name': 'M.Shaban-Setup.exe',
-              'size': 32,
-              'browser_download_url':
-                  'http://127.0.0.1:${_server.port}/M.Shaban-Setup.exe',
-            },
-          ],
-        }));
-      } else {
-        request.response.statusCode = HttpStatus.internalServerError;
-      }
-      await request.response.close();
-    });
-    releaseApiUrl = 'http://127.0.0.1:${_server.port}/release';
-  });
+  TestWidgetsFlutterBinding.ensureInitialized();
 
-  tearDownAll(() async {
-    await _server.close(force: true);
-  });
-
-  Future<void> shoot(WidgetTester tester, TargetPlatform platform,
-      String tag, bool dark) async {
+  Future<void> shoot(
+    WidgetTester tester, {
+    required bool dark,
+    required bool optional,
+    required TargetPlatform platform,
+    required String tag,
+  }) async {
     debugDefaultTargetPlatformOverride = platform;
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
     await tester.runAsync(_loadFonts);
 
-    final nav = GlobalKey<NavigatorState>();
     final key = GlobalKey();
+    final nav = GlobalKey<NavigatorState>();
     await tester.pumpWidget(RepaintBoundary(
       key: key,
       child: MaterialApp(
@@ -109,39 +80,70 @@ void main() {
           child: child!,
         ),
         home: Scaffold(
-          backgroundColor: dark ? const Color(0xFF11161D) : const Color(0xFFF4F6FA),
+          backgroundColor:
+              dark ? const Color(0xFF11161D) : const Color(0xFFF4F6FA),
         ),
       ),
     ));
 
     await tester.runAsync(() async {
-      unawaited(maybeShowAppUpdate(nav.currentContext!, ar: true));
-      await Future<void>.delayed(const Duration(milliseconds: 400));
+      unawaited(promptForUpdate(nav.currentContext!, _release(optional: optional),
+          ar: true));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
     });
-    await _letItRun(tester, rounds: 8);
-    await _save(tester, key, 'update_prompt_${tag}_${dark ? 'dark' : 'light'}');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
-    // The download fails against this server, which is the card that matters
-    // most: the reason, the retry, and the way to the download page.
-    await tester.tap(find.text('تحديث من التطبيق'));
-    await _letItRun(tester);
-    await _save(tester, key, 'update_retry_${tag}_${dark ? 'dark' : 'light'}');
+    // The one strong button in the window, in the app's own words.
+    expect(find.text('تحديث من التطبيق'), findsOneWidget);
+    // «تحديث لاحقاً» is only there while the release is inside its two days.
+    expect(find.text('تحديث لاحقاً'),
+        optional ? findsOneWidget : findsNothing);
 
-    // Close it so the next shot starts clean.
-    await tester.tap(find.text('بعد كده'));
-    await _letItRun(tester, rounds: 12);
+    await _save(tester, key,
+        'update_${optional ? 'optional' : 'mandatory'}_${tag}_${dark ? 'dark' : 'light'}');
+
+    // Put it off (or leave the window that cannot be put off) so the test ends
+    // with nothing on screen.
+    if (optional) {
+      await tester.tap(find.text('تحديث لاحقاً'));
+      await tester.pumpAndSettle();
+    }
     debugDefaultTargetPlatformOverride = null;
   }
 
-  testWidgets('update cards, phone', (tester) async {
-    await shoot(tester, TargetPlatform.android, 'android', false);
+  testWidgets('the window, first two days, phone light', (tester) async {
+    await shoot(tester,
+        dark: false,
+        optional: true,
+        platform: TargetPlatform.android,
+        tag: 'phone');
   });
 
-  testWidgets('update cards, phone dark', (tester) async {
-    await shoot(tester, TargetPlatform.android, 'android', true);
+  testWidgets('the window, first two days, phone dark', (tester) async {
+    await shoot(tester,
+        dark: true,
+        optional: true,
+        platform: TargetPlatform.android,
+        tag: 'phone');
   });
 
-  testWidgets('update cards, windows', (tester) async {
-    await shoot(tester, TargetPlatform.windows, 'windows', false);
+  testWidgets('the window, mandatory, phone light', (tester) async {
+    await shoot(tester,
+        dark: false,
+        optional: false,
+        platform: TargetPlatform.android,
+        tag: 'phone');
+  });
+
+  testWidgets('the window on windows light', (tester) async {
+    // A Windows build is never made mandatory until an update has been seen to
+    // install on its own (kWindowsInstallProven), so its window is the one
+    // with «تحديث لاحقاً» on it.
+    await shoot(tester,
+        dark: false,
+        optional: true,
+        platform: TargetPlatform.windows,
+        tag: 'windows');
   });
 }
