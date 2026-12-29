@@ -1354,19 +1354,17 @@ class Subscriptions extends ChangeNotifier {
     }
   }
 
-  /// The packages this account may see. "full" opens every package, which is
-  /// the full-package subscription; otherwise only the ids he listed.
+  /// The packages this account may see: exactly the ids written in its
+  /// `packages`, and nothing more. There is no package that opens the rest.
   List<Package> get myPackages {
     final open = me?.packages ?? const <String>[];
-    if (open.contains('full')) return packages;
     return packages.where((p) => open.contains(p.id)).toList();
   }
 
   /// The courses inside one package.
   List<Course> coursesOf(String packageId) {
     final open = me?.packages ?? const <String>[];
-    if (!open.contains('full') && !open.contains(packageId))
-      return const <Course>[];
+    if (!open.contains(packageId)) return const <Course>[];
     return courses.where((c) => c.package == packageId).toList();
   }
 
@@ -2474,8 +2472,7 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     final openIds = <String>{
       if (me != null && !blocked && me.open) ...me.packages
     };
-    bool canOpen(Course course) =>
-        openIds.contains('full') || openIds.contains(course.package);
+    bool canOpen(Course course) => openIds.contains(course.package);
 
     // Signed out, the page shows the catalog it read with no token: the same
     // two documents, the same order, the same cards. That is what the page
