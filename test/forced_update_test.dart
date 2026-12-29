@@ -70,20 +70,21 @@ void main() {
   });
 
   test('a copy on the named version or past it ends a send', () {
-    // On it: done, exactly as before.
+    // Inside one generation the numbers decide, exactly as before.
     expect(sameVersion('1.3.46', '1.3.46'), isTrue);
     expect(sameVersion(' 1.3.46 ', '1.3.46'), isTrue);
-    // Past it: done too. The numbering restarts at 0.0.1, and a device on a
-    // build that only looks older must not be locked on the screen forever.
     expect(sameVersion('1.3.46', '1.3.47'), isTrue);
-    expect(sameVersion('0.0.1', '1.3.47'), isTrue);
-    // Behind it: the screen stays.
     expect(sameVersion('1.3.46', '1.3.45'), isFalse);
     expect(sameVersion('1.3.47', '1.3.46'), isFalse);
-    expect(sameVersion('1.0.0', '0.0.9'), isFalse);
-    // By number, not by text: ten is newer than nine.
+    // The numbering restarted at 0.0.1: a new-generation send holds an old
+    // device (that is the migration), and never the other way round.
+    expect(sameVersion('0.0.1', '1.3.47'), isFalse);
+    expect(sameVersion('1.3.48', '0.0.1'), isTrue);
+    expect(sameVersion('1.0.0', '0.0.9'), isTrue);
+    // Inside the new generation the numbers decide again.
     expect(sameVersion('0.0.9', '0.0.10'), isTrue);
     expect(sameVersion('0.0.10', '0.0.9'), isFalse);
+    expect(sameVersion('0.0.2', '0.0.1'), isFalse);
     // Nothing readable on either side: the old text comparison still decides.
     expect(sameVersion('abc', 'abc'), isTrue);
     expect(sameVersion('abc', 'abd'), isFalse);
@@ -446,5 +447,67 @@ void main() {
     expect(find.text('We could not open the browser — open the download page in any browser'),
         findsOneWidget);
     expect(await lastForcedSeq(), 0);
+  });
+
+  testWidgets('an old device is held by a 0.0.1 send, and the same number '
+      'releases it once 0.0.1 is installed', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{kForcedSeqKey: 6});
+    forcedUpdateFetch = (Uri url, String token) async =>
+        (200, _doc.replaceAll('"1.3.46"', '"0.0.1"'));
+    var own = '1.3.47';
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        return TextButton(
+          onPressed: () => checkForcedUpdate(context,
+              token: () async => 'token',
+              ar: true,
+              windows: false,
+              ownVersion: own),
+          child: const Text('check'),
+        );
+      }),
+    ));
+
+    // The migration: 1.3.47 is held by a send that names 0.0.1.
+    await tester.tap(find.text('check'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ForcedUpdatePage), findsOneWidget,
+        reason: 'the old generation is held by a new-generation send');
+    expect(await lastForcedSeq(), 6, reason: 'nothing recorded until it is done');
+
+    // He installs 0.0.1 and opens it again; the document still carries the
+    // same send.
+    own = '0.0.1';
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('check'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ForcedUpdatePage), findsNothing,
+        reason: 'this copy is the version the send named');
+    expect(await lastForcedSeq(), 7, reason: 'the send is done, so it is kept');
+  });
+
+  testWidgets('a 0.0.1 device is not held by a new send that names 1.3.48',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{kForcedSeqKey: 6});
+    forcedUpdateFetch = (Uri url, String token) async =>
+        (200, _doc.replaceAll('"1.3.46"', '"1.3.48"'));
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        return TextButton(
+          onPressed: () => checkForcedUpdate(context,
+              token: () async => 'token',
+              ar: true,
+              windows: false,
+              ownVersion: '0.0.1'),
+          child: const Text('check'),
+        );
+      }),
+    ));
+    await tester.tap(find.text('check'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ForcedUpdatePage), findsNothing,
+        reason: 'an old-generation send never holds a new-generation device');
+    expect(await lastForcedSeq(), 7, reason: 'the send is over for this device');
   });
 }

@@ -23,6 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'theme.dart';
+import 'version_rule.dart';
 
 /// The settings document the admin writes, one pair of fields per app:
 /// `studentSeq` / `studentVersion` / `studentSentAt` for this app, and the
@@ -95,40 +96,12 @@ Future<(int, String)> _realForcedFetch(Uri url, String token) async {
 
 /// Whether this copy is at or past the version a send named.
 ///
-/// A copy on the named version has done what the send asked for, and so has one
-/// that is ahead of it: the numbering restarts at 0.0.1, and a device sitting on
-/// a build that only looks older must never be locked on this screen forever.
-/// Only a copy that is behind the named version stays there.
-///
-/// The comparison is by number, not by text - "0.0.10" is newer than "0.0.9",
-/// which a string compare gets backwards. When either side cannot be read as
-/// numbers the two are compared as text, so an odd value still behaves the way
-/// it used to.
-bool sameVersion(String wanted, String own) {
-  final w = _versionNumbers(wanted);
-  final o = _versionNumbers(own);
-  if (w.isEmpty || o.isEmpty) return wanted.trim() == own.trim();
-  for (var i = 0; i < 3; i++) {
-    final left = i < w.length ? w[i] : 0;
-    final right = i < o.length ? o[i] : 0;
-    if (left != right) return right > left;
-  }
-  return true;
-}
-
-/// The numbers in a version string: "1.3.47+166" reads as [1, 3, 47]. Empty
-/// when there is nothing readable in it.
-List<int> _versionNumbers(String v) {
-  final core = v.split('+').first.split('-').first.trim();
-  if (core.isEmpty) return const [];
-  final out = <int>[];
-  for (final part in core.split('.')) {
-    final n = int.tryParse(part.trim());
-    if (n == null) return const [];
-    out.add(n);
-  }
-  return out;
-}
+/// The rule itself lives in version_rule.dart, so this screen, the update window
+/// and the "new version" notification cannot disagree: a copy on the named
+/// version or past it has done what the send asked for, and the numbering that
+/// restarted at 0.0.1 ranks above every 1.x. Only a copy that is behind stays on
+/// this screen.
+bool sameVersion(String wanted, String own) => isAtOrPast(wanted, own);
 
 /// The document's own address.
 Uri forcedUpdateUrl() => Uri.parse(
@@ -250,11 +223,11 @@ Future<bool> checkForcedUpdate(
     return false;
   }
   if (update.seq <= seen) return false;
-  // The send is done only when this copy is exactly the version it named -
-  // after the update has been downloaded, the old copy uninstalled and the new
-  // one installed. A copy ahead of it is not done either: the number in the
-  // document is the one that counts, in both directions. Pressing the button
-  // does not end the send; opening again on the matching build does.
+  // The send is done when this copy is on the named version or past it: the
+  // screen stays only for a copy that is behind. A device on a build that only
+  // looks newer - the numbering restarted at 0.0.1 - is never locked on this
+  // screen. Pressing the button does not end the send; opening again on a
+  // build that is at or past the named version does.
   final wanted = update.version;
   if (wanted.isNotEmpty &&
       ownVersion.isNotEmpty &&

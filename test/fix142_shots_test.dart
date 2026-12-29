@@ -221,7 +221,10 @@ Future<void> _renderUpdate(WidgetTester tester, AppUpdate update,
 }
 
 AppUpdate _update({required Duration age}) => AppUpdate(
-      version: '1.3.42',
+      // A published build of the generation the app is on: the numbering
+      // restarted at 0.0.1, so a 1.3.x number here would be an older
+      // generation and the window would rightly not open at all.
+      version: '0.0.2',
       url: 'https://example.invalid/M.Shaban-Setup.exe',
       size: 31043551,
       published: DateTime.now().toUtc().subtract(age),

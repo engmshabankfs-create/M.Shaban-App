@@ -1,3 +1,4 @@
+import 'version_rule.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -68,28 +69,8 @@ Future<NewsFeed?> _fetchFeed() async {
   }
 }
 
-List<int> _parts(String v) {
-  final core = v.split('+').first.split('-').first.trim();
-  final out = <int>[];
-  for (final p in core.split('.')) {
-    final n = int.tryParse(p.trim());
-    if (n == null) return const [];
-    out.add(n);
-  }
-  return out;
-}
-
-bool _isNewer(String candidate, String installed) {
-  final a = _parts(candidate);
-  final b = _parts(installed);
-  if (a.isEmpty || b.isEmpty) return false;
-  for (var i = 0; i < 3; i++) {
-    final l = i < a.length ? a[i] : 0;
-    final r = i < b.length ? b[i] : 0;
-    if (l != r) return l > r;
-  }
-  return false;
-}
+bool _isNewer(String candidate, String installed) =>
+    isNewer(candidate, installed);
 
 /// Whether a check should raise the update notice. Only a version that is
 /// genuinely newer than the one installed, and not the one already announced,
@@ -101,7 +82,9 @@ bool shouldAnnounce({
 }) {
   if (seen == null) return false;
   if (latest == seen) return false;
-  return _isNewer(latest, installed);
+  // Same generation only: a release from the other generation is never news
+  // for this device.
+  return isNewerWithinGeneration(latest, installed);
 }
 
 /// The names shown in a notification when a tool appears. The keys are the
