@@ -91,6 +91,8 @@ void main() {
 
   testWidgets('a number this device has not seen puts the screen up',
       (tester) async {
+    // A device that already has a starting point of its own.
+    SharedPreferences.setMockInitialValues(<String, Object>{kForcedSeqKey: 5});
     await tester.pumpWidget(MaterialApp(
       home: Builder(builder: (context) {
         return TextButton(
@@ -107,8 +109,43 @@ void main() {
     expect(find.text('لازم تحدّث التطبيق'), findsOneWidget);
     expect(find.text('تحديث'), findsOneWidget);
     expect(find.text('تم'), findsNothing, reason: 'there is no second way out');
-    expect(await lastForcedSeq(), 0,
+    expect(await lastForcedSeq(), 5,
         reason: 'the number is recorded when he acts on it, not before');
+  });
+
+  testWidgets('a device opening for the first time takes the number as its start',
+      (tester) async {
+    // A brand-new install, after a send: it must not be told to update the
+    // build it has just installed.
+    var shown = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        return TextButton(
+          onPressed: () async {
+            if (await checkForcedUpdate(context,
+                token: () async => 'token', ar: true, windows: false)) {
+              shown++;
+            }
+          },
+          child: const Text('check'),
+        );
+      }),
+    ));
+    await tester.tap(find.text('check'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ForcedUpdatePage), findsNothing,
+        reason: 'the first open only records where it starts');
+    expect(await lastForcedSeq(), 7, reason: 'the number is kept as the start');
+
+    // One more press in the admin panel, and the screen is for this device too.
+    forcedUpdateFetch = (Uri url, String token) async => (
+          200,
+          '{"fields":{"studentSeq":{"integerValue":"8"}}}'
+        );
+    await tester.tap(find.text('check'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ForcedUpdatePage), findsOneWidget);
   });
 
   testWidgets('a number already seen stays away', (tester) async {
@@ -134,6 +171,7 @@ void main() {
           '{"fields":{"studentSeq":{"integerValue":"2"},'
               '"studentVersion":{"stringValue":"1.0.0"}}}'
         );
+    SharedPreferences.setMockInitialValues(<String, Object>{kForcedSeqKey: 1});
     await tester.pumpWidget(MaterialApp(
       home: Builder(builder: (context) {
         return TextButton(

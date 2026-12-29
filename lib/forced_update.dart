@@ -125,15 +125,22 @@ Future<ForcedUpdate?> readForcedUpdate({String? token}) async {
   }
 }
 
-/// The last number this device was shown.
-Future<int> lastForcedSeq() async {
+/// The number this device has stored, and whether it could be read at all.
+///
+/// A null value with `true` means the device has never been told a number - the
+/// first time the app opens on it. `false` means the store could not be read,
+/// which is not the same thing and must not be treated as a starting point.
+Future<(int?, bool)> storedForcedSeq() async {
   try {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt(kForcedSeqKey) ?? 0;
+    return (prefs.getInt(kForcedSeqKey), true);
   } catch (_) {
-    return 0;
+    return (null, false);
   }
 }
+
+/// The last number this device was shown, zero when it has none.
+Future<int> lastForcedSeq() async => (await storedForcedSeq()).$1 ?? 0;
 
 /// Records a number as shown, so the same press does not come back.
 Future<void> rememberForcedSeq(int seq) async {
@@ -191,7 +198,16 @@ Future<bool> checkForcedUpdate(
     update = null;
   }
   if (update == null || !context.mounted) return false;
-  if (update.seq <= await lastForcedSeq()) return false;
+  final (seen, couldRead) = await storedForcedSeq();
+  if (!couldRead) return false; // no baseline this time; it tries again later
+  if (seen == null) {
+    // The first time the app opens on this device, the number that is already
+    // there is where it starts: that send was not addressed to it - the device
+    // has just installed the build. Nothing is shown, and nothing is lost.
+    await rememberForcedSeq(update.seq);
+    return false;
+  }
+  if (update.seq <= seen) return false;
   final onWindows = windows ?? !Platform.isAndroid;
   forcedUpdateOnScreen = true;
   try {
