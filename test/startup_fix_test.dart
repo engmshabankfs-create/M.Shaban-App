@@ -50,15 +50,21 @@ void main() {
       theme: buildTheme(false),
       home: SplashScreen(onDone: () => done++),
     ));
-    // The pictures decode first; give them real time, as on a cold start.
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pump();
-
-    await tester.pump(const Duration(milliseconds: 2500));
-    expect(done, 0, reason: 'the opening was cut before it finished');
-
-    await tester.pump(const Duration(milliseconds: 700));
+    // The opening decodes its pictures before it moves at all, so the animation
+    // clock only starts once they are here: real time for the decode, then the
+    // frames are the animation's own three seconds.
+    // Real time for the decode, animation time for the frames: the two are
+    // interleaved until the opening says it is done.
+    var animationMs = 0;
+    while (done == 0 && animationMs < 12000) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.pump(const Duration(milliseconds: 100));
+      animationMs += 100;
+    }
     expect(done, 1, reason: 'the opening never reported that it finished');
+    expect(animationMs, greaterThanOrEqualTo(3000),
+        reason: 'the opening was cut before its own three seconds');
   });
 
   testWidgets('the app paints the opening before the storage reads finish',
@@ -69,11 +75,25 @@ void main() {
 
     expect(find.byType(SplashScreen), findsOneWidget,
         reason: 'the first frame must be the opening, not an empty window');
-    expect(state.started, isTrue);
-    expect(state.ready, isFalse);
+    // The reads now wait for the opening: nothing is read while it plays.
+    expect(state.started, isFalse,
+        reason: 'the opening paints before anything is read');
 
-    // Let the safety cap fire and the tree go, so the test leaves nothing
-    // running behind it.
+    // The opening finishes, and only then do the reads start: the app shows the
+    // quiet loading screen until they land.
+    var ms = 0;
+    while (!state.started && ms < 12000) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.pump(const Duration(milliseconds: 100));
+      ms += 100;
+    }
+    expect(state.started, isTrue, reason: 'the reads start after the opening');
+    expect(state.ready, isFalse, reason: 'a slow read still shows the loading');
+
+    // Let the slow read land and the tree go, so nothing is left running.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 2200)));
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 7));
   });

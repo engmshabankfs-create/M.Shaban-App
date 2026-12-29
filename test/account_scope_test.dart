@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:m_shaban_app/account_scope.dart';
+import 'package:m_shaban_app/lock_service.dart';
 import 'package:m_shaban_app/auth_service.dart';
 import 'package:m_shaban_app/main.dart' show AppState;
 
@@ -21,6 +22,9 @@ class _FakeAuth extends AuthService {
 }
 
 AppState _stateFor(String? uid) => AppState(
+      // The lock reads the device's fingerprint through a plugin, which no test
+      // has: the fake answers at once, so init() is the app's own work only.
+      lock: LockService(biometrics: FakeBiometrics(), store: MemoryLockStore()),
       authService: _FakeAuth(
         uid == null
             ? null
@@ -33,15 +37,26 @@ AppState _stateFor(String? uid) => AppState(
       ),
     );
 
+/// AppState.init() waits for a frame between its reads, so a plain test would
+/// wait for ever: the frames are pumped here until the state says it is ready.
+Future<void> _init(WidgetTester tester, AppState state) async {
+  final done = state.init();
+  for (var i = 0; i < 80 && !state.ready; i++) {
+    await tester.pump(const Duration(milliseconds: 25));
+  }
+  await done;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('account A sets things, B starts empty, A gets its own back', () async {
+  testWidgets('account A sets things, B starts empty, A gets its own back',
+      (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     AccountScope.secrets = MemorySecretStore();
 
     final a = _stateFor('account-a');
-    await a.init();
+    await _init(tester, a);
     expect(a.ar, isTrue, reason: 'a fresh account starts on the defaults');
     expect(a.themeMode, 'system');
     expect(a.favorites, isEmpty);
@@ -52,13 +67,13 @@ void main() {
     expect(a.favorites, contains('hap-loads'));
 
     final signedOut = _stateFor(null);
-    await signedOut.init();
+    await _init(tester, signedOut);
     expect(signedOut.ar, isTrue);
     expect(signedOut.themeMode, 'system');
     expect(signedOut.favorites, isEmpty);
 
     final b = _stateFor('account-b');
-    await b.init();
+    await _init(tester, b);
     expect(b.ar, isTrue, reason: 'B must not inherit A language');
     expect(b.themeMode, 'system', reason: 'B must not inherit A look');
     expect(b.favorites, isEmpty, reason: 'B must not inherit A favourites');
@@ -67,7 +82,7 @@ void main() {
     await b.toggleFavorite('ai');
 
     final again = _stateFor('account-a');
-    await again.init();
+    await _init(tester, again);
     expect(again.ar, isFalse, reason: 'A keeps its own language');
     expect(again.themeMode, 'dark', reason: 'A keeps its own look');
     expect(again.favorites, contains('hap-loads'));
