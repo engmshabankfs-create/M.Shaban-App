@@ -577,8 +577,8 @@ class SettingsPage extends StatelessWidget {
         ),
         content: Text(
           ar
-              ? 'سيُحذف حسابك نهائيًا: الاسم والبريد ورقم الهاتف والمفضلة المرتبطة بالحساب. لا يمكن التراجع، وستعود إلى شاشة تسجيل الدخول.'
-              : 'Your account goes for good: name, email, mobile and the favourites kept with it. This cannot be undone, and you will be back at the sign-in screen.',
+              ? 'سيُحذف حسابك نهائيًا: الاسم والبريد ورقم الهاتف وبيانات الدخول والمفضلة المرتبطة بالحساب. لا يمكن التراجع، وستعود إلى شاشة تسجيل الدخول. اشتراكك (الباقة) بيفضل زي ما هو عند الإدارة.'
+              : 'Your account goes for good: name, email, mobile, sign-in and the favourites kept with it. This cannot be undone, and you will be back at the sign-in screen. Your subscription (package) stays as it is with the admin.',
           style: const TextStyle(fontSize: 12.5, height: 1.6),
         ),
         actions: [
