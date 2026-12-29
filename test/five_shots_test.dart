@@ -79,7 +79,9 @@ void main() {
     required bool dark,
     required String name,
   }) async {
-    tester.view.physicalSize = const Size(430, 932);
+    // Tall enough for the whole list: the last two rows are the point of
+    // the settings change.
+    tester.view.physicalSize = const Size(430, 1500);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.runAsync(_loadFonts);
