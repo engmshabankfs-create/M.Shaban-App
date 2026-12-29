@@ -294,6 +294,16 @@ class SettingsPage extends StatelessWidget {
                 _Group(
                   c: c,
                   children: [
+                    // His order: the way out first, and the one action that
+                    // cannot be undone is the last thing on the screen.
+                    _Row(
+                      c: c,
+                      icon: Icons.logout_rounded,
+                      color: kRed,
+                      title: state.ar ? 'تسجيل الخروج' : 'Sign out',
+                      value: '',
+                      onTap: () => _signOut(context, state),
+                    ),
                     _Row(
                       c: c,
                       icon: Icons.delete_forever_rounded,
@@ -303,16 +313,6 @@ class SettingsPage extends StatelessWidget {
                           : 'Delete account permanently',
                       value: '',
                       onTap: () => _deleteAccount(context, state),
-                    ),
-                    // The way out is the last thing on the screen, right under
-                    // the one action that cannot be undone.
-                    _Row(
-                      c: c,
-                      icon: Icons.logout_rounded,
-                      color: kRed,
-                      title: state.ar ? 'تسجيل الخروج' : 'Sign out',
-                      value: '',
-                      onTap: () => _signOut(context, state),
                     ),
                   ],
                 ),
