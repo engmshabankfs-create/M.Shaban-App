@@ -230,7 +230,7 @@ void main() {
     ));
     expect(
         find.text(
-            'Uninstall the version you have first, then press Update, download the new version and install it.'),
+            'Press Update and download the new version, then uninstall the version you have, then install the one you downloaded.'),
         findsOneWidget);
     expect(
         find.text(

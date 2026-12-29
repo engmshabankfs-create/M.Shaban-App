@@ -418,17 +418,25 @@ class _ForcedUpdatePageState extends State<ForcedUpdatePage> {
                         ),
                       ),
                       child: Text(
-                        ar ? 'تواصل مع الدعم الفني' : 'Contact technical support',
-                        style: const TextStyle(
-                            fontSize: 13.5, fontWeight: FontWeight.w600),
+                        ar ? 'تواصل مع الدعم الفني' : 'Contact support',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        // The colour is on the label itself: the button's own
+                        // foreground is a theme value, and the label went
+                        // missing in English when the theme was mid-change.
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: c.text,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 20),
                   Text(
                     ar
-                        ? 'لازم تلغي تثبيت النسخة الحالية الأول، وبعدين تدوس تحديث وتنزّل النسخة الجديدة وتثبتها.'
-                        : 'Uninstall the version you have first, then press Update, download the new version and install it.',
+                        ? 'دوس تحديث ونزّل النسخة الجديدة، وبعدين الغي تثبيت النسخة الحالية، وبعد كده ثبّت النسخة اللي نزّلتها.'
+                        : 'Press Update and download the new version, then uninstall the version you have, then install the one you downloaded.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
