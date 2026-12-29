@@ -24,7 +24,12 @@ const String _kSignIn =
     'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword';
 const String _kUpdate =
     'https://identitytoolkit.googleapis.com/v1/accounts:update';
-const String _kRefresh = 'https://securetoken.googleapis.com/v1/token';
+/// The token endpoint. Named apart from the storage key on purpose: both used
+/// to be `_kRefresh`, and inside the class the storage key shadowed this one,
+/// so every refresh posted to `ms_auth_refresh?key=...` - a URL with no host -
+/// and failed. Nothing refreshed, ever, and the failure was swallowed as if the
+/// phone were simply offline.
+const String kRefreshUrl = 'https://securetoken.googleapis.com/v1/token';
 const String _kOob = 'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode';
 const String _kDelete =
     'https://identitytoolkit.googleapis.com/v1/accounts:delete';
@@ -112,6 +117,41 @@ String phoneKey(String raw) {
   return digits.length >= 8 ? digits : '';
 }
 
+/// One answer from the server, as [AuthService.send] hands it back.
+class HttpAnswer {
+  const HttpAnswer(this.status, this.body);
+
+  final int status;
+  final String body;
+}
+
+/// What a read of the account's own document came back with: the profile it
+/// holds, that the document is not there at all, or that the read failed and
+/// proves nothing either way.
+class _DocRead {
+  const _DocRead.found(this.user) : missing = false, failed = false;
+  const _DocRead.missing() : user = null, missing = true, failed = false;
+  const _DocRead.failed() : user = null, missing = false, failed = true;
+
+  final AuthUser? user;
+  final bool missing;
+  final bool failed;
+}
+
+/// The failures that mean the account itself is gone, not that the network is.
+/// A refresh token is only refused this way when the account behind it is not
+/// there any more.
+bool isAccountGoneError(String code) {
+  switch (code.split(' : ').first) {
+    case 'USER_NOT_FOUND':
+    case 'INVALID_REFRESH_TOKEN':
+    case 'USER_DISABLED':
+    case 'INVALID_GRANT':
+      return true;
+  }
+  return false;
+}
+
 /// Email and password accounts on Firebase, through the REST API.
 ///
 /// The same code runs on Android and on Windows: the app talks to
@@ -145,6 +185,11 @@ class AuthService extends ChangeNotifier {
 
   bool ready = false;
   AuthUser? user;
+
+  /// True when the account on this device is not on the server any more. The
+  /// sign-in screen says so, instead of letting him try a password for an
+  /// account that was deleted.
+  bool accountGone = false;
 
   /// The last profile write that failed, kept instead of swallowed: a
   /// sign-up whose write is lost leaves the account with no name and no
@@ -259,8 +304,36 @@ class AuthService extends ChangeNotifier {
       final email = await _store.read(key: _kEmail);
       final refresh = await _store.read(key: _kRefresh);
       if (email != null && refresh != null && email.isNotEmpty) {
+        // The keys on the device are only as good as the session behind them.
+        // An account deleted from the admin side keeps its keys here, and
+        // opening on them alone showed a deleted account its own old screens.
+        var live = false;
+        try {
+          await refreshToken(refresh);
+          live = true;
+        } on AuthError catch (e) {
+          if (isAccountGoneError(e.code)) {
+            await accountIsGone();
+            ready = true;
+            notifyListeners();
+            return;
+          }
+          // No network, or the server could not answer: he opens offline,
+          // exactly as he did before. Not being able to ask is not an answer.
+        } catch (_) {}
+        final uid = await _store.read(key: _kUid) ?? '';
+        if (live) {
+          // A live session, so the account's own document has to be there too.
+          final there = await accountDocumentExists(uid);
+          if (there == false) {
+            await accountIsGone();
+            ready = true;
+            notifyListeners();
+            return;
+          }
+        }
         user = AuthUser(
-          id: await _store.read(key: _kUid) ?? '',
+          id: uid,
           email: email,
           name: await _store.read(key: _kName) ?? '',
           phone: await _store.read(key: _kPhone) ?? '',
@@ -268,16 +341,23 @@ class AuthService extends ChangeNotifier {
         );
         user = _withAvatar(user!);
         googleAccount = (await _store.read(key: _kProvider)) == 'google';
-        // Best effort: offline keeps him in, online gets a fresh token and,
-        // when this device has no mobile stored, the account's own copy.
-        refreshToken(refresh).then((_) async {
-          final current = user;
-          if (current == null || current.phone.isNotEmpty) return;
-          final full = await _withRemoteProfile(current);
-          if (full.phone != current.phone) {
-            await _save(full, null);
-          }
-        }).catchError((_) {});
+        // Best effort, and only online: the account's own copy of the profile
+        // fills what this device is missing.
+        final current = user;
+        if (live && current != null && current.phone.isEmpty) {
+          try {
+            final full = await _withRemoteProfile(current, goneIfMissing: true);
+            if (full.phone != current.phone) {
+              await _save(full, null);
+            }
+          } on AuthError catch (e) {
+            if (e.code == 'ACCOUNT_GONE') {
+              ready = true;
+              notifyListeners();
+              return;
+            }
+          } catch (_) {}
+        }
       }
     } catch (_) {
       user = null;
@@ -734,31 +814,17 @@ class AuthService extends ChangeNotifier {
   /// The device copy wins while it exists; this is what makes the account the
   /// same on another machine, or after the app is reinstalled. Null when the
   /// database cannot be read - a failed read changes nothing.
-  Future<AuthUser?> _readProfileFromAccount(AuthUser account) async {
-    if (account.id.isEmpty) return null;
+  Future<_DocRead> _readProfileFromAccount(AuthUser account) async {
+    if (account.id.isEmpty) return const _DocRead.failed();
     try {
-      var token = _idToken;
-      if (token == null || token.isEmpty) {
-        final refresh = await _store.read(key: _kRefresh);
-        if (refresh == null || refresh.isEmpty) return null;
-        await refreshToken(refresh);
-        token = _idToken;
-      }
-      if (token == null || token.isEmpty) return null;
-      final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 15);
-      try {
-        final url = Uri.parse(
-            'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/(default)/documents/users/${account.id}');
-        final request = await client.getUrl(url);
-        request.headers.set('Authorization', 'Bearer $token');
-        final response = await request.close();
-        if (response.statusCode != 200) {
-          await response.drain<void>();
-          return null;
-        }
-        final body = await response.transform(utf8.decoder).join();
-        final json = jsonDecode(body) as Map<String, dynamic>;
+      final token = await _freshToken();
+      if (token == null) return const _DocRead.failed();
+      final answer = await send('GET', _accountUrl(account.id), token: token,
+          timeout: const Duration(seconds: 15));
+      if (answer.status == 404) return const _DocRead.missing();
+      if (answer.status != 200) return const _DocRead.failed();
+      {
+        final json = jsonDecode(answer.body) as Map<String, dynamic>;
         final fields = (json['fields'] as Map?) ?? const {};
         String read(String key) {
           final f = fields[key];
@@ -771,28 +837,66 @@ class AuthService extends ChangeNotifier {
         final name = read('name');
         final email = read('email');
         final phone = read('phone');
-        if (name.isEmpty && email.isEmpty && phone.isEmpty) return null;
-        return AuthUser(
+        if (name.isEmpty && email.isEmpty && phone.isEmpty) {
+          return const _DocRead.failed();
+        }
+        return _DocRead.found(AuthUser(
           id: account.id,
           email: account.email.isNotEmpty ? account.email : email,
           name: account.name.isNotEmpty ? account.name : name,
           phone: account.phone.isNotEmpty ? account.phone : phone,
           photo: account.photo,
-        );
-      } finally {
-        client.close(force: true);
+        ));
       }
+    } catch (_) {
+      return const _DocRead.failed();
+    }
+  }
+
+  /// The address of an account's own document.
+  static String _accountUrl(String uid) =>
+      'https://firestore.googleapis.com/v1/projects/mshaban-app/databases/'
+      '(default)/documents/users/$uid';
+
+  /// Whether `users/<uid>` is there: true, false when it is gone (404), and
+  /// null when the read itself failed and proves nothing either way.
+  Future<bool?> accountDocumentExists(String uid) async {
+    if (uid.isEmpty) return null;
+    final token = await _freshToken();
+    if (token == null) return null;
+    try {
+      final answer =
+          await send('GET', _accountUrl(uid), token: token,
+              timeout: const Duration(seconds: 15));
+      if (answer.status == 200) return true;
+      if (answer.status == 404) return false;
+      return null;
     } catch (_) {
       return null;
     }
   }
 
+  /// The account is not on the server any more. Its keys go with it, and the
+  /// sign-in screen says so instead of opening onto screens that belong to
+  /// nobody.
+  Future<void> accountIsGone() async {
+    accountGone = true;
+    await signOut();
+  }
+
   /// Fills what this device is missing from the account's own document, then
   /// saves it, which also writes the merged profile back up.
-  Future<AuthUser> _withRemoteProfile(AuthUser account) async {
+  Future<AuthUser> _withRemoteProfile(AuthUser account,
+      {bool goneIfMissing = false}) async {
     if (account.phone.isNotEmpty && account.name.isNotEmpty) return account;
-    final remote = await _readProfileFromAccount(account);
-    return remote ?? account;
+    final read = await _readProfileFromAccount(account);
+    if (read.missing && goneIfMissing) {
+      // Opening from the keys on the device: no document means no account.
+      await accountIsGone();
+      throw const AuthError('ACCOUNT_GONE', 'الحساب ده مش موجود',
+          english: 'This account no longer exists');
+    }
+    return read.user ?? account;
   }
 
   /// The URL the profile write PATCHes, with the mask that names its fields.
@@ -1146,7 +1250,7 @@ class AuthService extends ChangeNotifier {
 
   /// Swaps the stored refresh token for a fresh one. Silent by design.
   Future<void> refreshToken(String refresh) async {
-    final data = await _post('$_kRefresh?key=$kFirebaseKey', {
+    final data = await _post('$kRefreshUrl?key=$kFirebaseKey', {
       'grant_type': 'refresh_token',
       'refresh_token': refresh,
     });
@@ -1158,6 +1262,8 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> _save(AuthUser account, String? refresh) async {
+    // A session that just worked is proof the account is there.
+    accountGone = false;
     await _loadAvatarFor(account.id);
     user = _withAvatar(account);
     notifyListeners();
@@ -1371,33 +1477,55 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<Map<String, dynamic>> _post(
-      String url, Map<String, dynamic> body) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+  /// The one place this service talks HTTP. A test stands in for the server by
+  /// overriding this, so the opening and the account checks can be driven
+  /// without a network.
+  @visibleForTesting
+  Future<HttpAnswer> send(
+    String method,
+    String url, {
+    Map<String, dynamic>? body,
+    String? token,
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    final client = HttpClient()..connectionTimeout = timeout;
     try {
-      final request = await client.postUrl(Uri.parse(url));
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(body));
+      final uri = Uri.parse(url);
+      final request =
+          method == 'GET' ? await client.getUrl(uri) : await client.postUrl(uri);
+      if (body != null) {
+        request.headers.contentType = ContentType.json;
+        request.write(jsonEncode(body));
+      }
+      if (token != null) request.headers.set('Authorization', 'Bearer $token');
       final response = await request.close();
       final text = await response.transform(utf8.decoder).join();
-      Map<String, dynamic> data;
-      try {
-        data = (jsonDecode(text) as Map).cast<String, dynamic>();
-      } on FormatException {
-        throw const AuthError('NETWORK', 'تعذّر الوصول للسيرفر');
-      }
-      if (response.statusCode >= 400) {
-        final error = (data['error'] as Map?)?.cast<String, dynamic>();
-        final code = (error?['message'] as String?) ?? 'ERROR';
-        throw AuthError(code, authMessageFor(code),
-            english: authEnglishFor(code));
-      }
-      return data;
-    } on SocketException {
-      throw const AuthError('NETWORK', 'لا يوجد اتصال بالإنترنت — يُرجى المحاولة عند عودة الاتصال');
+      return HttpAnswer(response.statusCode, text);
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<Map<String, dynamic>> _post(
+      String url, Map<String, dynamic> body) async {
+    HttpAnswer answer;
+    try {
+      answer = await send('POST', url, body: body);
+    } on SocketException {
+      throw const AuthError('NETWORK', 'لا يوجد اتصال بالإنترنت — يُرجى المحاولة عند عودة الاتصال');
+    }
+    Map<String, dynamic> data;
+    try {
+      data = (jsonDecode(answer.body) as Map).cast<String, dynamic>();
+    } on FormatException {
+      throw const AuthError('NETWORK', 'تعذّر الوصول للسيرفر');
+    }
+    if (answer.status >= 400) {
+      final error = (data['error'] as Map?)?.cast<String, dynamic>();
+      final code = (error?['message'] as String?) ?? 'ERROR';
+      throw AuthError(code, authMessageFor(code), english: authEnglishFor(code));
+    }
+    return data;
   }
 }
 

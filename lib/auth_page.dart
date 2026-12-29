@@ -300,10 +300,13 @@ class _AuthPageState extends State<AuthPage> {
                     ),
                   ),
                 ),
-                if (_error != null) ...[
+                if (_error != null || widget.auth.accountGone) ...[
                   const SizedBox(height: 12),
                   Text(
-                    _error!,
+                    _error ??
+                        (ar
+                            ? 'الحساب ده مش موجود'
+                            : 'This account no longer exists'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 12, color: kRed),
                   ),
