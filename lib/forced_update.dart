@@ -93,23 +93,12 @@ Future<(int, String)> _realForcedFetch(Uri url, String token) async {
   }
 }
 
-/// Whether [a] is a later version than [b], segment by segment as numbers. A
-/// missing segment counts as zero, so 1.3.45 is later than 1.3.
+/// Whether this copy is exactly the version a send named.
 ///
-/// Used for one thing only: to know that this copy has already reached the
-/// version a send named, so the send is done. It never decides that the screen
-/// should appear - the counter does that.
-bool versionIsNewer(String a, String b) {
-  final x = a.split('.');
-  final y = b.split('.');
-  final n = x.length > y.length ? x.length : y.length;
-  for (var i = 0; i < n; i++) {
-    final p = i < x.length ? int.tryParse(x[i].trim()) ?? 0 : 0;
-    final q = i < y.length ? int.tryParse(y[i].trim()) ?? 0 : 0;
-    if (p != q) return p > q;
-  }
-  return false;
-}
+/// The comparison goes both ways: a copy that is ahead of the named version is
+/// still not the version the send asked for, so the screen is for it too. Only
+/// an exact match ends the send.
+bool sameVersion(String a, String b) => a.trim() == b.trim();
 
 /// The document's own address.
 Uri forcedUpdateUrl() => Uri.parse(
@@ -231,14 +220,15 @@ Future<bool> checkForcedUpdate(
     return false;
   }
   if (update.seq <= seen) return false;
-  // The send is done once this copy is at least the version it named: the
-  // update happened, so the number is recorded and nothing is shown. A copy
-  // still behind keeps the screen, and pressing the button does not end it -
-  // only opening again on the new build does.
+  // The send is done only when this copy is exactly the version it named -
+  // after the update has been downloaded, the old copy uninstalled and the new
+  // one installed. A copy ahead of it is not done either: the number in the
+  // document is the one that counts, in both directions. Pressing the button
+  // does not end the send; opening again on the matching build does.
   final wanted = update.version;
   if (wanted.isNotEmpty &&
       ownVersion.isNotEmpty &&
-      !versionIsNewer(wanted, ownVersion)) {
+      sameVersion(wanted, ownVersion)) {
     await rememberForcedSeq(update.seq);
     return false;
   }

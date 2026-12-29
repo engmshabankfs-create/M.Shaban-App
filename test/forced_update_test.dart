@@ -69,12 +69,11 @@ void main() {
         reason: 'a document with no counter is not a send');
   });
 
-  test('a version is later only when it is', () {
-    expect(versionIsNewer('1.3.46', '1.3.45'), isTrue);
-    expect(versionIsNewer('1.3.45', '1.3.45'), isFalse);
-    expect(versionIsNewer('1.3.45', '1.3.46'), isFalse);
-    expect(versionIsNewer('1.3.45', '1.3'), isTrue);
-    expect(versionIsNewer('', '1.3'), isFalse);
+  test('only the exact version ends a send', () {
+    expect(sameVersion('1.3.46', '1.3.46'), isTrue);
+    expect(sameVersion(' 1.3.46 ', '1.3.46'), isTrue);
+    expect(sameVersion('1.3.46', '1.3.45'), isFalse);
+    expect(sameVersion('1.3.46', '1.3.47'), isFalse);
   });
 
   test('each copy downloads the file that fits it', () {
@@ -281,7 +280,29 @@ void main() {
         reason: 'the number is recorded when the app opens on the new build');
   });
 
-  testWidgets('a copy that has reached the named version records the send and '
+  testWidgets('a copy ahead of the named version still gets the screen',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{kForcedSeqKey: 6});
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        return TextButton(
+          onPressed: () => checkForcedUpdate(context,
+              token: () async => 'token',
+              ar: true,
+              windows: false,
+              ownVersion: '1.3.47'),
+          child: const Text('check'),
+        );
+      }),
+    ));
+    await tester.tap(find.text('check'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ForcedUpdatePage), findsOneWidget,
+        reason: 'ahead is not the version the send named');
+    expect(await lastForcedSeq(), 6);
+  });
+
+  testWidgets('a copy that matches the named version records the send and '
       'shows nothing', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{kForcedSeqKey: 6});
     await tester.pumpWidget(MaterialApp(
